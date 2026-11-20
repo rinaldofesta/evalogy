@@ -1,0 +1,8 @@
+[openrouter-diag] openrouter/z-ai/glm-5.3-flash:baseline:0 completed pass^k=0.8181818181818182 mean=0.8939393939393938 116s 0.0203 USD (spent 0.02)
+[openrouter-diag] openrouter/qwen/qwen3.8-27b:baseline:0 completed pass^k=0.9545454545454546 mean=0.9545454545454546 120s 0.2392 USD (spent 0.26)
+[openrouter-diag] openrouter/deepseek/deepseek-v4.1-flash:baseline:0 completed pass^k=0.8181818181818182 mean=0.8787878787878789 193s 0.5241 USD (spent 0.78)
+[openrouter-diag] openrouter/mistralai/mistral-large-4-0:baseline:0 completed pass^k=0.5909090909090909 mean=0.6969696969696969 616s 1.101 USD (spent 1.88)
+[openrouter-diag] openrouter/moonshotai/kimi-k3.1-pro:baseline:0 completed pass^k=0.9545454545454546 mean=0.9696969696969696 171s 0.9625 USD (spent 2.85)
+[openrouter-diag] openrouter/qwen/qwen4-max:baseline:0 completed pass^k=0.9545454545454546 mean=0.9848484848484848 275s 1.0397 USD (spent 3.89)
+[openrouter-diag] openrouter/google/gemini-4-hydrogen:baseline:0 completed pass^k=1.0 mean=1.0 184s 1.1797 USD (spent 5.07)
+[openrouter-diag] openrouter/x-ai/grok-4.7:baseline:0 completed pass^k=1.0 mean=1.0 106s 1.7207 USD (spent 6.79)
