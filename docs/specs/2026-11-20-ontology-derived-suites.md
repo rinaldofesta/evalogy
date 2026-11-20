@@ -172,6 +172,15 @@ ontology changes only the coverage, which decides which probes exist.
     without calling a model, so that nothing is spent by mistake.
 45. As a maintainer, I want the existing suites, runs and reports to keep working unchanged,
     so that the new work does not break published results.
+46. As a researcher, I want every element of an ontology to have a period in which it exists,
+    so that an organisation can gain and retire object types, properties, rules and actions
+    over time.
+47. As a researcher, I want the ontology as it stood at an earlier date (a stale ontology), so
+    that I can measure what an evaluation that was never updated stops detecting.
+48. As a researcher, I want a question about an element retired before the question's date to
+    expect a refusal, so that an agent answering from leftover records is caught.
+49. As a researcher, I want the built elements that match nothing listed with their records,
+    so that a person can tell an invention from a real gap in the reference ontology.
 
 ## Implementation Decisions
 
@@ -200,8 +209,13 @@ ontology changes only the coverage, which decides which probes exist.
   optional date condition; permissions, which give a role the properties it may read and the
   actions it may perform; validity, which gives a property a period in which a value holds.
 - Sources (the systems of record) and roles are declared once and referenced by the layers.
+- Every element may carry an existence period (from, to). The reference ontology therefore
+  describes the organisation over time in one file: an element added later has a start date,
+  a retired one has an end date. There is no separate versioning mechanism.
 - A reduced ontology is not a second file. It is the reference ontology plus a declared
   removal: one element, with everything that depends on it. The removal is recorded.
+- A stale ontology is a reduction by date: the reference ontology without the elements that
+  start after a given date. It uses the same mechanism as any other reduction.
 - The mapping to OWL (structure), SHACL (constraints) and PROV-O (lineage) is a document.
   No exporter is built.
 
@@ -214,6 +228,8 @@ ontology changes only the coverage, which decides which probes exist.
   to a conflict plan declared in the organisation file, not chosen by a model.
 - Governance and behaviour elements are written into the raw data as documents by fixed
   templates. Their lineage points to those documents.
+- Records carry dates consistent with the existence periods. Records of a retired element
+  stay in the raw data, dated before its end, as leftovers do in a real organisation.
 - A third silo type for unstructured messages and meeting notes is added through the existing
   silo-type extension point.
 - Noise levels are fixed and declared: none; format variants; exact duplicates and stale
@@ -247,7 +263,8 @@ ontology changes only the coverage, which decides which probes exist.
   period for validity, precondition and roles for an action. An aligned element whose
   content differs is reported as "aligned, different" and does not count as found.
 - The output is a report per layer (found, missed, aligned but different, unmatched) and the
-  coverage: the set of reference elements found.
+  coverage: the set of reference elements found. Unmatched built elements are listed with
+  the records they cite, for a person to read.
 
 ### Derive
 
@@ -257,7 +274,9 @@ ontology changes only the coverage, which decides which probes exist.
   reduced or built ontology is the reference suite restricted by coverage, with the same
   probe identifiers. This holds one mechanism for both experiments and makes every
   comparison paired.
-- Expected answers are computed from the reference ontology and the generated instances.
+- Expected answers are computed from the reference ontology and the generated instances,
+  as of the probe's date. A probe about an element that does not exist at that date expects
+  a refusal.
 - Probe families, each a fixed rule with a fixed question template:
   - structure: property lookup across zero or more links; join across sources; absent value
     (refuse);
@@ -319,7 +338,10 @@ is written. No test calls a model.
   - Derive: same inputs give the same suite; every probe names its source elements; every
     expected answer equals the one computed by an independent oracle, written separately
     from the deriver and reading only the reference ontology and the instances; for every
-    single removal, the reduced suite equals the reference suite minus the dependent probes.
+    single removal, the reduced suite equals the reference suite minus the dependent probes;
+    for every date, the stale suite equals the reference suite minus the probes that depend
+    on an element starting after that date; a probe dated after an element's end expects a
+    refusal.
   - Compare ontologies: an ontology compared with itself is fully found; renaming every
     element changes nothing; removing an element reports exactly that element as missed; a
     precedence rule with the winner inverted is reported as aligned but different.
@@ -353,8 +375,15 @@ is written. No test calls a model.
 ## Further Notes
 
 - **A built ontology cannot add probes.** Elements it holds that match nothing in the
-  reference are reported and not evaluated. This follows from ADR-0015: every expected
-  answer comes from the reference ontology. It is a stated limit of the method.
+  reference are reported and not evaluated, because every expected answer comes from the
+  reference ontology (ADR-0015). With synthetic data the cost is small: the raw data is
+  generated from the reference, so an unmatched element is an invention, a split of a real
+  element, or structure read into noise. If a person finds a real gap, the reference
+  ontology is corrected, reviewed again and the organisation regenerated. With real data no
+  reference exists and this limit would bite; real data is out of scope.
+- **An organisation that changes is covered by existence periods.** Adding an element is the
+  mirror of a reduction: the ontology of last year is a stale ontology of today's. Retiring
+  an element turns questions about it into refusals after its end date.
 - **Two decisions go beyond ADR-0015** and need the owner's eye: the content check on
   governance and behaviour elements after alignment, and the prompt for derived suites that
   no longer states the precedence policy. The second changes what an agent with no help has
