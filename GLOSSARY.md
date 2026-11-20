@@ -40,6 +40,18 @@ _Avoid_: extracted schema, generated ontology
 A reference ontology with one declared part removed on purpose, to measure what an evaluation derived from it stops detecting.
 _Avoid_: ablated ontology, partial ontology
 
+**Stale ontology**:
+The reference ontology as it stood at an earlier date: a reduced ontology whose removed part is every element that starts after that date.
+_Avoid_: old version, outdated schema, ontology drift
+
+**Existence period**:
+The dates between which an element of the ontology exists in the organisation. A question dated outside it expects a refusal.
+_Avoid_: version, lifecycle, validity (kept for the period in which a property value holds)
+
+**Coverage**:
+The set of reference-ontology elements that a reduced, stale or built ontology holds. It decides which probes of the reference suite exist.
+_Avoid_: recall, completeness score
+
 **Sealed organisation**:
 A synthetic organisation generated from a seed nobody inspects before a study is submitted, evaluated once at the end.
 _Avoid_: holdout, test set
@@ -61,7 +73,7 @@ An invented organisation, plausible for its sector, with its ontology and its da
 _Avoid_: fake company, demo tenant, Meridian (that is one instance)
 
 **Sector**:
-The kind of business a synthetic organisation represents (professional services, steel manufacturing, textile manufacturing). Each sector has at least one synthetic organisation.
+The kind of business a synthetic organisation represents (professional services, steel manufacturing, insurance). Each sector has at least one synthetic organisation.
 _Avoid_: industry vertical, domain
 
 **Saturated suite**:

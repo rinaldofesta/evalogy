@@ -1,7 +1,7 @@
 # Spec: suites derived from an ontology
 
 - **Date**: 2026-11-20
-- **Status**: Draft, waiting for the owner's approval
+- **Status**: Approved by the owner, 2026-11-20
 - **Decision record**: ADR-0015
 - **Vocabulary**: `GLOSSARY.md` at the repository root
 
@@ -384,10 +384,10 @@ is written. No test calls a model.
 - **An organisation that changes is covered by existence periods.** Adding an element is the
   mirror of a reduction: the ontology of last year is a stale ontology of today's. Retiring
   an element turns questions about it into refusals after its end date.
-- **Two decisions go beyond ADR-0015** and need the owner's eye: the content check on
-  governance and behaviour elements after alignment, and the prompt for derived suites that
-  no longer states the precedence policy. The second changes what an agent with no help has
-  to do, and so the size of the effect the third experiment can show.
+- **Two decisions were added to ADR-0015 with this spec**: the content check on governance
+  and behaviour elements after alignment, and the prompt for derived suites that no longer
+  states the precedence policy. The second changes what an agent with no help has to do, and
+  so the size of the effect the third experiment can show.
 - **Scorer cost of the new signals.** Runs made with the new scorer version are not
   comparable with earlier rows on the leaderboard, which is guarded by scorer version. This
   is accepted because the leaderboard is set aside.

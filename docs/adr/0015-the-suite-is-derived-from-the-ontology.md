@@ -28,7 +28,8 @@ Three ways to produce probes were weighed.
 
 1. **An ontology has three declared layers.** Structure: object types, properties, links.
    Behaviour: actions and functions. Governance: precedence rules between sources,
-   permissions, validity in time.
+   permissions, validity in time. Every element may carry an existence period, so one
+   reference ontology describes an organisation that gains and retires elements over time.
 2. **A suite is derived from an ontology by fixed rules.** No model writes or rephrases a
    probe. Each probe records the ontology elements it was derived from.
 3. **Difficulty is structural and declared.** It comes from the ontology only: hops over
@@ -41,6 +42,8 @@ Three ways to produce probes were weighed.
 5. **An ontology built by an agent is a measured object.** The agent sees raw data only. Its
    ontology is compared with the reference by content: two elements match when they cover the
    same raw records, which the recorded lineage makes checkable. Names are not compared.
+   A governance or behaviour element must also state the same rule: one that points at the
+   right records and says something else is reported as aligned but different, not as found.
 6. **The instrument covers five steps and no more.** Generate raw data from a reference
    ontology; build an ontology from raw data; derive a suite; run agents and give a verdict;
    compare ontologies and suites. It reads synthetic data only and has no connector to a real
@@ -50,10 +53,25 @@ Three ways to produce probes were weighed.
 8. **Sealed organisations.** Some generated organisations are inspected by nobody before a
    study is submitted and are evaluated once at its end.
 
+9. **One reference suite, restricted by coverage.** The suite of a reduced, stale or built
+   ontology is the reference suite limited to the probes whose every source element that
+   ontology holds. Probe identifiers do not change, so every comparison is paired and runs
+   are made once, on the reference suite.
+10. **The prompt of a derived suite does not state the precedence policy.** The agent reads
+    it from the organisation's documents, or receives it when the ontology is given as
+    context. Meridian prompts do not change.
+
 ## Consequences
 
 - A reduced ontology can be made on purpose, one part removed, and the errors its suite stops
   detecting can be counted. This is the experiment the decision exists for.
+- A stale ontology, the reference as it stood at an earlier date, is a reduction by date.
+  It measures what an evaluation that was never updated stops detecting. A question about an
+  element retired before the question's date expects a refusal.
+- A built ontology cannot add probes. Elements that match nothing in the reference are
+  listed for a person to read and are not evaluated. With synthetic data such an element is
+  an invention, a split or noise; with real data, which is out of scope, the limit would
+  bite.
 - An error in a reference ontology becomes an error in every expected answer. A second person
   reviews at least one reference ontology independently, and the agreement is reported.
 - Probes are less natural in wording than hand-written ones. That cost is accepted for
