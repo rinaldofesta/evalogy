@@ -357,12 +357,20 @@ is written. No test calls a model.
   invariant tests, the compiler determinism tests, the execution tests with an injected
   evaluation, the pinned example logs, and the prompt pins by hash.
 - The repository has no property-testing library. Properties are checked over seed ranges,
-  as the factory tests do. No dependency is added.
+  as the factory tests do.
+- Byte-for-byte determinism is pinned by expected hashes in the tests, so a difference
+  between Python versions fails the checks instead of passing unseen.
+- A static type checker is added to the repository checks as a development dependency. The
+  five new modules pass it in strict mode. Existing code is brought under it only where the
+  new modules touch it. Reason: the steps exchange typed files, and a mismatch between two
+  steps should fail before any run.
 
 ## Out of Scope
 
 - Any connector to a real system, and any real company data.
-- The web interface and the public leaderboard. Their code is not touched.
+- The web interface and the public leaderboard. Their code is not touched here. The web
+  interface is to be redesigned from scratch later, with its own spec, once the five steps
+  exist.
 - The reference ontologies of steel manufacturing and insurance. This spec is accepted on
   professional services alone. The other two reuse the same format.
 - The choice of models, sample sizes, thresholds and budget. Those belong to the

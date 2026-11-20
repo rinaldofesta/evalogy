@@ -77,7 +77,8 @@ Three ways to produce probes were weighed.
 - Probes are less natural in wording than hand-written ones. That cost is accepted for
   attribution.
 - The web interface and the public leaderboard are set aside until the first study is
-  submitted. Their code is not removed by this decision.
+  submitted. Their code is not removed by this decision. The web interface will then be
+  redesigned from scratch, under its own decision record.
 - The ontology is written in a plain typed format with a documented mapping to OWL
   (structure), SHACL (constraints) and PROV-O (lineage); the standards are not the storage
   format, because they do not express precedence and permissions directly.
