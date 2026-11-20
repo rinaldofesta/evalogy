@@ -1,0 +1,33 @@
+# Tickets: suites derived from an ontology
+
+Spec: [`../2026-11-20-ontology-derived-suites.md`](../2026-11-20-ontology-derived-suites.md). One file per ticket, numbered in dependency order.
+
+| N | Ticket | Blocked by | Status |
+|---|---|---|---|
+| 00 | [Static type checker in the repository checks](00-static-type-checker-in-the-repository-checks.md) | none | ready-for-agent |
+| 01 | [Source names are safe identifiers, checked before any write](01-source-names-are-safe-identifiers-checked-before-any-write.md) | none | ready-for-agent |
+| 02 | [Meridian parity fixtures for the deterministic scorer](02-meridian-parity-fixtures-for-the-deterministic-scorer.md) | none | ready-for-agent |
+| 03 | [Worked example: a miniature organisation by hand](03-worked-example-a-miniature-organisation-by-hand.md) | none | needs-owner |
+| 04 | [Ontology model, artifact digests and the validate command](04-ontology-model-artifact-digests-and-the-validate-command.md) | 00 | ready-for-agent |
+| 05 | [Generate an organisation: clean instances, raw records, private manifest](05-generate-an-organisation-clean-instances-raw-records-private.md) | 01, 03, 04 | ready-for-agent |
+| 06 | [Derive lookup probes and run them through the normal path](06-derive-lookup-probes-and-run-them-through-the-normal-path.md) | 05 | ready-for-agent |
+| 07 | [Attempt contract: failure cause and the new scorer version](07-attempt-contract-failure-cause-and-the-new-scorer-version.md) | 02, 06 | ready-for-agent |
+| 08 | [Structure families complete](08-structure-families-complete.md) | 06 | ready-for-agent |
+| 09 | [Precedence rules and conflicts](09-precedence-rules-and-conflicts.md) | 06 | ready-for-agent |
+| 10 | [Restricted suite and the comparison of suites](10-restricted-suite-and-the-comparison-of-suites.md) | 07 | ready-for-agent |
+| 11 | [Existence periods, validity and the stale ontology](11-existence-periods-validity-and-the-stale-ontology.md) | 09, 10 | ready-for-agent |
+| 12 | [Permissions](12-permissions.md) | 07 | ready-for-agent |
+| 13 | [Functions](13-functions.md) | 08 | ready-for-agent |
+| 14 | [Actions](14-actions.md) | 07, 12 | ready-for-agent |
+| 15 | [Messages source and noise levels](15-messages-source-and-noise-levels.md) | 06 | ready-for-agent |
+| 16 | [Compare ontologies: alignment by evidence](16-compare-ontologies-alignment-by-evidence.md) | 05 | ready-for-agent |
+| 17 | [Compare ontologies: typed content](17-compare-ontologies-typed-content.md) | 16, 09, 11, 12, 13, 14 | ready-for-agent |
+| 18 | [Build step](18-build-step.md) | 05 | ready-for-agent |
+| 19 | [From a built ontology to a restricted verdict](19-from-a-built-ontology-to-a-restricted-verdict.md) | 10, 17, 18 | ready-for-agent |
+| 20 | [Run conditions](20-run-conditions.md) | 07, 09 | ready-for-agent |
+| 21 | [Protocol commitment and sealed organisations](21-protocol-commitment-and-sealed-organisations.md) | 06 | ready-for-agent |
+| 22 | [Reference ontology of professional services](22-reference-ontology-of-professional-services.md) | 08, 09, 11, 12, 13, 14, 15 | needs-owner |
+| 23 | [Second independent review and agreement](23-second-independent-review-and-agreement.md) | 22 | needs-owner |
+| 24 | [Mapping to OWL, SHACL and PROV-O](24-mapping-to-owl-shacl-and-prov-o.md) | 11, 14 | ready-for-agent |
+| 25 | [Level function](25-level-function.md) | 08, 09, 11, 12, 14 | ready-for-agent |
+| 26 | [Pilot and freeze](26-pilot-and-freeze.md) | 20, 21, 23, 25 | needs-owner |

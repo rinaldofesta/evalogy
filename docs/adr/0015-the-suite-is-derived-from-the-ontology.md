@@ -36,14 +36,16 @@ Three ways to produce probes were weighed.
    links, number of sources in conflict, precedence that depends on property or date,
    permissions, validity, actions to perform or refuse. Levels are fixed before any model of a
    study is run on them.
-4. **Each synthetic organisation has a reference ontology.** It is reviewed by a person, and
+4. **Each synthetic organisation has a reference ontology.** It is reviewed by two people, and
    the organisation's raw data is generated from it. Every expected answer comes from the
    reference ontology, never from a built one.
 5. **An ontology built by an agent is a measured object.** The agent sees raw data only. Its
-   ontology is compared with the reference by content: two elements match when they cover the
-   same raw records, which the recorded lineage makes checkable. Names are not compared.
-   A governance or behaviour element must also state the same rule: one that points at the
-   right records and says something else is reported as aligned but different, not as found.
+   ontology is compared with the reference by content: two elements are aligned by the
+   overlap of the evidence they cover, which the recorded lineage makes checkable. Evidence
+   is a field of a record or a clause of a document, not a whole record. Names are not
+   compared. An alignment that cannot be decided is ambiguous and does not count as found.
+   An aligned element must also say the same thing in its typed content: one that points at
+   the right evidence and says something else is reported as aligned but different.
 6. **The instrument covers five steps and no more.** Generate raw data from a reference
    ontology; build an ontology from raw data; derive a suite; run agents and give a verdict;
    compare ontologies and suites. It reads synthetic data only and has no connector to a real
@@ -51,23 +53,26 @@ Three ways to produce probes were weighed.
 7. **What is kept.** The conflict taxonomy, the deterministic scorer, `k` repetitions with
    strict `pass^k`, and the run store. The taxonomy becomes one case of the governance layer.
 8. **Sealed organisations.** Some generated organisations are inspected by nobody before a
-   study is submitted and are evaluated once at its end.
-
+   study is submitted and are evaluated once at its end. The commitment published before the
+   study covers the digest of the whole protocol, not the seed alone.
 9. **One reference suite, restricted by coverage.** The suite of a reduced, stale or built
    ontology is the reference suite limited to the probes whose every source element that
    ontology holds. Probe identifiers do not change, so every comparison is paired and runs
-   are made once, on the reference suite.
-10. **The prompt of a derived suite does not state the precedence policy.** The agent reads
-    it from the organisation's documents, or receives it when the ontology is given as
-    context. Meridian prompts do not change.
+   are made once, on the reference suite. What this measures is the loss of detection over
+   the reference suite. Each failed attempt carries its cause, and each targeted removal is
+   compared with random removals of the same size, because any shorter suite detects less.
+10. **The prompt of a derived suite states no organisation's policy.** The agent reads the
+    rules from the organisation's documents, or receives them when the ontology is given as
+    context. A run has exactly one of three conditions: no help, a refusal scaffold with no
+    policy in it, or the ontology as context. Meridian prompts do not change.
 
 ## Consequences
 
 - A reduced ontology can be made on purpose, one part removed, and the errors its suite stops
   detecting can be counted. This is the experiment the decision exists for.
-- A stale ontology, the reference as it stood at an earlier date, is a reduction by date.
-  It measures what an evaluation that was never updated stops detecting. A question about an
-  element retired before the question's date expects a refusal.
+- A stale ontology is the reference as it stood on an earlier date. It measures what an
+  evaluation that was never updated stops detecting. The answer to a dated question comes
+  from every element in force on that date; a refusal is expected only when none answers.
 - A built ontology cannot add probes. Elements that match nothing in the reference are
   listed for a person to read and are not evaluated. With synthetic data such an element is
   an invention, a split or noise; with real data, which is out of scope, the limit would

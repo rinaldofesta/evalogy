@@ -1,0 +1,15 @@
+# 06: Derive lookup probes and run them through the normal path
+
+**What to build:** From a generated organisation, a command derives the simplest family (property lookup with no link) and the suite runs through the normal path: resolved by name, built into the real task, stored, reported.
+
+**Blocked by:** 05 (Generate an organisation: clean instances, raw records, private manifest)
+
+**Status:** ready-for-agent
+
+- [ ] Same inputs give the same suite; probe identifiers are unique and a repeated one is rejected.
+- [ ] Each probe records the elements it depends on and its family.
+- [ ] The three derive checks pass for this family: truth by a separate oracle, inventory, reachable evidence through the agent's tools.
+- [ ] Mutations make them fail: an inverted value, a hidden record, a family left out.
+- [ ] The real task is built offline with a scripted model: dataset, tools and scorer are exercised, with no network.
+- [ ] The run records the digests of the organisation and the suite; the round trip command line, store, import and report is covered once.
+- [ ] Existing suite files keep their content hash.

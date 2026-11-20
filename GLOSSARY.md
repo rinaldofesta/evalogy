@@ -9,7 +9,7 @@ An evaluation succeeds when it detects the agent error that harms a person. It i
 _Avoid_: good eval, high score, eval quality
 
 **Ontology as specification**:
-The role in which the ontology is the source from which probes, conflict cases and thresholds are derived.
+The role in which the ontology is the source from which probes, conflict cases and expected answers are derived. Thresholds of a study belong to its preregistration.
 _Avoid_: ontology grounding (that names the other role)
 
 **Ontology as context**:
@@ -41,16 +41,24 @@ A reference ontology with one declared part removed on purpose, to measure what 
 _Avoid_: ablated ontology, partial ontology
 
 **Stale ontology**:
-The reference ontology as it stood at an earlier date: a reduced ontology whose removed part is every element that starts after that date.
+The reference ontology as it stood on an earlier date: the elements that had started by then, with any later end unknown.
 _Avoid_: old version, outdated schema, ontology drift
 
 **Existence period**:
-The dates between which an element of the ontology exists in the organisation. A question dated outside it expects a refusal.
+The dates between which an element of the ontology exists in the organisation, start included and end excluded.
 _Avoid_: version, lifecycle, validity (kept for the period in which a property value holds)
 
 **Coverage**:
 The set of reference-ontology elements that a reduced, stale or built ontology holds. It decides which probes of the reference suite exist.
 _Avoid_: recall, completeness score
+
+**Evidence unit**:
+The smallest piece of raw data that lineage points to: one field of a record, or one numbered clause of a document or message.
+_Avoid_: record (too coarse), span, chunk
+
+**Run condition**:
+What an agent is given beyond the question and the tools: nothing, a refusal scaffold, or an ontology as context. A run has exactly one.
+_Avoid_: arm (kept for a study's design), mode, setting
 
 **Sealed organisation**:
 A synthetic organisation generated from a seed nobody inspects before a study is submitted, evaluated once at the end.
@@ -65,7 +73,7 @@ A public, citable description of a sector (a process framework, a standard, publ
 _Avoid_: benchmark (that word is kept for suites), template
 
 **Lineage**:
-The recorded path from a raw record to the clean record and the ontology element built from it, so every element of the ontology can be traced to its source.
+The recorded path from an evidence unit of a raw record to the clean record and the ontology element built from it, so every element of the ontology can be traced to its source.
 _Avoid_: provenance (kept for an agent's cited sources), audit trail
 
 **Synthetic organisation**:
