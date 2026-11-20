@@ -13,6 +13,7 @@ from inspect_ai.log import read_eval_log
 
 HERE = Path(__file__).parent
 LEDGER = HERE / "ledger.jsonl"
+VOID = HERE / "ledger-void-c25.jsonl"
 RUNS = Path.home() / ".tessera" / "runs"
 # USD per million input and output tokens, the list prices the preregistration names; a local model costs nothing.
 PRICES = {
@@ -30,7 +31,8 @@ def ledger():
 
 
 def spent(prefix):
-    return sum(row["usd"] for row in ledger() if row["model"].startswith(prefix))
+    void = [json.loads(line) for line in VOID.read_text().splitlines() if line.strip()] if VOID.exists() else []
+    return sum(row["usd"] for row in [*ledger(), *void] if row["model"].startswith(prefix))
 
 
 def done(model, scaffold, seed):
@@ -49,8 +51,7 @@ def usage(run_id):
 
 
 def run(model, scaffold, seed):
-    # OpenAI's gpt-6 models take function tools only through the Responses API, which the launcher forces.
-    launcher = ["python", str(HERE / "tessera_responses.py")] if model.startswith("openai/gpt-6") else ["tessera"]
+    launcher = ["python", str(HERE / "tessera_panel.py")]
     command = ["uv", "run", *launcher, "run", "--model", model, "--suite", "meridian", "--k", "3",
                "--scaffold", scaffold, "--seed", str(seed), "--json"]
     started = time.time()
