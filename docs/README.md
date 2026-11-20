@@ -13,7 +13,8 @@ Start with the field guide, then go as deep as the question needs.
 | [`roadmap.md`](roadmap.md) | What shipped, in order, with evidence, and what is next. |
 | [`related-work.md`](related-work.md) | Where Tessera sits among the MCP benchmarks. |
 | [`extending-silos.md`](extending-silos.md) | Adding a silo type from your own package through the entry-point group. |
-| [`adr/`](adr/) | Fourteen decisions on record, one file each. |
+| [`adr/`](adr/) | Fifteen decisions on record, one file each. |
+| [`specs/`](specs/) | Feature specs. The first: suites derived from an ontology (ADR-0015). |
 | [`tessera-lesson.html`](tessera-lesson.html) | The interactive lesson the app serves at `/learn`. |
 
 The same material, shorter, is inside the CLI: `tessera guide` lists six topics. Coding agents get the operating contract in [`../AGENTS.md`](../AGENTS.md) and the skills under [`../skills/`](../skills/).
