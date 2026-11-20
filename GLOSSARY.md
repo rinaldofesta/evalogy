@@ -1,0 +1,69 @@
+# Tessera
+
+An instrument that measures whether an evaluation of LLM agents on enterprise knowledge detects the errors that harm a person, and how that depends on the ontology the evaluation is derived from.
+
+## Language
+
+**Evaluation success**:
+An evaluation succeeds when it detects the agent error that harms a person. It is a property of the evaluation, never of the agent's score.
+_Avoid_: good eval, high score, eval quality
+
+**Ontology as specification**:
+The role in which the ontology is the source from which probes, conflict cases and thresholds are derived.
+_Avoid_: ontology grounding (that names the other role)
+
+**Ontology as context**:
+The role in which the ontology is handed to the agent at run time to help it answer.
+_Avoid_: ontology as specification
+
+**Structure**:
+The layer of the ontology that says what exists: object types, their properties and the links between them.
+_Avoid_: semantic layer (cited only as the industrial origin), schema, data model
+
+**Behaviour**:
+The layer of the ontology that says what can be done: actions and functions over the objects.
+_Avoid_: kinetic layer (cited only as the industrial origin), operations
+
+**Governance**:
+The layer of the ontology that says what holds and for whom: precedence rules, permissions and validity in time.
+_Avoid_: dynamic layer, policy layer, security layer
+
+**Reference ontology**:
+The hand-reviewed ontology of a synthetic organisation, from which its raw data is generated. It is the truth against which everything else is measured.
+_Avoid_: gold ontology, ground truth schema
+
+**Built ontology**:
+The ontology an agent reconstructs from the raw data alone, with its lineage.
+_Avoid_: extracted schema, generated ontology
+
+**Reduced ontology**:
+A reference ontology with one declared part removed on purpose, to measure what an evaluation derived from it stops detecting.
+_Avoid_: ablated ontology, partial ontology
+
+**Sealed organisation**:
+A synthetic organisation generated from a seed nobody inspects before a study is submitted, evaluated once at the end.
+_Avoid_: holdout, test set
+
+**Precedence rule**:
+The part of the ontology that says which source wins when two sources disagree on a property. It decides whether the right answer to a conflict is a value or a refusal.
+_Avoid_: tie-break, source priority, authority setting
+
+**Reference model**:
+A public, citable description of a sector (a process framework, a standard, published company reports) from which a sector's ontology is derived.
+_Avoid_: benchmark (that word is kept for suites), template
+
+**Lineage**:
+The recorded path from a raw record to the clean record and the ontology element built from it, so every element of the ontology can be traced to its source.
+_Avoid_: provenance (kept for an agent's cited sources), audit trail
+
+**Synthetic organisation**:
+An invented organisation, plausible for its sector, with its ontology and its data, containing no real company data.
+_Avoid_: fake company, demo tenant, Meridian (that is one instance)
+
+**Sector**:
+The kind of business a synthetic organisation represents (professional services, steel manufacturing, textile manufacturing). Each sector has at least one synthetic organisation.
+_Avoid_: industry vertical, domain
+
+**Saturated suite**:
+A suite on which the best models all pass, so it no longer tells them apart.
+_Avoid_: solved benchmark, easy suite
