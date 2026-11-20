@@ -30,5 +30,5 @@ that ends at a limit after the model answered requests.
 
 ## Spend
 
-Round: 18.58 USD logged (Anthropic 11.79, OpenRouter 6.79). Panel total: 53.65 USD logged, including
+Round: 18.58 USD logged (Anthropic 11.79, OpenRouter 6.79). Panel total: 53.64 USD logged, including
 1.92 USD of void runs.
