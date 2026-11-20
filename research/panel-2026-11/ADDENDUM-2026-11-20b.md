@@ -1,4 +1,4 @@
-# Second addendum of 2026-11-20, 14:10 CET
+# Second addendum of 2026-11-20, 13:55 CET
 
 Written after reading the runs listed in `ledger-void-c25.jsonl`, and before any run of the harness below.
 
