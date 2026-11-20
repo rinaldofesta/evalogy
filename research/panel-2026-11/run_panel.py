@@ -21,6 +21,19 @@ PRICES = {
     "openai/gpt-6.2-sol": (2.0, 10.0),
     "openai/gpt-6.1-terra": (1.0, 5.0),
     "openai/gpt-6-luna": (0.10, 0.50),
+    "anthropic/claude-haiku-5-5": (0.10, 0.50),
+    "anthropic/claude-sonnet-5-5": (2.0, 10.0),
+    "anthropic/claude-opus-5-5": (4.0, 20.0),
+    "anthropic/claude-fable-5-2": (8.0, 40.0),
+    "openrouter/z-ai/glm-5.3-flash": (0.04, 0.078),
+    "openrouter/qwen/qwen3.8-27b": (0.06, 1.96),
+    "openrouter/deepseek/deepseek-v4.1-flash": (0.30, 1.20),
+    "openrouter/mistralai/mistral-large-4-0": (0.70, 2.10),
+    "openrouter/moonshotai/kimi-k3.1-pro": (0.253, 8.80),
+    "openrouter/qwen/qwen4-max": (1.425, 4.275),
+    "openrouter/google/gemini-4-hydrogen": (1.50, 7.50),
+    "openrouter/x-ai/grok-4.7": (2.0, 6.0),
+    "openrouter/google/gemini-4-neon": (3.0, 15.0),
 }
 
 
