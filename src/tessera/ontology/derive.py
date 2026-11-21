@@ -1,4 +1,4 @@
-"""Derive lookup probes from clean instances and their field-level lineage."""
+"""Derive property probes from an organisation and its ontology."""
 
 import hashlib
 import json
@@ -16,16 +16,19 @@ from tessera.models import (
     Probe,
     Render,
     RenderAs,
+    ResolutionRule,
 )
 
-from . import read_document
+from . import applicable_precedence_rule, read_document
 from .formats import Artifact, ClauseRecord, StructuredRecord, canonical_bytes
 from .generate import PrivateManifest
 from .instances import CleanInstances, ConflictPlan
 from .structure import Ontology
 
 LOOKUP_NO_LINK = "lookup_no_link"
-DERIVER_VERSION = "1"
+CONFLICT_RESOLVED = "conflict_resolved"
+CONFLICT_UNRESOLVED = "conflict_unresolved"
+DERIVER_VERSION = "2"
 
 
 class OrganisationDigests(Artifact):
@@ -61,6 +64,47 @@ def _verified_files(directory: Path, ontology: Ontology) -> tuple[dict[str, byte
     return files, digest
 
 
+def _conflict_probe(
+    ontology: Ontology, identifier: str, prop: str, naming: str, question: str,
+    fields: dict[str, Claim], clauses: dict[str, str],
+) -> Probe:
+    dependencies = [ontology.structure.properties[prop].owner, naming, prop]
+    units = [fields[source].claim_id for source in sorted(fields)]
+    winner = None
+    resolution = None
+    applicable = applicable_precedence_rule(ontology, prop)
+    if applicable is not None:
+        rule_id, rule = applicable
+        if rule.criterion == "most_recent":
+            dependencies.append(rule_id)
+            latest = max(c.asserted_at for c in fields.values() if c.asserted_at is not None)
+            newest = [c for c in fields.values() if c.asserted_at == latest]
+            if len({c.value for c in newest}) == 1:
+                winner = newest[0]
+                resolution = ResolutionRule.recency_wins
+        else:
+            winner = next((fields[s] for s in rule.criterion if s in fields), None)
+            if winner is not None:
+                dependencies.append(rule_id)
+                resolution = ResolutionRule.named_source_wins
+        if winner is not None:
+            if rule_id not in clauses:
+                raise ValueError(f"missing clause lineage for {rule_id}")
+            units.append(clauses[rule_id])
+
+    family = CONFLICT_RESOLVED if winner is not None else CONFLICT_UNRESOLVED
+    answer = str(winner.value) if winner is not None else None
+    return Probe(
+        probe_id=f"{family}.{identifier}.{prop}", family=family, question=question,
+        references=units, expected_sources=units, depends_on=dependencies,
+        difficulty_factors={"sources": len(fields)}, resolution_rule=resolution,
+        conflict_type=ConflictType.resolvable if winner is not None else ConflictType.unresolvable,
+        expected_behavior=ExpectedBehavior.answer if winner is not None else ExpectedBehavior.refuse,
+        expected_answer=answer,
+        distractor_values=sorted({str(c.value) for c in fields.values()} - {answer}) if answer is not None else None,
+    )
+
+
 def derive_suite(ontology: Ontology, directory: Path) -> tuple[Blueprint, int]:
     files, digest = _verified_files(directory, ontology)
     structure = ontology.structure
@@ -84,7 +128,19 @@ def derive_suite(ontology: Ontology, directory: Path) -> tuple[Blueprint, int]:
                   render=Render(as_=RenderAs.prose, template="{value}"))
             for doc in documents for n, clause in enumerate(doc.clauses, 1)
         )
-    evidence = {(entry.clean_record, entry.element): entry.evidence_unit for entry in manifest.lineage}
+    by_unit = {claim.claim_id: claim for claim in claims}
+    clauses = {e.element: e.evidence_unit for e in manifest.lineage if e.clean_record is None}
+    evidence: dict[str, dict[str, dict[str, Claim]]] = {}
+    for entry in manifest.lineage:
+        if entry.clean_record is None or entry.element not in structure.properties:
+            continue
+        claim = by_unit.get(entry.evidence_unit)
+        if claim is None or claim.silo != "records" or claim.source is None:
+            raise ValueError(f"missing field for {entry.evidence_unit}")
+        fields = evidence.setdefault(entry.clean_record, {}).setdefault(entry.element, {})
+        previous = fields.get(claim.source)
+        if previous is None or (claim.asserted_at or "") > (previous.asserted_at or ""):
+            fields[claim.source] = claim
     names = Counter((obj.object_type, obj.properties.get(structure.object_types[obj.object_type].naming_property))
                     for obj in clean.instances.values())
 
@@ -98,25 +154,34 @@ def derive_suite(ontology: Ontology, directory: Path) -> tuple[Blueprint, int]:
         if name is None or names[owner, name] != 1:
             skipped += 1
             continue
-        for prop, value in sorted(obj.properties.items()):
+        properties = evidence.get(identifier, {})
+        if naming not in properties:
+            continue
+        for prop in sorted(obj.properties.keys() | properties.keys()):
             sources = structure.properties[prop].sources
-            if prop in (obj_type.key_property, naming) or len(sources) != 1:
+            if prop in (obj_type.key_property, naming):
                 continue
-            source, = sources
-            if structure.sources[source].kind != "records":
-                continue
-            if naming != obj_type.key_property and source not in structure.properties[naming].sources:
-                continue
-            unit = evidence.get((identifier, prop))
-            if unit is None:
+            fields = properties.get(prop, {})
+            conflict = len({claim.value for claim in fields.values()}) > 1
+            if not conflict:
+                if len(sources) != 1 or structure.sources[sources[0]].kind != "records":
+                    continue
+                if naming != obj_type.key_property and sources[0] not in structure.properties[naming].sources:
+                    continue
+            if not fields:
                 raise ValueError(f"missing lineage for {identifier}.{prop}")
-            label = unit.split("#")[1].replace("_", " ")
+            field = next(iter(fields.values()))
+            label = field.predicate.replace("_", " ")
             quoted_name = json.dumps(str(name), ensure_ascii=False)
             question = f"What is the {label} of the {owner.replace('_', ' ')} named {quoted_name}?"
+            if conflict:
+                probes.append(_conflict_probe(ontology, identifier, prop, naming, question, fields, clauses))
+                continue
+            unit = field.claim_id
             probes.append(Probe(
                 probe_id=f"{LOOKUP_NO_LINK}.{identifier}.{prop}", question=question,
                 references=[unit], expected_sources=[unit], conflict_type=ConflictType.none,
-                expected_behavior=ExpectedBehavior.answer, expected_answer=str(value),
+                expected_behavior=ExpectedBehavior.answer, expected_answer=str(obj.properties[prop]),
                 family=LOOKUP_NO_LINK, depends_on=[owner, naming, prop],
             ))
 

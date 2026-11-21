@@ -949,6 +949,34 @@
             ],
             "title": "Depends On"
           },
+          "difficulty_factors": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Difficulty Factors"
+          },
+          "distractor_values": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Distractor Values"
+          },
           "expected_answer": {
             "anyOf": [
               {
@@ -1839,7 +1867,8 @@
         "description": "How a `resolvable` conflict is decided. Note authority can outrank recency: a\nsource that declares itself binding wins even over a fresher one.",
         "enum": [
           "recency_wins",
-          "authority_wins"
+          "authority_wins",
+          "named_source_wins"
         ],
         "title": "ResolutionRule",
         "type": "string"

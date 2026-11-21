@@ -5,7 +5,7 @@ from __future__ import annotations
 from inspect_ai.dataset import MemoryDataset, Sample
 from pydantic import BaseModel
 
-from tessera.models import Blueprint
+from tessera.models import Blueprint, Probe
 
 
 class ProbeMeta(BaseModel, frozen=True):
@@ -24,12 +24,10 @@ class ProbeMeta(BaseModel, frozen=True):
     distractor_values: list[str] = []
 
 
-def _distractor_values(blueprint: Blueprint, probe) -> list[str]:
-    """Competing values for an answer-probe, derived mechanically from the blueprint:
-    among the probe's referenced claims, a (subject, predicate) group holding more
-    than one distinct value IS the conflict the agent must resolve — every value not
-    part of the expected answer is a distractor the committed answer must not end on.
-    Cross-silo references that merely support the answer (no conflict) yield none."""
+def _distractor_values(blueprint: Blueprint, probe: Probe) -> list[str]:
+    """Use explicit competing values when present, otherwise infer them from claims sharing a subject and predicate."""
+    if probe.distractor_values is not None:
+        return probe.distractor_values
     if probe.expected_behavior.value != "answer" or not probe.expected_answer:
         return []
     claims = {c.claim_id: c for c in blueprint.claims}

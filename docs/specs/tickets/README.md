@@ -13,7 +13,7 @@ Spec: [`../2026-11-20-ontology-derived-suites.md`](../2026-11-20-ontology-derive
 | 06 | [Derive lookup probes and run them through the normal path](06-derive-lookup-probes-and-run-them-through-the-normal-path.md) | 05 | done |
 | 07 | [Attempt contract: failure cause](07-attempt-contract-failure-cause.md) | 02, 06 | done |
 | 08 | [Structure families complete](08-structure-families-complete.md) | 06 | ready-for-agent |
-| 09 | [Precedence rules and conflicts](09-precedence-rules-and-conflicts.md) | 06 | ready-for-agent |
+| 09 | [Precedence rules and conflicts](09-precedence-rules-and-conflicts.md) | 06 | done |
 | 10 | [Restricted suite and the comparison of suites](10-restricted-suite-and-the-comparison-of-suites.md) | 07 | ready-for-agent |
 | 11 | [Existence periods, validity and the stale ontology](11-existence-periods-validity-and-the-stale-ontology.md) | 09, 10 | ready-for-agent |
 | 12 | [Permissions](12-permissions.md) | 07 | ready-for-agent |
@@ -31,3 +31,4 @@ Spec: [`../2026-11-20-ontology-derived-suites.md`](../2026-11-20-ontology-derive
 | 24 | [Mapping to OWL, SHACL and PROV-O](24-mapping-to-owl-shacl-and-prov-o.md) | 11, 14 | ready-for-agent |
 | 25 | [Level function](25-level-function.md) | 08, 09, 11, 12, 14 | ready-for-agent |
 | 26 | [Pilot and freeze](26-pilot-and-freeze.md) | 20, 21, 23, 25 | needs-owner |
+| 27 | [Declared-authority criterion](27-declared-authority-criterion.md) | 09 | ready-for-agent |

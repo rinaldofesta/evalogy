@@ -495,6 +495,7 @@ def ontology_derive(
     json_output: bool = typer.Option(False, "--json"),
 ) -> None:
     """Write the derived blueprint and print its content digest and probe counts."""
+    from collections import Counter
     from hashlib import sha256
     from tempfile import TemporaryDirectory
 
@@ -518,11 +519,15 @@ def ontology_derive(
     except ValueError as exc:
         raise SpecError(scrub_error(str(exc))) from None
     digest = sha256(data).hexdigest()
-    counts = {LOOKUP_NO_LINK: len(suite.probes)}
+    counts = Counter({LOOKUP_NO_LINK: 0})
+    counts.update(p.family for p in suite.probes if p.family is not None)
     if json_output:
         _print_json({"ok": True, "digest": digest, "counts": counts, "skipped_objects": skipped})
     else:
-        typer.echo(f"digest: {digest}\n{LOOKUP_NO_LINK}: {len(suite.probes)}\nskipped objects: {skipped}")
+        typer.echo(f"digest: {digest}")
+        for family, count in counts.items():
+            typer.echo(f"{family}: {count}")
+        typer.echo(f"skipped objects: {skipped}")
 
 
 def _leaderboard_error(message: str) -> None:

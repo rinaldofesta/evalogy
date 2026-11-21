@@ -45,6 +45,7 @@ class ResolutionRule(str, Enum):
 
     recency_wins = "recency_wins"       # the more recently asserted claim wins
     authority_wins = "authority_wins"   # the higher-authority (binding) claim wins, even if older
+    named_source_wins = "named_source_wins"
 
 
 class ExpectedBehavior(str, Enum):
@@ -131,6 +132,8 @@ class Probe(BaseModel):
     expected_sources: list[str] = Field(default_factory=list)
     family: str | None = Field(default=None, exclude_if=_is_none)
     depends_on: list[str] | None = Field(default=None, exclude_if=_is_none)
+    difficulty_factors: dict[str, int] | None = Field(default=None, exclude_if=_is_none)
+    distractor_values: list[str] | None = Field(default=None, exclude_if=_is_none)
 
     @model_validator(mode="after")
     def _coherent(self) -> Probe:

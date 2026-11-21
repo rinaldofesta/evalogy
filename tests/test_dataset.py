@@ -1,3 +1,5 @@
+import pytest
+
 from tessera.evals.dataset import ProbeMeta, blueprint_to_dataset
 from tessera.examples.toy_org import build_toy_blueprint
 
@@ -47,3 +49,12 @@ def test_dataset_derives_distractors_from_conflicting_claims_only():
     # refuse probes carry none (accuracy never runs for them)
     assert meta["q_globex_contract"].distractor_values == []
     assert meta["q_beta_billing"].distractor_values == []
+
+
+@pytest.mark.parametrize("values", [[], ["2025-11-01", "2025-12-01"]])
+def test_explicit_distractors_replace_inferred_values(values):
+    blueprint = build_toy_blueprint()
+    probe = next(p for p in blueprint.probes if p.probe_id == "q_acme_renewal")
+    probe.distractor_values = values
+    sample = next(s for s in blueprint_to_dataset(blueprint).samples if s.id == probe.probe_id)
+    assert sample.metadata_as(ProbeMeta).distractor_values == values

@@ -175,4 +175,11 @@ The suite is a Blueprint. Each raw field or clause becomes a claim with its evid
 
 The `lookup_no_link` family asks for a present property recorded by exactly one source, in a structured record that also names the object. It excludes the key and naming properties. Each probe ID joins the family, private instance ID and property ID with dots. The probe’s `depends_on` lists the object type, naming property and requested property. A missing name or a name shared by instances of the same type increments `skipped_objects` once per skipped instance.
 
+Conflict probes use the same question template. The object's unique name must be reachable in a structured record. For each property the deriver compares the latest recorded field from each records source. A disagreement produces one of two families.
+
+- `conflict_resolved` expects the winning value. Its `distractor_values` list contains the other distinct field values as text, sorted lexicographically. With an ordered rule, the first named source with a value wins (`named_source_wins`). With a most-recent rule, all sources at the latest date must agree (`recency_wins`). The required evidence includes each participating source’s field and the applicable rule’s clause.
+- `conflict_unresolved` expects a refusal when no rule applies, no named source has a value, or the latest sources disagree under a most-recent rule. The required evidence includes each participating source’s field.
+
+Both families record the number of participating sources in `difficulty_factors.sources`. A winning rule or a most-recent rule that produces a date tie is also listed in `depends_on`. Agreement across multiple sources produces no probe.
+
 The Blueprint’s `derivation` records `ontology_digest`, `organisation_digest` and `deriver_version`. The command’s `digest` is the SHA-256 of the suite file bytes, using the same JSON encoding as the organisation files.

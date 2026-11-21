@@ -629,6 +629,12 @@ export interface components {
             conflict_type: components["schemas"]["ConflictType"];
             /** Depends On */
             depends_on?: string[] | null;
+            /** Difficulty Factors */
+            difficulty_factors?: {
+                [key: string]: number;
+            } | null;
+            /** Distractor Values */
+            distractor_values?: string[] | null;
             /** Expected Answer */
             expected_answer?: string | null;
             expected_behavior: components["schemas"]["ExpectedBehavior"];
@@ -881,7 +887,7 @@ export interface components {
          *     source that declares itself binding wins even over a fresher one.
          * @enum {string}
          */
-        ResolutionRule: "recency_wins" | "authority_wins";
+        ResolutionRule: "recency_wins" | "authority_wins" | "named_source_wins";
         /** Run */
         Run: {
             /** Archived */

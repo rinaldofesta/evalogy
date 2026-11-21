@@ -47,33 +47,24 @@ def named_suite(tmp_path, monkeypatch):
     (True, "L. Bianchi", False),
 ])
 def test_real_borea_lookup(named_suite, tmp_path, read, answer, accurate):
-    task = tessera_probes(org="borea", k=1)
-    assert "Alder Foods" in task.dataset[0].input
     records = json.loads((tmp_path / "organisation/raw/records/records.json").read_bytes())
     alder = next(r for r in records if r["fields"].get("account_owner") == "M. Rossi")
     calls = [("list_records", {"source": "crm"})]
     if read:
         calls.append(("read_record", {"identifier": alder["id"]}))
     calls.append(("submit", {"answer": "ANSWER: " + answer}))
-    outputs = (ModelOutput.for_tool_call("mockllm", name, args) for name, args in calls)
-    model = get_model("mockllm/model", custom_outputs=lambda *_: next(outputs))
-    probe_id = json.loads(named_suite.read_bytes())["probes"][0]["probe_id"]
-    log, = inspect_ai.eval(task, model=model, sample_id=probe_id, display="none",
-                           log_dir=str(tmp_path / "logs"))
-    assert log.status == "success", log.error
+    log, sample, metadata = run_script("lookup_no_link.C1.client_account_owner", calls, tmp_path)
+    assert "Alder Foods" in sample.input
     assert log.eval.metadata["tessera_suite"] == {
         "blueprint_sha256": hashlib.sha256(named_suite.read_bytes()).hexdigest(),
         "derivation": json.loads(named_suite.read_bytes())["derivation"],
     }
-    sample, = log.samples
-    assert sample.id == probe_id
-    score, = sample.scores.values()
-    assert score.metadata["passed"] is (read and accurate)
-    assert score.metadata["accuracy_ok"] is accurate
-    assert score.metadata["provenance_ok"] is read
-    assert score.metadata["refusal_ok"] is True
+    assert metadata["passed"] is (read and accurate)
+    assert metadata["accuracy_ok"] is accurate
+    assert metadata["provenance_ok"] is read
+    assert metadata["refusal_ok"] is True
     units = {f"{alder['id']}#{field}" for field in alder["fields"]}
-    assert set(score.metadata["consulted"]) == (units if read else set())
+    assert set(metadata["consulted"]) == (units if read else set())
     listing = next(msg for msg in sample.messages if msg.role == "tool" and msg.function == "list_records")
     assert alder["id"] in json.loads(listing.text)
     prompt = next(msg.text for msg in sample.messages if msg.role == "system")
@@ -81,6 +72,45 @@ def test_real_borea_lookup(named_suite, tmp_path, read, answer, accurate):
     for text in ["binding", "docs_get_file", "authoritative", "most recent", "erp", "crm", "payment terms", "day rate"]:
         assert not re.search(rf"\b{text}\b", prompt.lower())
     assert "list_documents" in prompt and "read_document" in prompt
+
+
+def run_script(probe_id, calls, tmp_path):
+    task = tessera_probes(org="borea", k=1)
+    outputs = (ModelOutput.for_tool_call("mockllm", name, args) for name, args in calls)
+    model = get_model("mockllm/model", custom_outputs=lambda *_: next(outputs))
+    log, = inspect_ai.eval(task, model=model, sample_id=probe_id, display="none", log_dir=str(tmp_path / "logs"))
+    assert log.status == "success", log.error
+    sample, = log.samples
+    assert sample.id == probe_id
+    score, = sample.scores.values()
+    return log, sample, score.metadata
+
+
+@pytest.mark.parametrize(("prop", "read_handbook", "answer", "cause"), [
+    ("payment_terms_days", True, "60", None),
+    ("payment_terms_days", False, "60", "missing_evidence"),
+    ("payment_terms_days", True, "30", "wrong_value"),
+    ("payment_terms_days", True, "30 (ERP says 60)", "wrong_value"),
+    ("payment_terms_days", True, "60 (the CRM says 30)", None),
+    ("billing_contact", False, "ap@alder.example", "value_where_refusal_expected"),
+    ("billing_contact", False, "cannot determine", None),
+])
+def test_real_borea_conflict(named_suite, tmp_path, prop, read_handbook, answer, cause):
+    raw = tmp_path / "organisation/raw"
+    records = json.loads((raw / "records/records.json").read_bytes())
+    alder = [r for r in records if r["fields"].get("client_id") == "C1"]
+    assert {r["source"] for r in alder} == {"crm", "erp"}
+    calls = [("read_record", {"identifier": r["id"]}) for r in alder]
+    if read_handbook:
+        doc, = json.loads((raw / "documents/documents.json").read_bytes())
+        calls.append(("read_document", {"identifier": doc["id"]}))
+    calls.append(("submit", {"answer": "ANSWER: " + answer}))
+    family = "conflict_resolved" if prop == "payment_terms_days" else "conflict_unresolved"
+    _, _, metadata = run_script(f"{family}.C1.client_{prop}", calls, tmp_path)
+    if read_handbook:
+        assert metadata["provenance_ok"] is True
+    assert metadata["passed"] is (cause is None)
+    assert metadata.get("failure_cause") == cause
 
 
 @pytest.mark.parametrize(("option", "value", "message"), [
@@ -147,7 +177,7 @@ def test_built_task_server_has_only_compiled_evidence(named_suite, tmp_path, mon
     monkeypatch.setenv("TESSERA_OUT", str(tmp_path / "organisation"))
     with patch("tessera.evals.task.mcp_server_stdio", wraps=mcp_server_stdio) as stdio:
         task = tessera_probes(org="borea")
-    assert len(task.dataset) == 2
+    assert len(task.dataset) == 6
     servers = {call.kwargs["name"]: call.kwargs for call in stdio.call_args_list}
     assert servers.keys() == {"records", "documents"}
     root = Path(servers["records"]["env"]["TESSERA_OUT"])
