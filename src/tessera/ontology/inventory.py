@@ -9,12 +9,14 @@ from pydantic import Field
 from . import applicable_precedence_rule, ended_rules
 from .formats import Artifact
 from .instances import (
+    BindingValue,
     CleanInstances,
     ConflictPlan,
     LinkExclusion,
     Value,
     link_exclusions,
     lookup_paths,
+    planned_value,
     probe_days,
     visible_instances,
 )
@@ -63,9 +65,12 @@ class Inventory(Artifact):
     discrimination: Discrimination
 
 
-def _winner(rule: PrecedenceRule | None, values: dict[str, Value], newest: set[Value]) -> Value | None:
+def _winner(rule: PrecedenceRule | None, values: dict[str, Value], newest: set[Value],
+            binding: set[Value]) -> Value | None:
     if rule is None:
         return None
+    if rule.criterion == "declared_authority":
+        return next(iter(binding)) if len(binding) == 1 else None
     if rule.criterion == "most_recent":
         return next(iter(newest)) if len(newest) == 1 else None
     return next((values[s] for s in rule.criterion if s in values), None)
@@ -207,7 +212,7 @@ def coverage_inventory(ontology: Ontology, clean: CleanInstances, plan: Conflict
                 recorded = declared.intersection(obj.dates)
                 present = {s for s in recorded if in_force_on(declaration.period, obj.dates[s])}
                 all_values = conflicts.get(prop, {})
-                values = {s: v for s, v in all_values.items() if s in present}
+                values = {s: planned_value(v) for s, v in all_values.items() if s in present}
                 conflict = len(set(values.values())) > 1
                 absent = not present or (prop not in obj.properties and not values)
                 if absent and prop in (naming, owner.key_property):
@@ -263,7 +268,8 @@ def coverage_inventory(ontology: Ontology, clean: CleanInstances, plan: Conflict
                 if conflict and not retired:
                     latest = max(obj.dates[s] for s in values)
                     newest = {v for s, v in values.items() if obj.dates[s] == latest}
-                    winner = _winner(applicable[1] if applicable else None, values, newest)
+                    binding = {v for s, v in values.items() if isinstance(all_values[s], BindingValue)}
+                    winner = _winner(applicable[1] if applicable else None, values, newest, binding)
                     family = CONFLICT_UNRESOLVED if winner is None else CONFLICT_RESOLVED
                 owners = [(element, identifier) for element in dependencies]
                 ordinary = count_property(family, owners, f"{identifier}.{prop}", as_of)
@@ -286,7 +292,7 @@ def coverage_inventory(ontology: Ontology, clean: CleanInstances, plan: Conflict
                     for prop, candidates in sorted(plan.conflicts.get(target, {}).items()):
                         if prop not in targets or not in_force_on(structure.properties[prop].period, day):
                             continue
-                        if len({v for s, v in candidates.items() if s in other.dates and
+                        if len({planned_value(v) for s, v in candidates.items() if s in other.dates and
                                 in_force_on(structure.properties[prop].period, other.dates[s])}) < 2:
                             continue
                         skipped = elements[steps[-1]].excluded_targets
@@ -341,4 +347,4 @@ def non_discriminating_rules(ontology: Ontology, clean: CleanInstances, plan: Co
         return []
     counts = coverage_inventory(ontology, clean, plan).discrimination.older_wins_by_rule
     return sorted(name for name, rule in ontology.governance.precedence_rules.items()
-                  if rule.criterion != "most_recent" and not counts[name])
+                  if isinstance(rule.criterion, list) and not counts[name])

@@ -61,3 +61,10 @@ def test_lineage_accepts_a_period_boundary(element):
 def test_lineage_rejects_malformed_boundary(element):
     with pytest.raises(ValidationError, match="element"):
         LineageEntry(evidence_unit="d-05#1", element=element)
+
+
+@pytest.mark.parametrize("binding", [False, True])
+def test_raw_binding_flag_is_serialized_only_when_true(binding):
+    raw = {"id": "r", "source": "crm", "date": "2026-01-01", "fields": {"price": 30}}
+    record = TypeAdapter(RawRecord).validate_python({**raw, "binding": binding})
+    assert record.model_dump(mode="json") == (raw | {"binding": True} if binding else raw)

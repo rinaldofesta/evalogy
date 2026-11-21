@@ -133,6 +133,10 @@ def _build_corpus(silo: str, claims: list[Claim]) -> tuple[list[dict[str, Any]],
         })
         if (record["date"], record["source"]) != (claim.asserted_at, claim.source):
             raise ValueError(f"claims for {claim.subject!r} disagree on date or source")
+        if silo == "records":
+            binding = claim.binding is True
+            if record.setdefault("binding", binding) != binding:
+                raise ValueError(f"claims for {claim.subject!r} disagree on binding")
         record["fields"][claim.predicate] = claim.value
         entries[claim.claim_id] = {
             "silo": silo, "subject": claim.subject, "predicate": claim.predicate,

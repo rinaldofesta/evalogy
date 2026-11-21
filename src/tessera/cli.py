@@ -450,14 +450,11 @@ def ontology_generate(
     json_output: bool = typer.Option(False, "--json"),
 ) -> None:
     """Generate a synthetic organisation and print its artifact digests."""
-    from random import Random
-
     from tessera.ontology import load_ontology, read_document
     from tessera.ontology.generate import validate_generation_support, write_organisation
     from tessera.ontology.instances import (
         ConflictPlan,
-        draw_clean_instances,
-        draw_conflict_plan,
+        draw_organisation,
         load_clean_instances,
     )
     from tessera.ontology.inventory import non_discriminating_rules
@@ -475,10 +472,7 @@ def ontology_generate(
         if clean_instances is not None and seed is None:
             clean = load_clean_instances(clean_instances, structure, plan)
         elif seed is not None and clean_instances is None:
-            rng = Random(int(seed))
-            clean = draw_clean_instances(structure, rng)
-            plan = draw_conflict_plan(structure, clean, rng)
-            salt = rng.getrandbits(256).to_bytes(32, "big").hex()
+            clean, plan, salt = draw_organisation(ontology, int(seed))
         else:
             raise SpecError("supply exactly one of --seed and --clean-instances")
         lacking = non_discriminating_rules(ontology, clean, plan)

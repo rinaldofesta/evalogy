@@ -451,6 +451,8 @@ export interface components {
             asserted_at?: string | null;
             /** Authority */
             authority?: number | null;
+            /** Binding */
+            binding?: boolean | null;
             /** Claim Id */
             claim_id: string;
             /** Predicate */

@@ -501,6 +501,17 @@
             ],
             "title": "Authority"
           },
+          "binding": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Binding"
+          },
           "claim_id": {
             "title": "Claim Id",
             "type": "string"

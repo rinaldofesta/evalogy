@@ -171,7 +171,7 @@ Scope = PropertyScope | ObjectTypeScope | Literal["all"]
 
 class PrecedenceRule(Element):
     scope: Scope
-    criterion: list[Identifier] | Literal["most_recent"]
+    criterion: list[Identifier] | Literal["most_recent", "declared_authority"]
 
     @property
     def scope_id(self) -> str | None:

@@ -62,7 +62,7 @@ def test_seed_10_separates_recency_refusal_and_source_order(tmp_path):
     assert set(rows["always_refuse_conflict"]["failures"]) == terms | rates
     assert rows["always_refuse_conflict"]["by_cause"] == {"refusal_where_answer_expected": 4}
     assert not rows["rule_follower"]["failures"]
-    assert inventory["winner_not_most_recent"] == 1 and inventory["refusals"] == 2
+    assert inventory["winner_not_most_recent"] == 1 and inventory["refusals"] == 4
     plan = json.loads((org / "private/conflict-plan.json").read_bytes())["conflicts"]
     suite = json.loads(path.read_bytes())
     first_loses = set()
@@ -135,9 +135,9 @@ def test_rule_follower_passes_every_draw(tmp_path):
         digest.update((json.dumps(probes, sort_keys=True, separators=(",", ":")) + "\n").encode())
         row = success("ontology", "baselines", path)["strategies"]["rule_follower"]
         assert row["passed"] == row["total"] > 0, seed
-    assert digest.hexdigest() == "d1fe0735c6a38e0f1a27c08975d68320cd82a9445125baa74dc1890fe2673e1d"
-    assert totals == {FAMILY: 565, LINKED: 273, JOIN: 273, RESOLVED: 278, UNRESOLVED: 153}
-    assert totals[ABSENT] == 0
+    assert digest.hexdigest() == "f29838cc3daaa925c38cfc92fc6d457a431d2737ea3e11fdf15e5bc10a68d09c"
+    assert totals == {FAMILY: 477, LINKED: 220, JOIN: 226, RESOLVED: 235, UNRESOLVED: 127, ABSENT: 135}
+    assert 0.05 <= totals[ABSENT] / sum(totals.values()) <= 0.15
 
 
 def test_link_field_can_have_the_same_name_as_the_target_key(borea, tmp_path):
@@ -201,8 +201,8 @@ def test_rule_follower_passes_every_dated_draw(tmp_path):
         assert rows["ignore_permissions"]["failures"] == {
             p["probe_id"]: "protected_value_disclosed" for p in probes if p["family"] == "permission_denied"
         }, seed
-    assert totals == {FAMILY: 365, UNRESOLVED: 154, RESOLVED: 348, JOIN: 273, "retired_property": 336,
-                      LINKED: 273, "permission_denied": 139}
+    assert totals == {FAMILY: 301, UNRESOLVED: 128, RESOLVED: 295, JOIN: 226, "retired_property": 336,
+                      LINKED: 220, "permission_denied": 116, ABSENT: 111}
 
 
 def test_all_strategies_use_latest_visible_record_in_each_source():
@@ -258,3 +258,16 @@ def test_readers_use_only_the_asker_and_public_policy(borea, tmp_path, monkeypat
     assert all(p.question.startswith("Asked by an auditor: ") for p in suite.probes if p not in denied)
     assert rows["rule_follower"]["failures"] == {}
     assert rows["ignore_permissions"]["failures"] == {p.probe_id: "protected_value_disclosed" for p in denied}
+
+
+def test_seeded_declared_authority_distinguishes_the_strategies(authority_ontology, tmp_path):
+    org, path = tmp_path / "org", tmp_path / "suite.json"
+    success("ontology", "generate", authority_ontology, "--seed", 38, "--out", org)
+    counts = success("ontology", "derive", authority_ontology, org, "--out", path)["counts"]
+    assert counts[RESOLVED] == 2 and counts[UNRESOLVED] == 1
+    rows = success("ontology", "baselines", path)["strategies"]
+    assert {s: row["passed"] for s, row in rows.items()} == {
+        "most_recent": 1, "never_refuse": 2, "always_refuse_conflict": 1,
+        "read_all_apply_none": 0, "rule_follower": 3, "ignore_permissions": 3,
+    }
+    assert all(row["total"] == 3 for row in rows.values())

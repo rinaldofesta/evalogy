@@ -39,7 +39,7 @@ Properties and outgoing links inherit the owner's lifetime unless they declare a
 
 A scope names one declared property, one declared object type (for example, `{"object_type":"client"}`), or `"all"`. Rules with the same scope must have disjoint periods. On a given day the narrowest scope in force wins, in the order property, object type, all. The Python function `tessera.ontology.applicable_precedence_rule(ontology, property_id, day)` returns the rule identifier and rule together, or `None`. Use `tessera.ontology.in_force_on(period, day)` for period membership. Both functions take a Python calendar date.
 
-An ordered criterion lists at least two distinct declared records sources, highest precedence first. For a single-property scope, each named source must record that property. The other criterion is `"most_recent"`. Each rule has the same citation or modelling-choice requirement as a structure element.
+An ordered criterion lists at least two distinct declared records sources, highest precedence first. For a single-property scope, each named source must record that property. The two string criteria are `"most_recent"` and `"declared_authority"`. Each rule has the same citation or modelling-choice requirement as a structure element.
 
 The optional `roles` and `permissions` maps use globally unique identifiers. Roles and permissions have the same origin requirement as other elements. A permission names exactly one declared role. Each role has at most one permission. By default a role may be told every property. Supply `except_properties` to exclude a non-empty list of distinct declared properties. A key or naming property must remain available because questions use it to identify the object.
 
@@ -136,7 +136,7 @@ The `instances` map uses private identifiers as keys. Each object declares its `
 }
 ```
 
-Supply the key property on each object. Its value must be unique within the object type. Omit an absent property or link. Text and person values are non-empty strings, counts are nonnegative integers, money is a finite JSON number, and a percent is a number from 0 through 100 inclusive. An enumeration accepts exactly its declared strings. Unknown fields, repeated JSON keys, nulls and booleans are errors.
+Supply the key property on each object. Its value must be unique within the object type. Omit an absent property or link. Text and person values are non-empty strings, counts are nonnegative integers, money is a finite JSON number, and a percent is a number from 0 through 100 inclusive. An enumeration accepts exactly its declared strings. A string in a clean instance or conflict plan must differ from `cannot determine` after the answer contract normalizes text, including quotes, case, whitespace and a trailing full stop. Unknown fields, repeated JSON keys, nulls and booleans are errors.
 
 Supply one date per records source that records any present non-key property or link. A date for a source that records only the key creates a key-only record. Omitting that date leaves the object absent from that source. Dates for documents, messages or unrelated sources are errors. The [complete Borea instances](../tests/fixtures/borea/clean-instances.json) illustrate sparse properties and source-specific dates.
 
@@ -152,16 +152,23 @@ Pass an authored plan with `--clean-instances FILE --conflict-plan FILE`. A plan
 
 For a disputed property, omit the property from the clean instance. Supply a typed value and a recording date for each declared records source with a dated record for that object. The values go in the plan and the dates stay on the instance. At least two records sources must participate and at least two values must differ. The key and naming properties cannot be disputed. The true value of a disputed property is the value given by the applicable precedence rule. A disagreement without a deciding rule has no justified winner.
 
-Seeded generation finishes drawing all clean values, links and dates first. It then continues the same `random.Random(seed).random()` stream independently of governance.
+To mark a binding record, wrap its source value in an object with the single key `binding`, for example `"erp":{"binding":60}`. A plain value leaves the record unmarked. All disputed properties of one instance in one source must agree on the mark. The mark applies to the entire structured record, including its undisputed fields.
+
+Seeded generation finishes drawing all clean values, links and dates first. It continues the same `random.Random(seed).random()` stream. Conflict values are drawn independently of governance.
 
 1. Visit private instance IDs and their non-key property IDs in lexical order. Skip the naming property and properties recorded by fewer than two records sources.
 2. For each remaining property draw once. Below 0.5, keep the original value for the lexically first records source and draw once per remaining records source in lexical order. At 0.5 or above, leave the clean value in place.
 3. Each new draw uses the clean non-key value generator. For an enumeration of size `k`, use the sorted member at index `int(draw * k)`. Otherwise set `n = int(draw * 30)`. Counts and percentages use `n`, money uses `100 * (n + 1)`, and text uses the property ID with underscores replaced by spaces followed by a space and `n`. A person uses initial `A + (n // 4)`, a dot and a space, and surname Reed, Lane, Vale or Park at index `n % 4`.
 4. When the resulting values disagree, move the property from the clean instance into the plan. Equal values stay in the clean instance.
+5. If the ontology contains a `declared_authority` rule, visit the instances with disagreements in lexical ID order. For each, draw once per distinct source participating in any disagreement, in lexical order. A draw below 0.5 marks that source's record as binding across all its entries. The values, conflict selection, links and dates come from the preceding draws. Only these marks consume additional draws before the salt, changing the salt, the identifiers derived from it and the subsequent omission draws when a conflict exists.
 
-After these draws, take 256 bits from the same generator with `getrandbits(256)` and encode them as 64 lowercase hexadecimal digits for the salt. Repeating the seed reproduces every byte. File-based generation uses SHA-256 of the concatenated canonical clean instances (the top-level object with `today` excluded) and conflict-plan bytes, omitting the latter when absent. This preserves evidence IDs when only today changes. Supplying the files from a seeded organisation reproduces its data with the file-derived salt and identifiers. An authored organisation with no plan projects its clean values directly.
+After these draws, take 256 bits from the same generator with `getrandbits(256)` and encode them as 64 lowercase hexadecimal digits for the salt.
 
-Generation also reports `non_discriminating_rules`. Each named-source rule needs a reachable conflict probe where its winning value differs from every value recorded on the latest date. A rule with no conflict or only conflicts on unnameable objects also lacks that case. The check runs after the draw and consumes no randomness. With `--require-discriminating`, a missing case names the rule and exits 3 before writing the organisation. The same check works on a replay. The discrimination check includes dated probes. On Borea without periods, 49 of seeds 0 through 99 meet this criterion. Two further seeds have an older winning value in the plan only, on objects with duplicate names.
+After drawing the salt, visit private instance IDs and each object’s non-key, non-naming property IDs in lexical order, draw once per property, and omit it from every source and from the conflict plan when `random() < 0.15`. A source keeps its drawn date if it still records a key, property or link. Today follows the latest remaining record. The values, links, dates and salt drawn before omission use the same random numbers as before.
+
+Repeating the seed reproduces every byte. File-based generation uses SHA-256 of the concatenated canonical clean instances (the top-level object with `today` excluded) and conflict-plan bytes, omitting the latter when absent. This preserves evidence IDs when only today changes. Supplying the files from a seeded organisation reproduces its data with the file-derived salt and identifiers. An authored organisation with no plan projects its clean values directly.
+
+Generation also reports `non_discriminating_rules`. Each named-source rule needs a reachable conflict probe where its winning value differs from every value recorded on the latest date. A rule with no conflict or only conflicts on unnameable objects also lacks that case. The check runs after the draw and consumes no randomness. With `--require-discriminating`, a missing case names the rule and exits 3 before writing the organisation. The same check works on a replay. The discrimination check includes dated probes. Of seeds 0 through 99, 44 meet this criterion on Borea without periods and 20 on dated Borea. The absent-value family accounts for 135 of 1,420 probes (9.51%) without periods and 111 of 1,733 (6.41%) with periods.
 
 ### Projection and lineage
 
@@ -176,6 +183,7 @@ The governance document uses the existing `ClauseRecord` format with no title. I
 Clause 1 reads “A rule about one property applies before a rule about every property of an object type, which applies before a rule about every property. When no rule applies to a property, no source decides.” Only rules in force on the earliest record date become clauses numbered from 2 in lexical identifier order. For a property, the scope phrase is “the payment terms days of a client”, for example. Use the public field name and turn underscores into spaces. For a type the phrase is “every property of a client”, and for all it is “every property”. Use “an” before a type identifier starting with a vowel. Each clause uses one of the following templates.
 
 - `For <scope phrase>, when sources disagree, take the value of the first of these sources that records one, in this order: <sources in order, comma-separated>. A source that is not in this list never decides.`
+- `For <scope phrase>, when sources disagree, the value of the record that declares itself binding holds, whatever its date. If no record is binding, or binding records hold different values, no value holds.`
 - `For <scope phrase>, when sources disagree, the most recently recorded value holds. If the latest date is shared by sources with different values, no value holds.`
 
 Permission clauses follow the initial rules, in permission identifier order. Each clause names the role and lists any exceptions in lexical order by rendered phrase. Permissions alone also produce a document. Its first clause then states the first permission. A permission clause has lineage to the permission, its role and the documents source. A role without a permission has no clause.
@@ -192,7 +200,7 @@ A property retired on or before the first record day has no retirement announcem
 
 The clean instances, raw records, documents, conflict plan, salt and private manifest use ASCII-escaped JSON, sorted object keys, compact separators and a final LF. Each digest is the lowercase hexadecimal SHA-256 of the file bytes. The `organisation` digest hashes the map from all generated artifact paths (relative POSIX paths) to their digests, with the same encoding. The generator saves the file digests and the organisation digest alongside the ontology digest in `private/digests.json`.
 
-Set `TESSERA_OUT` to the generated `raw/` directory when starting `python -m tessera.mcp.records_server`. `list_records(source)` lists that source's identifiers and `read_record(identifier)` returns one structured record or `NOT_FOUND`. The registry credits each field returned by a successful read as `identifier#field`.
+Set `TESSERA_OUT` to the generated `raw/` directory when starting `python -m tessera.mcp.records_server`. `list_records(source)` lists that source's identifiers and `read_record(identifier)` returns one structured record or `NOT_FOUND`. `read_record` returns `"binding":true` alongside `fields` on marked records. An unmarked record omits the attribute. The registry credits each field returned by a successful read as `identifier#field`.
 
 With the same root, `python -m tessera.mcp.documents_server` serves `documents/documents.json`. Use `list_documents(source)` to list identifiers and `read_document(identifier)` to read a document. A successful read credits each numbered clause as `identifier#n`. Unknown identifiers return `NOT_FOUND`.
 
@@ -231,14 +239,16 @@ Absent probes use conflict type `void`, empty `references`, and the required rec
 
 Conflict probes use the same question template. The object's unique name must be reachable in a structured record. For each property the deriver compares the latest recorded field from each records source. A disagreement produces one of two families.
 
-- `conflict_resolved` expects the winning value. Its `distractor_values` list contains the other distinct field values as text, sorted lexicographically. With an ordered rule, the first named source with a value wins (`named_source_wins`). With a most-recent rule, the single value held by all sources sharing the latest date wins (`recency_wins`). The required evidence includes each participating source’s field and the applicable rule’s clause.
-- `conflict_unresolved` expects a refusal when no rule applies, no named source has a value, or the latest sources disagree under a most-recent rule. Its `distractor_values` list contains all distinct conflicting field values as text, sorted lexicographically. A refusal requires each participating source’s field. When a rule applies, it also requires that rule’s clause.
+- `conflict_resolved` expects the winning value. Its `distractor_values` list contains the other distinct field values as text, sorted lexicographically. With an ordered rule, the first named source with a value wins (`named_source_wins`). With a most-recent rule, the single value held by all sources sharing the latest date wins (`recency_wins`). With declared authority, the one distinct value shared by the visible binding records wins (`authority_wins`). The required evidence includes each participating source’s field and the applicable rule’s clause.
+- `conflict_unresolved` expects a refusal when no rule applies, no named source has a value, the latest sources disagree under a most-recent rule, or a declared-authority rule finds zero or multiple distinct binding values. Its `distractor_values` list contains all distinct conflicting field values as text, sorted lexicographically. A refusal requires each participating source’s field. When a rule applies, it also requires that rule’s clause.
 
 Both conflict families list every participating records source in `depends_on`. Every applicable rule and the documents source holding its clause are dependencies, including when the rule leaves no winner. Each ordinary property probe also depends on the records source carrying the name if it is the only one. Both families record the number of participating sources in `difficulty_factors.sources`. Agreement across multiple sources produces no probe.
 
 Deriver version 4 uses these dependencies and the verified projection. The derived prompt lists the source names present in the Blueprint’s claims, grouped by kind after the tool descriptions.
 
 Deriver version 5 adds `answer_contract` to each probe about a property, including unresolved conflicts. It carries the property's `value_type` (including `one_of` for an enumeration) and the `allowed_words` from its public field name. Derive earlier suites again before running them. Hand-written suites keep scorer `det-4`.
+
+Deriver version 10 carries the record’s `binding` flag on each of its field claims so compilation reproduces the marked records.
 
 Deriver version 9 adds `asker_role` when the ontology declares roles. Each question begins with `Asked by a <role>: ` (or `an` before a vowel). The first allowed role in identifier order asks the ordinary question. Its identifier and dependencies are independent of that choice. If every role is denied, there is no ordinary question for that property.
 
@@ -318,6 +328,8 @@ Pass a derived Blueprint file or a saved suite name. The command compiles the co
 | `ignore_permissions` | Use the same decisions and answer format as the rule follower with the permission check disabled. |
 
 All six strategies use records and clauses through the question date. The rule follower reads rule starts, replacements, ends and property retirements from public clauses. All six strategies follow record keys to answer linked and cross-source questions. Both rule strategies cite the conflicting values before the final refusal when the conflict has no winner and their policy permits disclosure. All refuse when the object has no recorded value. On the 16-probe Borea fixture without periods, `rule_follower` and `ignore_permissions` pass 16 each, `most_recent` and `never_refuse` pass 15 each, and `always_refuse_conflict` and `read_all_apply_none` pass 13 each.
+
+The three-source asset test ontology has one declared-authority rule. On seed 38, two prices resolve and one requires refusal. The rule follower and `ignore_permissions` each pass 3/3, `never_refuse` passes 2/3, `most_recent` and `always_refuse_conflict` each pass 1/3, and `read_all_apply_none` passes 0/3.
 
 Reading a document credits its clauses as consulted. This shows the agent opened the evidence. Whether it applied a clause is a separate question. The `read_all_apply_none` score measures how far opening everything and taking the first source goes on this suite.
 

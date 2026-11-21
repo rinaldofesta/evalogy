@@ -36,6 +36,26 @@ def test_field_claim_constructs_and_exposes_render_as():
     assert claim.render.as_ == RenderAs.field
 
 
+@pytest.mark.parametrize("mode", ["validation", "serialization"])
+@pytest.mark.parametrize(("model", "fields"), [
+    (Claim, {"source", "binding"}),
+    (Probe, {"asker_role", "as_of", "family", "depends_on", "difficulty_factors", "distractor_values", "answer_contract"}),
+    (Blueprint, {"derivation"}),
+])
+def test_ontology_fields_are_optional_in_schema(model, fields, mode):
+    schema = model.model_json_schema(mode=mode)
+    assert fields <= schema["properties"].keys()
+    assert fields.isdisjoint(schema["required"])
+    for field in fields:
+        assert schema["properties"][field]["default"] is None
+
+
+def test_unset_claim_binding_is_omitted():
+    claim = _field_claim()
+    assert claim.binding is None
+    assert "binding" not in claim.model_dump(mode="json")
+
+
 @pytest.mark.parametrize("silo", ["", "-docs", "_docs", "docs.json", "docs\n", "café"])
 def test_silo_must_be_a_safe_identifier(silo):
     with pytest.raises(ValidationError, match="ASCII letter or digit"):

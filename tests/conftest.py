@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import json
 import os
 from functools import partial
 from shutil import copytree
 
 import pytest
-from tests.helpers.ontology import BOREA, DATED_BOREA, derive, invoke, success
+from tests.helpers.ontology import BOREA, DATED_BOREA, derive, invoke, success, write_ontology
 from tests.helpers.restricted import build_stored_run
 
 from tessera.models import Blueprint
@@ -87,3 +88,21 @@ def dated_case(tmp_path, request):
     success(invoke("generate", DATED_BOREA / "ontology", *args, "--out", org))
     result = success(derive(DATED_BOREA / "ontology", org, path))
     return Blueprint.model_validate_json(path.read_bytes()), org, result["inventory"]
+
+
+@pytest.fixture
+def authority_ontology(tmp_path):
+    sources = ["alpha", "beta", "gamma"]
+    structure = {
+        "sources": {**{s: {"kind": "records"} for s in sources}, "policy": {"kind": "documents"}},
+        "object_types": {"asset": {"key_property": "asset_id"}},
+        "properties": {"asset_id": {"owner": "asset", "value_type": "text", "sources": sources},
+                       "asset_price": {"owner": "asset", "value_type": "money", "sources": sources}},
+        "links": {},
+    }
+    log = {"public_sources": {}, "modelling_choices": [*sources, "policy", "asset", "asset_id", "asset_price", "R"]}
+    ontology = write_ontology(tmp_path / "authority", structure, log)
+    (ontology / "governance.json").write_text(json.dumps({
+        "documents_source": "policy", "precedence_rules": {"R": {"scope": "all", "criterion": "declared_authority"}},
+    }))
+    return ontology

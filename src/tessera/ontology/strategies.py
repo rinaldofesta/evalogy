@@ -204,6 +204,10 @@ def rule_decision(evidence: Evidence, *, permissions: bool = True) -> tuple[Valu
                 latest = max(r.date for r in evidence.rows.values())
                 newest = {evidence.value(s) for s, r in evidence.rows.items() if r.date == latest}
                 return (next(iter(newest)) if len(newest) == 1 else None), [unit]
+            if criterion == ("the value of the record that declares itself binding holds, whatever its date. "
+                             "If no record is binding, or binding records hold different values, no value holds."):
+                binding = {evidence.value(s) for s, row in evidence.rows.items() if row.binding}
+                return (binding.pop() if len(binding) == 1 else None), [unit]
             match = re.fullmatch(
                 r"take the value of the first of these sources that records one, in this order: (.+)\. "
                 r"A source that is not in this list never decides\.", criterion,

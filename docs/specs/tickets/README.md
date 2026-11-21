@@ -31,11 +31,11 @@ Spec: [`../2026-11-20-ontology-derived-suites.md`](../2026-11-20-ontology-derive
 | 24 | [Mapping to OWL, SHACL and PROV-O](24-mapping-to-owl-shacl-and-prov-o.md) | 11, 14 | ready-for-agent |
 | 25 | [Level function](25-level-function.md) | 08, 09, 11, 12, 14 | ready-for-agent |
 | 26 | [Pilot and freeze](26-pilot-and-freeze.md) | 20, 21, 23, 25 | needs-owner |
-| 27 | [Declared-authority criterion](27-declared-authority-criterion.md) | 09 | ready-for-agent |
+| 27 | [Declared-authority criterion](27-declared-authority-criterion.md) | 09 | done |
 | 28 | [Derived probes: one truth, complete dependencies, reachable names](28-derived-probes-one-truth-complete-dependencies-reachable-nam.md) | 09, 10 | done |
 | 29 | [An exact answer contract for derived suites](29-an-exact-answer-contract-for-derived-suites.md) | 28 | done |
 | 30 | [The reduction command verifies each attempt](30-the-reduction-command-verifies-each-attempt.md) | 10 | done |
 | 31 | [Controls that can be read without the tool](31-controls-that-can-be-read-without-the-tool.md) | 10 | done |
 | 32 | [Coverage inventory and strategy baselines](32-coverage-inventory-and-strategy-baselines.md) | 28 | done |
-| 33 | [Seeded organisations leave some values absent](33-seeded-organisations-leave-some-values-absent.md) | 08 | ready-for-agent |
+| 33 | [Seeded organisations leave some values absent](33-seeded-organisations-leave-some-values-absent.md) | 08 | done |
 | 34 | [Value history inside a source](34-value-history-inside-a-source.md) | 11 | ready-for-agent |

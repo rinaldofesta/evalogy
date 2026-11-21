@@ -44,7 +44,7 @@ def derive(ontology, organisation, suite):
     return invoke("derive", ontology, organisation, "--out", suite)
 
 
-def oracle_value(owner, prop, values, dates, rules):
+def oracle_value(owner, prop, values, dates, rules, entries):
     for scope in ({"property": prop}, {"object_type": owner}, "all"):
         for rule in rules.values():
             if rule["scope"] != scope:
@@ -52,6 +52,9 @@ def oracle_value(owner, prop, values, dates, rules):
             criterion = rule["criterion"]
             if isinstance(criterion, list):
                 return next((values[source] for source in criterion if source in values), None)
+            if criterion == "declared_authority":
+                marked = {v for s, v in values.items() if isinstance(entries[s], dict)}
+                return marked.pop() if len(marked) == 1 else None
             newest = max(dates[source] for source in values)
             candidates = {value for source, value in values.items() if dates[source] == newest}
             return candidates.pop() if len(candidates) == 1 else None

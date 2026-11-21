@@ -46,9 +46,17 @@ def active(declaration, day):
 
 def recorded_values(prop, declaration, identifier, obj, plan, day):
     values = plan.get(identifier, {}).get(prop, {})
-    return {source: values.get(source, obj["properties"].get(prop)) for source in declaration["sources"]
-            if source in obj["dates"] and obj["dates"][source] <= day and active(declaration, obj["dates"][source])
-            and (source in values or prop in obj["properties"])}
+    visible = {}
+    for source in declaration["sources"]:
+        when = obj["dates"].get(source)
+        if when is None or when > day or not active(declaration, when):
+            continue
+        if source in values:
+            entry = values[source]
+            visible[source] = entry["binding"] if isinstance(entry, dict) else entry
+        elif prop in obj["properties"]:
+            visible[source] = obj["properties"][prop]
+    return visible
 
 
 def check_truth(probes, structure, instances, plan, governance, today="9999-12-31"):
@@ -86,7 +94,7 @@ def check_truth(probes, structure, instances, plan, governance, today="9999-12-3
             value = None
         elif len(set(values.values())) > 1:
             current = {key: rule for key, rule in rules.items() if active(rule, day)}
-            value = oracle_value(owner, prop, values, obj["dates"], current)
+            value = oracle_value(owner, prop, values, obj["dates"], current, plan[identifier][prop])
             distractors = sorted({str(candidate) for candidate in values.values() if candidate != value})
         else:
             value = next(iter(values.values()), None)
@@ -149,7 +157,8 @@ def expected_on(structure, instances, plan, governance, day, targets, as_of):
                 ):
                     require([identifier], label, "retired_property")
             elif len(set(values.values())) > 1:
-                value = oracle_value(owner, prop, values, row["dates"], {k: r for k, r in rules.items() if active(r, day)})
+                value = oracle_value(owner, prop, values, row["dates"], {k: r for k, r in rules.items() if active(r, day)},
+                                     plan[identifier][prop])
                 require([identifier], label, UNRESOLVED if value is None else RESOLVED)
             elif len(declaration["sources"]) == 1 and structure["sources"][declaration["sources"][0]]["kind"] == "records":
                 if not values:

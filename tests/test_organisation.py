@@ -20,13 +20,13 @@ CLEAN = BOREA / "clean-instances.json"
 PLAN = BOREA / "conflict-plan.json"
 EXPECTED_DIGESTS = {
     "raw/today.json": "0caa6f52e3ffc61a89261bf50903d25c9bcd822a9f0e61fd7cc17e1435e5393f",
-    "clean/instances.json": "dc695b66c4a3d868723953198b485fe0aa3ced66a9589a41c372dbb58e03ef7e",
-    "raw/records/records.json": "36a53296d57f7946e8344e867e79c52fdfddf7726f53d26a6ff7eda61ed23cf4",
-    "private/manifest.json": "b58edee5e3143b6c4b39a591c8b2b8fbb2449582aef2275ef649d8620aed2696",
+    "clean/instances.json": "7de6a2e1fbc258048b8312ad5b84189d29e9d60fe80ebd6623129987cf27cc4d",
+    "raw/records/records.json": "27119aca2a52042297a2ba7ea309d1b9e0a0284699cc04d7c14020bcdd43f815",
+    "private/manifest.json": "1e8c449588d8ad8958cf6e90d53d8853b05ec01f6ed1332db8bbce31780cde2b",
     "raw/documents/documents.json": "1af5779d42f49f5f88f5460b94b35106289b6a188b9e88462f2f046736b38a1a",
     "private/conflict-plan.json": "a20ee7e7a28d367777b4729874310799a01bbbc08b735060adb353c1c657ff7f",
     "private/salt.json": "93f31a26cb7a026b794183002d9060fc62754edffd264d4c45cd42b0fc17b107",
-    "organisation": "4460c442812d6c7acaa7f5c8328322c0ce2029b14d8150180e75c07d08aed78d",
+    "organisation": "53cae21d955e8a20453be3901c77ca8867963299dbf4e3a41f2d20e2775a2bec",
 }
 
 
@@ -360,6 +360,9 @@ def test_seeded_clean_and_conflicts_are_independent_of_governance(tmp_path):
         for prop, values in properties.items():
             clean["instances"][identifier]["properties"][prop] = values[min(values)]
     assert clean.pop("today") == "2026-11-08"
+    properties = clean["instances"]["c-2"]["properties"]
+    assert "client_account_owner" not in properties
+    properties["client_account_owner"] = "H. Lane"
     original = (json.dumps(clean, sort_keys=True, separators=(",", ":")) + "\n").encode()
     assert hashlib.sha256(original).hexdigest() == "fb3a67427af8bc51ac2bd7e2dc38697a8857c0506f19c807d62a86c79c417ff1"
 
@@ -429,7 +432,7 @@ def test_borea_discriminating_seed_count(tmp_path):
         else:
             assert result.exit_code == 0 and payload["non_discriminating_rules"] == []
             accepted += 1
-    assert accepted == 49
+    assert accepted == 44
 
 
 def test_reporting_discrimination_preserves_draw(tmp_path):
@@ -612,3 +615,76 @@ def test_generation_refuses_role_and_permission_periods(tmp_path, group, name):
     assert result.exit_code == 3
     assert f"governance.json: {group}.{name}.period" in result.output and "not supported yet" in result.output
     assert not org.exists()
+
+
+def test_plan_rejects_conflicting_binding_marks_on_the_same_record(tmp_path):
+    plan = read(PLAN)
+    plan["conflicts"]["C1"]["client_billing_contact"]["erp"] = {"binding": "ap@alder.example"}
+    path = tmp_path / "plan.json"
+    path.write_text(json.dumps(plan))
+    result = generate(tmp_path / "org", "--clean-instances", CLEAN, "--conflict-plan", path)
+    assert result.exit_code == 3
+    assert "conflicts.C1." in result.output and ".erp" in result.output and "disagree on binding" in result.output
+
+
+@pytest.mark.parametrize("in_plan", [False, True])
+def test_refusal_phrase_cannot_be_a_recorded_text_value(tmp_path, in_plan):
+    clean, plan = read(CLEAN), read(PLAN)
+    value = '  "CaNNot   Determine."  '
+    if in_plan:
+        plan["conflicts"]["C1"]["client_billing_contact"]["erp"] = value
+        location = "conflicts.C1.client_billing_contact.erp"
+    else:
+        clean["instances"]["C1"]["properties"]["client_name"] = value
+        location = "C1.client_name"
+    c, p = tmp_path / "clean.json", tmp_path / "plan.json"
+    c.write_text(json.dumps(clean))
+    p.write_text(json.dumps(plan))
+    result = generate(tmp_path / "org", "--clean-instances", c, "--conflict-plan", p)
+    assert result.exit_code == 3 and location in result.output and "cannot determine" in result.output
+
+
+@pytest.mark.parametrize(("fixture", "digest"), [
+    (BOREA, "dab4951fa21872259f81f2fd250f52f604bf57161e7911c0639fec95d5a90500"),
+    (DATED_BOREA, "be43b506050a74c4b04ad2d7c1c46dc2e50459eeff9cf6838f68cdbe8829c5c0"),
+])
+def test_authored_borea_preserves_organisation_bytes(fixture, digest, tmp_path):
+    result = generate(tmp_path / "org", "--clean-instances", fixture / "clean-instances.json",
+                      "--conflict-plan", fixture / "conflict-plan.json", ontology=fixture / "ontology")
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)["digests"]["organisation"] == digest
+
+
+def test_seeded_omissions_remove_planned_conflicts_from_every_source(tmp_path):
+    result = generate(tmp_path, "--seed", 22)
+    assert result.exit_code == 0, result.output
+    clean = read(tmp_path / "clean/instances.json")["instances"]
+    conflicts = read(tmp_path / "private/conflict-plan.json")["conflicts"]
+    records = read(tmp_path / "raw/records/records.json")
+    for obj, prop in [("c-3", "client_billing_contact"), ("c-5", "engagement_day_rate_eur")]:
+        owner = clean[obj]["object_type"]
+        key = owner + "_id"
+        assert prop not in clean[obj]["properties"] and prop not in conflicts.get(obj, {})
+        rows = [r for r in records if r["fields"].get(key) == clean[obj]["properties"][key]]
+        assert {r["source"] for r in rows} == {"crm", "erp"}
+        assert all(prop.removeprefix(owner + "_") not in r["fields"] for r in rows)
+
+
+def test_omitting_the_last_field_in_a_source_drops_its_record_and_date(tmp_path):
+    sources = {"alpha": {"kind": "records"}, "beta": {"kind": "records"}}
+    props = {
+        "asset_id": {"owner": "asset", "value_type": {"one_of": ["A"]}, "sources": ["alpha"]},
+        "price": {"owner": "asset", "value_type": "count", "sources": ["beta"]},
+    }
+    structure = {"sources": sources, "properties": props, "object_types": {"asset": {"key_property": "asset_id"}},
+                 "links": {}}
+    ontology = write_ontology(tmp_path / "ontology", structure,
+                              {"public_sources": {}, "modelling_choices": ["asset", *sources, *props]})
+    org = tmp_path / "org"
+    result = generate(org, "--seed", 17, ontology=ontology)
+    assert result.exit_code == 0, result.output
+    clean = read(org / "clean/instances.json")
+    assert clean["instances"]["c-1"]["properties"] == {"asset_id": "A"}
+    row, = read(org / "raw/records/records.json")
+    assert row["source"] == "alpha" and clean["instances"]["c-1"]["dates"] == {"alpha": row["date"]}
+    assert date.fromisoformat(clean["today"]) == date.fromisoformat(row["date"]) + timedelta(days=1)

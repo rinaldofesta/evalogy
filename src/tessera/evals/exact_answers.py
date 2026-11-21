@@ -29,7 +29,7 @@ def _fold(text: str) -> str:
     return " ".join(text.casefold().split())
 
 
-def _text_value(text: str) -> str:
+def normalized_text_value(text: str) -> str:
     value = _fold(text)
     outside_stop = value.endswith(".")
     value = value.removesuffix(".").rstrip()
@@ -75,7 +75,7 @@ def contains_candidate(text: str, candidates: list[str], contract: AnswerContrac
     if contract and contract.value_type in _NUMERIC_TYPES:
         numbers, _ = _numeric_parts(line)
         return any(_number(candidate.casefold()) in numbers for candidate in candidates)
-    return any(_contains_text(line, _text_value(candidate)) for candidate in candidates)
+    return any(_contains_text(line, normalized_text_value(candidate)) for candidate in candidates)
 
 
 def answer_cause(final: str | None, expected: str | None, contract: AnswerContract | None,
@@ -101,8 +101,8 @@ def answer_cause(final: str | None, expected: str | None, contract: AnswerContra
             return None
         contains_expected = number in numbers
     else:
-        target = _text_value(expected)
-        if _text_value(line) == target:
+        target = normalized_text_value(expected)
+        if normalized_text_value(line) == target:
             return None
         contains_expected = _contains_text(line, target)
     if refused:

@@ -85,6 +85,7 @@ class Claim(BaseModel):
     silo: str
     asserted_at: str | None = None  # ISO-8601; required when a recency rule applies
     authority: int | None = None
+    binding: bool | None = Field(default=None, exclude_if=_is_none)
     render: Render
     source: str | None = Field(default=None, exclude_if=_is_none)
 

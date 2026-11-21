@@ -1,11 +1,13 @@
 """Clean instances of a structure, keyed by their private identifiers."""
 
 from collections import Counter, defaultdict
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from datetime import date, timedelta
 from pathlib import Path
 from random import Random
 from typing import Literal
+
+from tessera.evals.exact_answers import normalized_text_value
 
 from . import read_document
 from .formats import Artifact, Date, Identifier
@@ -22,6 +24,11 @@ class CleanInstance(Artifact):
     links: dict[Identifier, list[Identifier]] = {}
     dates: dict[Identifier, Date]
 
+    def recording_sources(self, structure: Structure, disputed: Iterable[str] = ()) -> set[str]:
+        sources = {s for p in self.properties.keys() | set(disputed) for s in structure.properties[p].sources}
+        sources.update(s for name in self.links for s in structure.links[name].sources)
+        return {s for s in sources if structure.sources[s].kind == "records"}
+
 
 def _matches(prop: Property, value: Value) -> bool:
     kind = prop.value_type
@@ -36,14 +43,30 @@ def _matches(prop: Property, value: Value) -> bool:
     return isinstance(value, (int, float))
 
 
+def _validate_value(prop: Property, value: Value, location: str) -> None:
+    if not _matches(prop, value):
+        raise ValueError(f"{location}: value does not match {prop.value_type}")
+    if isinstance(value, str) and normalized_text_value(value) == "cannot determine":
+        raise ValueError(f"{location}: value matches the reserved refusal phrase 'cannot determine'")
+
+
+class BindingValue(Artifact):
+    binding: Value
+
+
+def planned_value(entry: Value | BindingValue) -> Value:
+    return entry.binding if isinstance(entry, BindingValue) else entry
+
+
 class ConflictPlan(Artifact):
-    conflicts: dict[Identifier, dict[Identifier, dict[Identifier, Value]]]
+    conflicts: dict[Identifier, dict[Identifier, dict[Identifier, Value | BindingValue]]]
 
     def validate_instances(self, structure: Structure, instances: dict[str, CleanInstance]) -> None:
         for identifier, properties in self.conflicts.items():
             obj = instances.get(identifier)
             if obj is None:
                 raise ValueError(f"conflicts.{identifier}: unknown instance")
+            marks: dict[str, bool] = {}
             for name, values in properties.items():
                 location = f"conflicts.{identifier}.{name}"
                 prop = structure.properties.get(name)
@@ -56,18 +79,20 @@ class ConflictPlan(Artifact):
                     raise ValueError(f"{location}: a disagreement needs at least two records sources")
                 if name in obj.properties:
                     raise ValueError(f"{location}: property also present in clean instance")
-                for source, value in values.items():
+                for source, entry in values.items():
                     if source not in structure.sources:
                         raise ValueError(f"{location}.{source}: unknown source")
                     if source not in sources:
                         raise ValueError(f"{location}.{source}: source does not record this property in records")
-                    if not _matches(prop, value):
-                        raise ValueError(f"{location}.{source}: value does not match {prop.value_type}")
+                    binding = isinstance(entry, BindingValue)
+                    if marks.setdefault(source, binding) != binding:
+                        raise ValueError(f"{location}.{source}: properties of this record disagree on binding")
+                    _validate_value(prop, planned_value(entry), f"{location}.{source}")
                 if missing := sorted((sources & obj.dates.keys()) - values.keys()):
                     raise ValueError(f"{location}: missing values for {missing}")
                 if len(values) < 2:
                     raise ValueError(f"{location}: a disagreement needs values from at least two records sources")
-                if len(set(values.values())) == 1:
+                if len({planned_value(v) for v in values.values()}) == 1:
                     raise ValueError(f"{location}: values are all equal")
 
 
@@ -104,8 +129,7 @@ class CleanInstances(Artifact):
                 prop = structure.properties.get(name)
                 if prop is None or prop.owner != obj.object_type:
                     raise ValueError(f"{identifier}: unknown property {name!r} for {obj.object_type}")
-                if not _matches(prop, value):
-                    raise ValueError(f"{identifier}.{name}: value does not match {prop.value_type}")
+                _validate_value(prop, value, f"{identifier}.{name}")
                 if name != key:
                     required.update(prop.sources)
             for name, targets in obj.links.items():
@@ -271,22 +295,23 @@ def draw_clean_instances(structure: Structure, seed: int | Random) -> CleanInsta
 
     for identifier in sorted(instances):
         obj = instances[identifier]
-        sources = {s for p in obj.properties for s in structure.properties[p].sources}
-        sources.update(s for name in obj.links for s in structure.links[name].sources)
-        for source in sorted(sources):
-            if structure.sources[source].kind == "records":
-                obj.dates[source] = DRAW_EPOCH + timedelta(days=int(rng.random() * 365))
+        for source in sorted(obj.recording_sources(structure)):
+            obj.dates[source] = DRAW_EPOCH + timedelta(days=int(rng.random() * 365))
     records_sources = {name for name, source_type in structure.sources.items() if source_type.kind == "records"}
     recorded = {name for obj in instances.values() for name in obj.dates}
     if missing := sorted(records_sources - recorded):
         raise ValueError(f"records sources with no property or link to record: {missing}")
+    return CleanInstances(instances=instances, today=_day_after_records(instances))
+
+
+def _day_after_records(instances: dict[str, CleanInstance]) -> date:
     days = [day for obj in instances.values() for day in obj.dates.values()]
-    today = max(days) + timedelta(days=1) if days else DRAW_EPOCH
-    return CleanInstances(instances=instances, today=today)
+    return max(days) + timedelta(days=1) if days else DRAW_EPOCH
 
 
-def draw_conflict_plan(structure: Structure, clean: CleanInstances, rng: Random) -> ConflictPlan:
+def draw_conflict_plan(ontology: Ontology, clean: CleanInstances, rng: Random) -> ConflictPlan:
     """Move selected multi-source properties from the clean instances into the plan."""
+    structure = ontology.structure
     plan = ConflictPlan(conflicts={})
     for identifier, obj in sorted(clean.instances.items()):
         owner = structure.object_types[obj.object_type]
@@ -299,6 +324,35 @@ def draw_conflict_plan(structure: Structure, clean: CleanInstances, rng: Random)
             for source in sources[1:]:
                 values[source] = _draw_value(prop, name, 0, rng, key=False)
             if len(set(values.values())) > 1:
-                plan.conflicts.setdefault(identifier, {})[name] = values
+                plan.conflicts.setdefault(identifier, {})[name] = dict(values)
                 del obj.properties[name]
+    if ontology.governance and any(r.criterion == "declared_authority" for r in ontology.governance.precedence_rules.values()):
+        for _, properties in sorted(plan.conflicts.items()):
+            sources_in_conflict = sorted({s for entries in properties.values() for s in entries})
+            binding = {s for s in sources_in_conflict if rng.random() < 0.5}
+            for entries in properties.values():
+                for source in binding.intersection(entries):
+                    entries[source] = BindingValue(binding=planned_value(entries[source]))
     return plan
+
+
+def draw_organisation(ontology: Ontology, seed: int) -> tuple[CleanInstances, ConflictPlan, str]:
+    rng = Random(seed)
+    structure = ontology.structure
+    clean = draw_clean_instances(structure, rng)
+    plan = draw_conflict_plan(ontology, clean, rng)
+    salt = rng.getrandbits(256).to_bytes(32, "big").hex()
+    for identifier, obj in sorted(clean.instances.items()):
+        owner = structure.object_types[obj.object_type]
+        conflicts = plan.conflicts.get(identifier, {})
+        eligible = (obj.properties.keys() | conflicts.keys()) - {owner.key_property, owner.naming_property}
+        for name in sorted(eligible):
+            if rng.random() < 0.15:
+                obj.properties.pop(name, None)
+                conflicts.pop(name, None)
+        if not conflicts:
+            plan.conflicts.pop(identifier, None)
+        for source in obj.dates.keys() - obj.recording_sources(structure, conflicts):
+            del obj.dates[source]
+    clean.today = _day_after_records(clean.instances)
+    return clean, plan, salt

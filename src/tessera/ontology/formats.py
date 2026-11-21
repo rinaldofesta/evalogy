@@ -4,7 +4,7 @@ import json
 from datetime import date
 from typing import Annotated
 
-from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict
+from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field
 
 from tessera.models import SAFE_NAME, parse_calendar_date
 
@@ -59,6 +59,7 @@ class _Record(Artifact):
 
 
 class StructuredRecord(_Record):
+    binding: bool = Field(default=False, exclude_if=lambda value: not value)
     fields: dict[FieldName, str | bool | int | float | None]
 
 

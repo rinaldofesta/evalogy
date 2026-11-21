@@ -60,7 +60,7 @@ def test_worked_example(derived, organisation, tmp_path):
                and "difficulty_factors" not in p.model_dump() for p in lookups)
     assert suite.derivation.organisation_digest == digests["organisation"]
     assert suite.derivation.ontology_digest == success(invoke("validate", BOREA / "ontology"))["digest"]
-    assert suite.derivation.deriver_version == "9"
+    assert suite.derivation.deriver_version == "10"
     assert suite.derivation.today == "2026-09-01"
     assert result == {"ok": True, "digest": hashlib.sha256(path.read_bytes()).hexdigest(),
                       "counts": {FAMILY: 2, RESOLVED: 3, UNRESOLVED: 1, LINKED: 3, JOIN: 3, ABSENT: 4}, "skipped_objects": 0,
@@ -1100,3 +1100,82 @@ def test_no_allowed_asker_emits_only_today_refusals(tmp_path):
         assert row["probes_by_family"] == Counter(p.family for p in suite.probes if key in p.depends_on)
     assert not inventory["discrimination"]["answer_and_refusal"][rate]
     assert inventory["discrimination"]["older_wins_by_rule"]["R3"] == 0
+
+
+@pytest.mark.parametrize(("marks", "winner"), [
+    (["alpha"], "30"), (["alpha", "beta"], "30"), ([], None), (["alpha", "gamma"], None), (["gamma"], "45"),
+])
+def test_declared_authority_reads_the_whole_record(authority_ontology, tmp_path, monkeypatch, marks, winner):
+    clean, plan = tmp_path / "clean.json", tmp_path / "plan.json"
+    clean.write_text(json.dumps({"today": "2026-01-03", "instances": {"A": {
+        "object_type": "asset", "properties": {"asset_id": "press"},
+        "dates": {"alpha": "2026-01-01", "beta": "2026-01-02", "gamma": "2026-01-03"},
+    }}}))
+    candidates = {"alpha": 30, "beta": 30.0, "gamma": 45}
+    values = {s: {"binding": v} if s in marks else v for s, v in candidates.items()}
+    plan.write_text(json.dumps({"conflicts": {"A": {"asset_price": values}}}))
+    org, path, compiled = tmp_path / "org", tmp_path / "suite.json", tmp_path / "compiled"
+    success(invoke("generate", authority_ontology, "--clean-instances", clean, "--conflict-plan", plan, "--out", org))
+    result = success(derive(authority_ontology, org, path))
+    suite = Blueprint.model_validate_json(path.read_bytes())
+    doc, = json.loads((org / "raw/documents/documents.json").read_bytes())
+    assert doc["clauses"][1] == (
+        "For every property, when sources disagree, the value of the record that declares itself binding holds, "
+        "whatever its date. If no record is binding, or binding records hold different values, no value holds."
+    )
+    probe, = suite.probes
+    check_outcome(probe, winner)
+    assert probe.resolution_rule == ("authority_wins" if winner else None)
+    assert set(probe.depends_on) == {"asset", "asset_id", "asset_price", "R", "policy", *candidates}
+    assert result["inventory"]["elements"]["R"]["probes_by_family"] == {probe.family: 1}
+    assert not restrict_suite(suite, reduce_ontology(load_ontology(authority_ontology), "R").coverage)
+    inputs = oracle_inputs(org, authority_ontology)
+    check_truth(suite.probes, *inputs)
+    check_inventory(suite.probes, *inputs)
+    compile_blueprint(suite, compiled)
+    records = compiled / "records/records.json"
+    assert records.read_bytes() == (org / "raw/records/records.json").read_bytes()
+    rows = json.loads(records.read_bytes())
+    assert {r["source"] for r in rows if "binding" in r} == set(marks)
+    monkeypatch.setenv("TESSERA_OUT", str(compiled))
+    check_reachable(suite)
+    mutations = {("alpha",): [[], ["alpha", "gamma"], ["gamma"]],
+                 ("alpha", "beta"): [["alpha", "gamma"]]}
+    for changed in mutations.get(tuple(marks), []):
+        for row in rows:
+            row.pop("binding", None)
+            if row["source"] in changed:
+                row["binding"] = True
+        records.write_text(json.dumps(rows))
+        with pytest.raises(AssertionError):
+            check_reachable(suite)
+        entries = inputs[2]["A"]["asset_price"]
+        entries.update({s: {"binding": v} if s in changed else v for s, v in candidates.items()})
+        with pytest.raises(AssertionError):
+            check_truth(suite.probes, *inputs)
+        if changed == ["gamma"]:
+            check_inventory(suite.probes, *inputs)
+        else:
+            with pytest.raises(AssertionError):
+                check_inventory(suite.probes, *inputs)
+        rewrite_receipt(org, {"raw/records/records.json": rows})
+        assert "raw data is not what" in derive(authority_ontology, org, tmp_path / "invalid.json").output
+
+
+def test_compilation_rejects_inconsistent_binding_on_fields_of_one_record(derived, tmp_path):
+    suite, _, _ = derived
+    suite.claims[0].binding = True
+    with pytest.raises(ValueError, match="disagree on binding"):
+        compile_blueprint(suite, tmp_path / "inconsistent")
+
+
+def test_compilation_treats_false_and_unset_binding_alike(derived, tmp_path):
+    suite, _, _ = derived
+    claim = suite.claims[0]
+    assert any(other is not claim and other.subject == claim.subject and other.binding is None
+               for other in suite.claims)
+    claim.binding = False
+    out = tmp_path / "compiled"
+    compile_blueprint(suite, out)
+    records = json.loads((out / "records/records.json").read_text())
+    assert "binding" not in next(record for record in records if record["id"] == claim.subject)

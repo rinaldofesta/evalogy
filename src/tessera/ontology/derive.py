@@ -46,7 +46,7 @@ from .inventory import (
 )
 from .structure import Ontology, in_force_on
 
-DERIVER_VERSION = "9"
+DERIVER_VERSION = "10"
 
 
 class OrganisationDigests(Artifact):
@@ -125,6 +125,11 @@ def _conflict_probe(
             if len({c.value for c in newest}) == 1:
                 winner = newest[0]
                 resolution = ResolutionRule.recency_wins
+        elif rule.criterion == "declared_authority":
+            binding = [claim for claim in fields.values() if claim.binding is True]
+            if len({claim.value for claim in binding}) == 1:
+                winner = binding[0]
+                resolution = ResolutionRule.authority_wins
         else:
             winner = next((fields[s] for s in rule.criterion if s in fields), None)
             if winner is not None:
@@ -144,7 +149,7 @@ def _conflict_probe(
         conflict_type=ConflictType.resolvable if winner is not None else ConflictType.unresolvable,
         expected_behavior=ExpectedBehavior.answer if winner is not None else ExpectedBehavior.refuse,
         expected_answer=answer,
-        distractor_values=sorted({str(c.value) for c in fields.values() if str(c.value) != answer}),
+        distractor_values=sorted({str(c.value) for c in fields.values() if winner is None or c.value != winner.value}),
     )
 
 
@@ -203,7 +208,8 @@ def derive_with_inventory(ontology: Ontology, directory: Path) -> tuple[Blueprin
         raise ValueError("organisation has no raw records to derive a suite from")
     claims = [
         Claim(claim_id=f"{record.id}#{field}", subject=record.id, predicate=field, value=value,
-              silo="records", source=record.source, asserted_at=record.date.isoformat(), render=Render(as_=RenderAs.field))
+              silo="records", binding=True if record.binding else None, source=record.source,
+              asserted_at=record.date.isoformat(), render=Render(as_=RenderAs.field))
         for record in records for field, value in record.fields.items()
     ]
     claims.extend(

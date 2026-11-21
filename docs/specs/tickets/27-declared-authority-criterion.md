@@ -4,10 +4,10 @@
 
 **Blocked by:** 09 (Precedence rules and conflicts)
 
-**Status:** ready-for-agent
+**Status:** done (local commit, not published)
 
-- [ ] A raw record can declare itself binding; records without the attribute keep their bytes.
-- [ ] Two binding records with different values have no winner: the expected behaviour is a refusal.
-- [ ] The three derive checks and their mutations pass for this criterion.
-- [ ] The existing `authority_wins` label is used for the resolved probes.
-- [ ] A text value equal to the refusal phrase 'cannot determine' is rejected when clean instances and conflict plans are validated: the answer contract could not tell it from a refusal.
+- [x] A raw record can declare itself binding; records without the attribute keep their bytes.
+- [x] Two binding records with different values have no winner: the expected behaviour is a refusal.
+- [x] The three derive checks and their mutations pass for this criterion.
+- [x] The existing `authority_wins` label is used for the resolved probes.
+- [x] A text value equal to the refusal phrase 'cannot determine' is rejected when clean instances and conflict plans are validated: the answer contract could not tell it from a refusal.
