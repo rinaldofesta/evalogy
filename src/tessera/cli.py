@@ -548,7 +548,8 @@ def ontology_derive(
         typer.echo(f"skipped objects: {skipped}")
         for element, row in inventory.elements.items():
             families = ", ".join(f"{f} {n}" for f, n in sorted(row.probes_by_family.items())) or "0 probes"
-            exclusions = "; ".join(f"{r} {', '.join(ids)}" for r, ids in sorted(row.excluded.items()))
+            omitted = {**row.excluded, **row.excluded_targets}
+            exclusions = "; ".join(f"{r} {', '.join(ids)}" for r, ids in sorted(omitted.items()))
             typer.echo(f"{element}: {row.eligible} eligible, {families}" + (f"; {exclusions}" if exclusions else ""))
         counts = inventory.discrimination
         typer.echo(f"Resolved winners different from every most recent value: {counts.winner_not_most_recent}")

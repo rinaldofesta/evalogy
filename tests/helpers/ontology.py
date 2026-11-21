@@ -6,6 +6,9 @@ from tests.helpers.cli import cli
 
 BOREA = Path(__file__).parents[1] / "fixtures" / "borea"
 FAMILY = "lookup_no_link"
+LINKED = "lookup_over_links"
+JOIN = "join_across_sources"
+ABSENT = "absent_value"
 RESOLVED = "conflict_resolved"
 UNRESOLVED = "conflict_unresolved"
 

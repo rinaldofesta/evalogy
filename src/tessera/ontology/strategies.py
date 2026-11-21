@@ -35,15 +35,14 @@ class Evidence:
     field: str
     rows: dict[str, StructuredRecord]
     clauses: dict[str, str]
+    link_units: list[str]
 
     def value(self, source: str) -> Value | None:
         return self.rows[source].fields[self.field]
 
 
-def question_evidence(question: str, records: list[StructuredRecord], documents: list[ClauseRecord]) -> Evidence:
-    owner, name, label = question_parts(question)
-    field = label.replace(" ", "_")
-    named = [r for r in records if name in map(str, r.fields.values())]
+def _joined_rows(owner: str, named: list[StructuredRecord], field: str,
+                 records: list[StructuredRecord]) -> list[StructuredRecord]:
     targets = [r for r in records if r.fields.get(field) is not None]
     joins = [{r.id for r in named if field in r.fields}]
     if named:
@@ -51,7 +50,8 @@ def question_evidence(question: str, records: list[StructuredRecord], documents:
         columns = set.intersection(*(set(r.fields) for r in named)) - {field}
         for column in sorted(columns, key=lambda c: (c != object_id, c)):
             # A public join column must identify at most one row per source.
-            identities = [(r.source, r.fields[column]) for r in records if column in r.fields]
+            identities = [(r.source, r.fields[column]) for r in records
+                          if column in r.fields and (r in named or field in r.fields)]
             if len(identities) != len(set(identities)):
                 continue
             keys = {r.fields[column] for r in named}
@@ -62,9 +62,57 @@ def question_evidence(question: str, records: list[StructuredRecord], documents:
     linked = max(joins, key=len)
     rows = {r.source: r for r in targets if r.id in linked}
     if len(rows) != len(linked) or any(not ids <= linked for ids in joins):
-        raise ValueError(f"ambiguous public record join for {question!r}")
+        raise ValueError(f"ambiguous public record join for {owner!r} field {field!r}")
+    return list(rows.values())
+
+
+def _follow_link(owner: str, named: list[StructuredRecord], target: str, records: list[StructuredRecord],
+                 next_field: str) -> tuple[list[StructuredRecord], str]:
+    target_key = target + "_id"
+    columns = {field for r in records for field in r.fields}
+    target_keys = [target_key] if target_key in columns else sorted(columns)
+    candidates = []
+    for field in sorted(columns, key=lambda c: (c != target, c)):
+        origins = _joined_rows(owner, named, field, records)
+        if not origins:
+            continue
+        values = {r.fields[field] for r in origins}
+        if len(values) != 1:
+            continue
+        value, = values
+        for key in target_keys:
+            found = [r for r in records if r.fields.get(key) == value and r not in origins
+                     and (key != field or owner + "_id" not in r.fields)]
+            if not found or len({r.source for r in found}) != len(found):
+                continue
+            if target_key not in columns and not any(next_field in r.fields for r in found):
+                continue
+            source = min(origins, key=lambda r: r.source)
+            candidates.append((found, f"{source.id}#{field}"))
+        if field == target:
+            break
+    if len(candidates) != 1:
+        raise ValueError(f"expected one public link from {owner!r} to {target!r}")
+    return candidates[0]
+
+
+def question_evidence(question: str, records: list[StructuredRecord], documents: list[ClauseRecord]) -> Evidence:
+    chain, name, label = question_parts(question)
+    types = [part.replace(" ", "_") for part in reversed(chain.split(" linked to the "))]
+    owner = types[0]
+    field = label.replace(" ", "_")
+    named = [r for r in records if name in map(str, r.fields.values())]
+    typed = [r for r in named if owner + "_id" in r.fields]
+    named = typed or named
+    units = []
+    for i, target in enumerate(types[1:], 1):
+        next_field = types[i + 1] if i + 1 < len(types) else field
+        named, unit = _follow_link(owner, named, target, records, next_field)
+        units.append(unit)
+        owner = target
+    rows = {r.source: r for r in _joined_rows(owner, named, field, records)}
     clauses = {f"{d.id}#{n}": text for d in documents for n, text in enumerate(d.clauses, 1)}
-    return Evidence(owner, label, field, rows, clauses)
+    return Evidence(owner.replace("_", " "), label, field, rows, clauses, units)
 
 
 def most_recent(evidence: Evidence) -> Value | None:

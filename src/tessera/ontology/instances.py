@@ -1,9 +1,11 @@
 """Clean instances of a structure, keyed by their private identifiers."""
 
-from collections import defaultdict
+from collections import Counter, defaultdict
+from collections.abc import Iterator
 from datetime import date, timedelta
 from pathlib import Path
 from random import Random
+from typing import Literal
 
 from . import read_document
 from .formats import Artifact, Date, Identifier
@@ -118,6 +120,44 @@ class CleanInstances(Artifact):
                 raise ValueError(f"{identifier}.dates: unexpected recording source {unexpected}")
             if missing := sorted(required - obj.dates.keys()):
                 raise ValueError(f"{identifier}.dates: missing recording date for {missing}")
+
+
+MAX_LOOKUP_HOPS = 2
+
+
+LinkExclusion = Literal["link_has_multiple_targets", "source_not_materialised_as_records", "ambiguous_link_to_type"]
+LookupPath = tuple[tuple[str, str], ...]
+
+
+def link_exclusions(structure: Structure, obj: CleanInstance) -> dict[str, LinkExclusion]:
+    public = {name for name in obj.links if set(structure.links[name].sources).intersection(obj.dates)}
+    ends = Counter(structure.links[name].to_type for name in public)
+    excluded: dict[str, LinkExclusion] = {}
+    for name in obj.links:
+        link = structure.links[name]
+        if name not in public:
+            excluded[name] = "source_not_materialised_as_records"
+        elif not link.cardinality.endswith("_to_one"):
+            excluded[name] = "link_has_multiple_targets"
+        elif ends[link.to_type] > 1:
+            excluded[name] = "ambiguous_link_to_type"
+    return excluded
+
+
+def lookup_paths(structure: Structure, clean: CleanInstances, start: str) -> Iterator[tuple[LookupPath, str]]:
+    """Yield (origin, link) steps and their final instance, including the zero-hop path."""
+    def walk(current: str, path: LookupPath, visited: set[str]) -> Iterator[tuple[LookupPath, str]]:
+        yield path, current
+        if len(path) == MAX_LOOKUP_HOPS:
+            return
+        obj = clean.instances[current]
+        for name in sorted(obj.links.keys() - link_exclusions(structure, obj)):
+            end = structure.links[name].to_type
+            if end not in visited:
+                target, = obj.links[name]
+                yield from walk(target, (*path, (current, name)), visited | {end})
+
+    yield from walk(start, (), {clean.instances[start].object_type})
 
 
 def load_clean_instances(path: Path, structure: Structure, plan: ConflictPlan | None = None) -> CleanInstances:

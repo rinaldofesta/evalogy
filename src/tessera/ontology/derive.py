@@ -22,17 +22,20 @@ from tessera.models import (
 from . import applicable_precedence_rule, read_document
 from .formats import Artifact, canonical_bytes
 from .generate import project_organisation, raw_files
-from .instances import CleanInstances, ConflictPlan
+from .instances import CleanInstances, ConflictPlan, Value, lookup_paths
 from .inventory import (
+    ABSENT_VALUE,
     CONFLICT_RESOLVED,
     CONFLICT_UNRESOLVED,
+    JOIN_ACROSS_SOURCES,
     LOOKUP_NO_LINK,
+    LOOKUP_OVER_LINKS,
     Inventory,
     coverage_inventory,
 )
 from .structure import Ontology
 
-DERIVER_VERSION = "5"
+DERIVER_VERSION = "6"
 
 
 class OrganisationDigests(Artifact):
@@ -121,6 +124,43 @@ def _conflict_probe(
     )
 
 
+def _structure_probe(
+    prefix: str, prop: str, question: str, source: str, value: Value | None, fields: dict[str, Claim],
+    path_units: list[str], dependencies: list[str], names: dict[str, Claim], keys: dict[str, Claim],
+) -> Probe | None:
+    units = path_units.copy()
+    factors = None
+    if path_units:
+        if value is None:
+            return None
+        family = LOOKUP_OVER_LINKS
+        factors = {"hops": len(path_units)}
+    elif value is None:
+        family = ABSENT_VALUE
+        factors = {"hops": 0}
+        units.append(names.get(source, names[min(names)]).claim_id)
+        if source in keys and source not in names:
+            units.append(keys[source].claim_id)
+    elif source not in names:
+        family = JOIN_ACROSS_SOURCES
+        factors = {"sources": 2}
+        units.append(names[min(names)].claim_id)
+    else:
+        family = LOOKUP_NO_LINK
+    if value is not None:
+        if source not in fields:
+            raise ValueError(f"missing lineage for {prefix}.{prop}")
+        units.append(fields[source].claim_id)
+    return Probe(
+        probe_id=f"{family}.{prefix}.{prop}", question=question, family=family,
+        references=units if value is not None else [], expected_sources=units,
+        conflict_type=ConflictType.none if value is not None else ConflictType.void,
+        expected_behavior=ExpectedBehavior.answer if value is not None else ExpectedBehavior.refuse,
+        expected_answer=str(value) if value is not None else None, depends_on=[*dependencies, prop],
+        difficulty_factors=factors,
+    )
+
+
 def derive_with_inventory(ontology: Ontology, directory: Path) -> tuple[Blueprint, int, Inventory]:
     files, digest = _verified_files(directory, ontology)
     structure = ontology.structure
@@ -152,7 +192,7 @@ def derive_with_inventory(ontology: Ontology, directory: Path) -> tuple[Blueprin
     clauses = {e.element: e.evidence_unit for e in manifest.lineage if e.clean_record is None}
     evidence: dict[str, dict[str, dict[str, Claim]]] = {}
     for entry in manifest.lineage:
-        if entry.clean_record is None or entry.element not in structure.properties:
+        if entry.clean_record is None or (entry.element not in structure.properties and entry.element not in structure.links):
             continue
         claim = by_unit.get(entry.evidence_unit)
         if claim is None or claim.silo != "records" or claim.source is None:
@@ -178,45 +218,58 @@ def derive_with_inventory(ontology: Ontology, directory: Path) -> tuple[Blueprin
         properties = evidence.get(identifier, {})
         if naming not in properties:
             continue
-        for prop in sorted(obj.properties.keys() | properties.keys()):
-            sources = structure.properties[prop].sources
-            if prop in (obj_type.key_property, naming):
-                continue
-            fields = properties.get(prop, {})
-            conflict = len({claim.value for claim in fields.values()}) > 1
-            if not conflict:
-                if len(sources) != 1 or structure.sources[sources[0]].kind != "records":
+        name_fields = properties[naming]
+        quoted_name = json.dumps(str(name), ensure_ascii=False)
+        subject = f"{owner.replace('_', ' ')} named {quoted_name}"
+
+        for path, target in lookup_paths(structure, clean, identifier):
+            path_units = []
+            path_deps = [owner, naming]
+            description = subject
+            for origin, step in path:
+                choices = evidence[origin][step]
+                path_units.append(choices[min(choices)].claim_id)
+                target_type = structure.links[step].to_type
+                path_deps.extend([step, target_type])
+                description = f"{target_type.replace('_', ' ')} linked to the {description}"
+
+            target_obj = clean.instances[target]
+            target_owner = target_obj.object_type
+            identity = structure.object_types[target_owner]
+            prefix = ".".join((identifier, *(step for _, step in path)))
+            for prop, declaration in sorted(structure.properties.items()):
+                if declaration.owner != target_owner or prop in (identity.key_property, identity.naming_property):
                     continue
-                if naming != obj_type.key_property and sources[0] not in structure.properties[naming].sources:
-                    continue
-            if not fields:
-                raise ValueError(f"missing lineage for {identifier}.{prop}")
-            field = next(iter(fields.values()))
-            label = field.predicate.replace("_", " ")
-            quoted_name = json.dumps(str(name), ensure_ascii=False)
-            question = f"What is the {label} of the {owner.replace('_', ' ')} named {quoted_name}?"
-            if conflict:
-                probe = _conflict_probe(ontology, identifier, prop, naming, question, fields, clauses)
-            else:
-                unit = field.claim_id
-                probe = Probe(
-                    probe_id=f"{LOOKUP_NO_LINK}.{identifier}.{prop}", question=question,
-                    references=[unit], expected_sources=[unit], conflict_type=ConflictType.none,
-                    expected_behavior=ExpectedBehavior.answer, expected_answer=str(obj.properties[prop]),
-                    family=LOOKUP_NO_LINK, depends_on=[owner, naming, prop],
-                )
-            kind = structure.properties[prop].value_type
-            probe.answer_contract = AnswerContract(
-                value_type=kind if isinstance(kind, str) else "one_of",
-                allowed_words=re.findall("[a-z0-9]+", field.predicate.casefold()),
-            )
-            dependencies = _dependencies_with_sources(probe, sources_by_unit)
-            if len(properties[naming]) == 1:
-                name_source, = properties[naming]
-                if name_source not in dependencies:
-                    dependencies.append(name_source)
-            probe.depends_on = dependencies
-            probes.append(probe)
+                field = structure.field_name(target_owner, prop)
+                label = field.replace("_", " ")
+                question = f"What is the {label} of the {description}?"
+                fields = evidence.get(target, {}).get(prop, {})
+                if len({claim.value for claim in fields.values()}) > 1:
+                    if path:
+                        continue
+                    probe = _conflict_probe(ontology, identifier, prop, naming, question, fields, clauses)
+                else:
+                    if len(declaration.sources) != 1 or structure.sources[declaration.sources[0]].kind != "records":
+                        continue
+                    source, = declaration.sources
+                    candidate = _structure_probe(prefix, prop, question, source, target_obj.properties.get(prop),
+                                                 fields, path_units, path_deps, name_fields, properties[obj_type.key_property])
+                    if candidate is None:
+                        continue
+                    probe = candidate
+                if probe.family != ABSENT_VALUE:
+                    kind = declaration.value_type
+                    probe.answer_contract = AnswerContract(
+                        value_type=kind if isinstance(kind, str) else "one_of",
+                        allowed_words=re.findall("[a-z0-9]+", field.casefold()),
+                    )
+                dependencies = _dependencies_with_sources(probe, sources_by_unit)
+                if len(name_fields) == 1:
+                    name_source, = name_fields
+                    if name_source not in dependencies:
+                        dependencies.append(name_source)
+                probe.depends_on = dependencies
+                probes.append(probe)
     derivation = Derivation(ontology_digest=ontology.digest(), organisation_digest=digest, deriver_version=DERIVER_VERSION)
     return Blueprint(claims=claims, probes=probes, derivation=derivation), skipped, coverage_inventory(ontology, clean, plan)
 

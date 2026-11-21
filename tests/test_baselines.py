@@ -2,7 +2,7 @@ import json
 from collections import Counter
 
 from tests.helpers.cli import cli, success
-from tests.helpers.ontology import BOREA, FAMILY, RESOLVED, UNRESOLVED
+from tests.helpers.ontology import ABSENT, BOREA, FAMILY, JOIN, LINKED, RESOLVED, UNRESOLVED
 from tests.helpers.restricted import PAYMENT
 
 
@@ -28,10 +28,10 @@ def test_borea_baselines_score_once_without_a_store(derived, tmp_path, monkeypat
     for strategy, failures in expected.items():
         row = payload["strategies"][strategy]
         assert row["failures"] == failures
-        assert row["total"] == 6 and row["passed"] == 6 - len(failures)
-        assert row["pass_rate"] == row["passed"] / 6
+        assert row["total"] == 16 and row["passed"] == 16 - len(failures)
+        assert row["pass_rate"] == row["passed"] / 16
         assert row["by_cause"] == Counter(failures.values())
-        for family, total in [(FAMILY, 2), (RESOLVED, 3), (UNRESOLVED, 1)]:
+        for family, total in [(FAMILY, 2), (RESOLVED, 3), (UNRESOLVED, 1), (LINKED, 3), (JOIN, 3), (ABSENT, 4)]:
             assert row["by_family"][family] == {
                 "failed": sum(key.startswith(family + ".") for key in failures), "total": total,
             }
@@ -57,8 +57,8 @@ def test_seed_10_separates_recency_refusal_and_source_order(tmp_path):
     suite = json.loads(path.read_bytes())
     first_loses = set()
     for probe in suite["probes"]:
-        family, obj, prop = probe["probe_id"].split(".")
-        if family == RESOLVED:
+        if probe["family"] == RESOLVED:
+            _, obj, prop = probe["probe_id"].split(".")
             values = plan[obj][prop]
             if str(values[min(values)]) != probe["expected_answer"]:
                 first_loses.add(probe["probe_id"])
@@ -94,7 +94,7 @@ def test_tied_recency_has_answer_and_refusal_on_one_property(tmp_path):
     success("ontology", "generate", BOREA / "ontology", "--clean-instances", clean_path,
             "--conflict-plan", BOREA / "conflict-plan.json", "--out", org)
     counts = success("ontology", "derive", BOREA / "ontology", org, "--out", suite)["inventory"]["discrimination"]
-    assert counts["refusals"] == 2 and counts["answer_and_refusal"]["engagement_day_rate_eur"]
+    assert counts["refusals"] == 6 and counts["answer_and_refusal"]["engagement_day_rate_eur"]
     rows = success("ontology", "baselines", suite)["strategies"]
     assert rows["rule_follower"]["failures"] == {}
     for name in ("most_recent", "never_refuse", "read_all_apply_none"):
@@ -112,3 +112,52 @@ def test_baselines_require_nonempty_derived_suite_and_fresh_output(derived, tmp_
     path.write_text(suite.model_dump_json(by_alias=True))
     result = cli("ontology", "baselines", path, "--json")
     assert result.exit_code == 3 and "no probes" in result.stdout
+
+
+def test_rule_follower_passes_every_draw(tmp_path):
+    totals = Counter()
+    for seed in range(100):
+        org, path = tmp_path / str(seed), tmp_path / f"{seed}.json"
+        success("ontology", "generate", BOREA / "ontology", "--seed", seed, "--out", org)
+        totals.update(success("ontology", "derive", BOREA / "ontology", org, "--out", path)["counts"])
+        row = success("ontology", "baselines", path)["strategies"]["rule_follower"]
+        assert row["passed"] == row["total"] > 0, seed
+    assert totals == {FAMILY: 565, LINKED: 273, JOIN: 273, RESOLVED: 278, UNRESOLVED: 153}
+    assert totals[ABSENT] == 0
+
+
+def test_link_field_can_have_the_same_name_as_the_target_key(borea, tmp_path):
+    path = borea / "structure.json"
+    structure = json.loads(path.read_bytes())
+    structure["links"]["engagement_client_id"] = structure["links"].pop("engagement_client")
+    path.write_text(json.dumps(structure))
+    path = borea / "public_source_log.json"
+    path.write_text(path.read_text().replace('"engagement_client"', '"engagement_client_id"'))
+    clean = json.loads((BOREA / "clean-instances.json").read_bytes())
+    for obj in clean["instances"].values():
+        if "links" in obj:
+            obj["links"]["engagement_client_id"] = obj["links"].pop("engagement_client")
+    path, org, suite = tmp_path / "clean.json", tmp_path / "org", tmp_path / "suite.json"
+    path.write_text(json.dumps(clean))
+    success("ontology", "generate", borea, "--clean-instances", path, "--conflict-plan",
+            BOREA / "conflict-plan.json", "--out", org)
+    assert success("ontology", "derive", borea, org, "--out", suite)["counts"][LINKED] == 3
+    assert success("ontology", "baselines", suite)["strategies"]["rule_follower"]["passed"] == 16
+
+
+def test_public_link_field_can_differ_between_origin_types():
+    from tessera.ontology.formats import StructuredRecord
+    from tessera.ontology.strategies import question_evidence, rule_follower
+
+    records = [
+        StructuredRecord(id=str(i), source="crm", date="2026-01-01", fields=fields)
+        for i, fields in enumerate([
+            {"project_id": "P", "title": "Review", "buyer": "C1"},
+            {"order_id": "O", "client": "C2"},
+            {"client_id": "C1", "name": "Alder", "code": "AL"},
+            {"client_id": "C2", "name": "Cedar", "code": "CE"},
+        ])
+    ]
+    evidence = question_evidence('What is the code of the client linked to the project named "Review"?', records, [])
+    assert rule_follower(evidence) == "AL"
+    assert evidence.link_units == ["0#buyer"]

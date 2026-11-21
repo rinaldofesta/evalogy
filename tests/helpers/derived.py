@@ -1,6 +1,16 @@
 import json
+from collections import Counter, defaultdict
 
-from tests.helpers.ontology import BOREA, FAMILY, RESOLVED, UNRESOLVED, oracle_value
+from tests.helpers.ontology import (
+    ABSENT,
+    BOREA,
+    FAMILY,
+    JOIN,
+    LINKED,
+    RESOLVED,
+    UNRESOLVED,
+    oracle_value,
+)
 
 from tessera.evals.task import _prompt_for
 from tessera.mcp.documents_server import list_documents, read_document
@@ -30,60 +40,110 @@ def check_outcome(probe, value):
 def check_truth(probes, structure, instances, plan, rules):
     for probe in probes:
         owner, name, label = question_parts(probe.question)
+        types = [t.replace(" ", "_") for t in reversed(owner.split(" linked to the "))]
+        owner = types[0]
         obj_type = structure["object_types"][owner]
         naming = obj_type.get("naming_property", obj_type["key_property"])
         (identifier, obj), = [(i, obj) for i, obj in instances.items()
                               if obj["object_type"] == owner and naming in obj["properties"] and str(obj["properties"][naming]) == name]
+        for owner in types[1:]:
+            identifier, = [dst for link, targets in obj["links"].items() for dst in targets
+                           if structure["links"][link]["to_type"] == owner
+                           and set(structure["links"][link]["sources"]).intersection(obj["dates"])]
+            obj = instances[identifier]
         prop, = [p for p, declaration in structure["properties"].items() if declaration["owner"] == owner
                  and p.removeprefix(owner + "_").replace("_", " ") == label]
         distractors = None
         if prop in obj["properties"]:
             value = obj["properties"][prop]
-        else:
+        elif prop in plan.get(identifier, {}):
             values = plan[identifier][prop]
             value = oracle_value(owner, prop, values, obj["dates"], rules)
             distractors = sorted({str(candidate) for candidate in values.values() if candidate != value})
+        else:
+            value = None
         check_outcome(probe, value)
         assert probe.distractor_values == distractors, probe.question
 
 
 def check_inventory(probes, structure, instances, plan, rules):
     required = set()
-    names = []
-    for obj in instances.values():
+    names = {}
+    name_sources = {}
+    incoming = defaultdict(list)
+    for identifier, obj in instances.items():
         obj_type = structure["object_types"][obj["object_type"]]
-        value = obj["properties"].get(obj_type.get("naming_property", obj_type["key_property"]))
-        if value is not None:
-            names.append(str(value))
-    for prop, declaration in structure["properties"].items():
-        owner = declaration["owner"]
-        obj_type = structure["object_types"][owner]
         naming = obj_type.get("naming_property", obj_type["key_property"])
-        if prop in (naming, obj_type["key_property"]):
-            continue
-        rows = {i: obj for i, obj in instances.items() if obj["object_type"] == owner}
-        for identifier, row in rows.items():
-            name = row["properties"].get(naming)
-            if name is None or names.count(str(name)) != 1:
+        if naming in obj["properties"]:
+            names[identifier] = str(obj["properties"][naming])
+        name_sources[identifier] = set(obj["dates"])
+        if naming != obj_type["key_property"]:
+            name_sources[identifier].intersection_update(structure["properties"][naming]["sources"])
+        public_links = [k for k in obj.get("links", {}) if set(structure["links"][k]["sources"]).intersection(obj["dates"])]
+        ends = Counter(structure["links"][k]["to_type"] for k in public_links)
+        for link in public_links:
+            targets = obj["links"][link]
+            decl = structure["links"][link]
+            if decl["cardinality"] in ("one_to_one", "many_to_one") and ends[decl["to_type"]] == 1:
+                target, = targets
+                incoming[target].append(identifier)
+    copies = Counter(names.values())
+
+    def require(path, label, family):
+        start = path[-1]
+        if start not in names or copies[names[start]] != 1 or not name_sources[start]:
+            return
+        types = [instances[i]["object_type"] for i in path]
+        if len(set(types)) == len(types):
+            required.add((" linked to the ".join(t.replace("_", " ") for t in types), names[start], label, family))
+
+    for identifier, row in instances.items():
+        owner = row["object_type"]
+        identity = structure["object_types"][owner]
+        for prop, declaration in structure["properties"].items():
+            if declaration["owner"] != owner or prop in (identity["key_property"], identity.get("naming_property")):
                 continue
+            label = prop.removeprefix(owner + "_").replace("_", " ")
             if prop in plan.get(identifier, {}):
-                if naming != obj_type["key_property"] and not any(
-                    structure["sources"][s]["kind"] == "records" for s in structure["properties"][naming]["sources"]
-                ):
-                    continue
                 value = oracle_value(owner, prop, plan[identifier][prop], row["dates"], rules)
-                family = UNRESOLVED if value is None else RESOLVED
-            else:
-                sources = declaration["sources"]
-                if prop not in row["properties"] or len(sources) != 1 or structure["sources"][sources[0]]["kind"] != "records":
+                require([identifier], label, UNRESOLVED if value is None else RESOLVED)
+            elif len(declaration["sources"]) == 1 and structure["sources"][declaration["sources"][0]]["kind"] == "records":
+                if prop not in row["properties"]:
+                    require([identifier], label, ABSENT)
                     continue
-                if naming != obj_type["key_property"] and sources[0] not in structure["properties"][naming]["sources"]:
-                    continue
-                family = FAMILY
-            required.add((owner, str(name), prop.removeprefix(owner + "_").replace("_", " "), family))
+                require([identifier], label, FAMILY if declaration["sources"][0] in name_sources[identifier] else JOIN)
+                for middle in incoming[identifier]:
+                    require([identifier, middle], label, LINKED)
+                    for start in incoming[middle]:
+                        require([identifier, middle, start], label, LINKED)
     observed = [(*question_parts(p.question), p.family) for p in probes]
     assert len(observed) == len(set(observed))
     assert set(observed) == required
+
+
+def structure_dependencies(probe, structure, instances):
+    family, start, *path, prop = probe.probe_id.split(".")
+    current = instances[start]
+    owner = current["object_type"]
+    identity = structure["object_types"][owner]
+    naming = identity.get("naming_property", identity["key_property"])
+    names = set(current["dates"])
+    if naming != identity["key_property"]:
+        names.intersection_update(structure["properties"][naming]["sources"])
+    dependencies = {owner, naming, prop}
+    if len(names) == 1:
+        dependencies.update(names)
+    for step in path:
+        link = structure["links"][step]
+        dependencies.update([step, link["to_type"], min(set(link["sources"]).intersection(current["dates"]))])
+        target, = current["links"][step]
+        current = instances[target]
+    source, = structure["properties"][prop]["sources"]
+    if family != ABSENT or source in current["dates"]:
+        dependencies.add(source)
+    if family == JOIN or (family == ABSENT and source not in names):
+        dependencies.add(min(names))
+    return dependencies
 
 
 def check_reachable(suite):
@@ -99,13 +159,24 @@ def check_reachable(suite):
             value, clause = rule_decision(evidence)
         except ValueError as exc:
             raise AssertionError(str(exc)) from exc
-        assert evidence.rows, probe.question
-        if len({evidence.value(source) for source in evidence.rows}) == 1:
+        _, name, _ = question_parts(probe.question)
+        named = sorted((r for r in records if name in map(str, r.fields.values())), key=lambda r: r.source)
+        assert named, probe.question
+        check_outcome(probe, value)
+        if not evidence.rows:
+            assert probe.family == ABSENT and not probe.references, probe.question
+            opened = {f"{r.id}#{field}": v for r in records for field, v in r.fields.items()}
+            assert probe.expected_sources and all(u in opened for u in probe.expected_sources)
+            assert any(str(opened[u]) == name for u in probe.expected_sources)
+            continue
+        units = {f"{r.id}#{evidence.field}" for r in evidence.rows.values()} | set(evidence.link_units)
+        if probe.family == FAMILY:
             row, = evidence.rows.values()
-            _, name, _ = question_parts(probe.question)
-            assert name in map(str, row.fields.values()), probe.question
-        units = {f"{r.id}#{evidence.field}" for r in evidence.rows.values()}
+            assert row in named, probe.question
+        if probe.family == JOIN:
+            row = named[0]
+            field, = [k for k, v in row.fields.items() if str(v) == name]
+            units.add(f"{row.id}#{field}")
         if clause is not None:
             units.add(clause)
         assert sorted(probe.references) == sorted(probe.expected_sources) == sorted(units)
-        check_outcome(probe, value)

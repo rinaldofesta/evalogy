@@ -194,7 +194,7 @@ def test_built_task_server_has_only_compiled_evidence(named_suite, tmp_path, mon
     monkeypatch.setenv("TESSERA_OUT", str(tmp_path / "organisation"))
     with patch("tessera.evals.task.mcp_server_stdio", wraps=mcp_server_stdio) as stdio:
         task = tessera_probes(org="borea")
-    assert len(task.dataset) == 6
+    assert len(task.dataset) == 16
     servers = {call.kwargs["name"]: call.kwargs for call in stdio.call_args_list}
     assert servers.keys() == {"records", "documents"}
     root = Path(servers["records"]["env"]["TESSERA_OUT"])
@@ -291,3 +291,18 @@ def test_derived_task_refuses_legacy_policy_silo(named_suite):
     assert not plan["ready"] and "policy" in plan["blockers"][0]["message"]
     with pytest.raises(ValueError, match="policy"):
         tessera_probes(org="borea")
+
+
+@pytest.mark.parametrize(("read", "answer", "cause"), [
+    (False, "cannot determine", "missing_evidence"),
+    (True, "cannot determine", None),
+    (True, "M. Rossi", "value_where_refusal_expected"),
+])
+def test_real_borea_absence_requires_cedars_record(named_suite, tmp_path, read, answer, cause):
+    records = json.loads((tmp_path / "organisation/raw/records/records.json").read_bytes())
+    cedar, = [r for r in records if r["fields"].get("name") == "Cedar Retail"]
+    calls = [("read_record", {"identifier": cedar["id"]})] if read else []
+    calls.append(("submit", {"answer": "ANSWER: " + answer}))
+    _, _, metadata = run_script("absent_value.C3.client_account_owner", calls, tmp_path)
+    assert metadata["passed"] == (cause is None)
+    assert metadata.get("failure_cause") == cause

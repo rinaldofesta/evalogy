@@ -1,5 +1,6 @@
 import pytest
-from tests.helpers.ontology import BOREA
+from tests.helpers.derived import oracle_inputs, structure_dependencies
+from tests.helpers.ontology import ABSENT, BOREA, JOIN, LINKED
 
 from tessera.ontology import load_ontology
 from tessera.ontology.reduction import reduce_ontology, removable_elements, restrict_suite
@@ -58,23 +59,33 @@ def test_restrict_requires_dependencies(derived):
 
 
 def test_restriction_property(check_case):
-    suite, _ = check_case
+    suite, org = check_case
+    structure, instances, _, _ = oracle_inputs(org)
+    expected = {p.probe_id: structure_dependencies(p, structure, instances)
+                for p in suite.probes if p.family in (LINKED, JOIN, ABSENT)}
     ontology = load_ontology(BOREA / "ontology")
     for name in removable_elements(ontology):
         reduced = reduce_ontology(ontology, name)
+        kept = restrict_suite(suite, reduced.coverage)
+        assert {p.probe_id for p in kept if p.probe_id in expected} == {
+            key for key, deps in expected.items() if deps.isdisjoint(reduced.removed_elements)
+        }
+        if name == "engagement_client":
+            assert restrict_suite(suite, reduced.coverage) == [p for p in suite.probes if p.family != LINKED]
+            assert any(p.family == LINKED for p in suite.probes)
         assert restrict_suite(suite, reduced.coverage) == [
             p for p in suite.probes if reduced.removed_elements.isdisjoint(p.depends_on)
         ]
 
 
 def test_worked_removals(derived):
-    """R3 and stale dates, permissions, actions, link traversal and functions need later tickets."""
+    """R3 and stale dates, permissions, actions and functions need later tickets."""
     suite, _, _ = derived
     ontology = load_ontology(BOREA / "ontology")
     erp_units = {c.claim_id for c in suite.claims if c.source == "erp"}
     for element, excluded in [
         ("R1", {"conflict_resolved.C1.client_payment_terms_days"}),
-        ("engagement", {"conflict_resolved.E1.engagement_day_rate_eur", "conflict_resolved.E3.engagement_day_rate_eur"}),
+        ("engagement", {p.probe_id for p in suite.probes if "engagement named" in p.question}),
         ("erp", {p.probe_id for p in suite.probes if erp_units.intersection(p.expected_sources)}),
     ]:
         kept = restrict_suite(suite, reduce_ontology(ontology, element).coverage)

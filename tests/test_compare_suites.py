@@ -37,7 +37,7 @@ def test_reference_matches_stored_report(stored_run):
     comparison = compare_reports(legacy, current, intervention="model")
     assert not comparison["compatible"] and comparison["unexpected_dimensions"] == ["scorer_version"]
     rows = report(run.id, "R1", "erp")
-    assert rows["erp"]["detections_lost"] == {"failed_attempts": 1, "attempts": 8, "failed_probes": 1, "probes": 4,
+    assert rows["erp"]["detections_lost"] == {"failed_attempts": 1, "attempts": 14, "failed_probes": 1, "probes": 7,
                                              "by_cause": {"wrong_value": 1}}
     assert rows["erp"]["families"][UNRESOLVED]["excluded"]["ids"] == ["conflict_unresolved.C1.client_billing_contact"]
     assert rows["R1"]["reference"] == {
@@ -67,7 +67,7 @@ def test_paired_rates_losses_control_and_flips(stored_run):
     (Path(run.dir) / "report.json").unlink()
     rows = report("latest", "R1", "chat", "crm", "handbook", bar=1)
     row = rows["R1"]
-    assert row["reference"] == {"pass_k_rate": 5 / 6, "mean_rate": 11 / 12, "label": "inconsistent"}
+    assert row["reference"] == {"pass_k_rate": 15 / 16, "mean_rate": 31 / 32, "label": "inconsistent"}
     assert row["restricted"] == {"pass_k_rate": 1, "mean_rate": 1, "label": "reliable"}
     assert row["flips"] == {"label": True, "pass_bar": True}
     assert row["removed_elements"] == ["R1"]
@@ -76,7 +76,7 @@ def test_paired_rates_losses_control_and_flips(stored_run):
         "conflict_resolved.E1.engagement_day_rate_eur", "conflict_resolved.E3.engagement_day_rate_eur"]}
     assert row["detections_lost"] == {"failed_attempts": 1, "attempts": 2, "failed_probes": 1, "probes": 1,
                                       "by_cause": {"wrong_value": 1}}
-    assert row["reference_detections"] == {**row["detections_lost"], "attempts": 12, "probes": 6}
+    assert row["reference_detections"] == {**row["detections_lost"], "attempts": 32, "probes": 16}
     control = row["control"]["by_family"]
     assert control["method"] == "exact" and control["enumerated"] == 3 and "draws" not in control
     assert control["question"] == FAMILY_QUESTION
@@ -98,7 +98,7 @@ def test_paired_rates_losses_control_and_flips(stored_run):
             assert forced["failed_attempts"] == forced["failed_probes"] == {
                 "informative": False, "min": loss, "median": loss, "max": loss, "count_at_least_target": 1, "share_at_least_target": 1}
     by_size = rows["handbook"]["control"]["by_size"]
-    assert by_size["enumerated"] == 20 and by_size["failed_attempts"]["informative"] is True
+    assert by_size["enumerated"] == 560 and by_size["failed_attempts"]["informative"] is True
     all_rows = report(run.id, each=True)
     elements = json.loads((ONTOLOGY / "public_source_log.json").read_bytes())["modelling_choices"]
     assert all_rows.keys() == set(elements) - {"client_id", "client_name", "engagement_id", "engagement_title"}
@@ -109,9 +109,9 @@ def test_by_size_share_for_one_exclusion(stored_run):
     run, _, _ = stored_run()
     control = report(run.id, "R1")["R1"]["control"]["by_size"]
     assert control["question"] == SIZE_QUESTION
-    assert control["method"] == "exact" and control["enumerated"] == 6 and "draws" not in control
+    assert control["method"] == "exact" and control["enumerated"] == 16 and "draws" not in control
     assert control["failed_attempts"] == control["failed_probes"] == {
-        "informative": True, "min": 0, "median": 0, "max": 1, "count_at_least_target": 1, "share_at_least_target": 1 / 6}
+        "informative": True, "min": 0, "median": 0, "max": 1, "count_at_least_target": 1, "share_at_least_target": 1 / 16}
 
 
 @pytest.mark.parametrize(("values", "informative", "share"), [
@@ -220,7 +220,7 @@ def test_text_output_and_read_only_store(stored_run):
                  "--control-draws", 5, "--control-seed", 1)
     assert result.exit_code == 0, result.output
     for phrase in [SCOPE, "not evaluable", "No probes excluded.", "By family", "By size", "exact", NON_ADDITIVITY,
-                   FAMILY_QUESTION, SIZE_QUESTION, "not informative", "1/3 (33.33%)", "1/6 (16.67%)",
+                   FAMILY_QUESTION, SIZE_QUESTION, "not informative", "1/3 (33.33%)", "1/16 (6.25%)",
                    "crm and R1", "Distinct failed attempts lost: 1", "sum over rows: 2"]:
         assert phrase in result.stdout
     assert contents() == before

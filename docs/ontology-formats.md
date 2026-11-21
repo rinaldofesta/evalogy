@@ -178,6 +178,18 @@ The suite is a Blueprint. Each raw field or clause becomes a claim with its evid
 
 The `lookup_no_link` family asks for a present property recorded by exactly one source, in a structured record that also names the object. It excludes the key and naming properties. Each probe ID joins the family, private instance ID and property ID with dots. The probe’s `depends_on` lists the object type, naming property, requested property and the source of the field. A missing name or a name shared by any instances across the organisation increments `skipped_objects` once per skipped instance.
 
+Deriver version 6 adds three structure families. A question starts at an object whose naming value is unique in the organisation and appears in a public record. Each probe depends on its evidence sources and on the sole records source carrying the starting name, if there is only one.
+
+| Family | Question and expected outcome | Evidence and difficulty |
+| --- | --- | --- |
+| `lookup_over_links` | `What is the account owner of the client linked to the engagement named "Route study"?` expects `L. Bianchi`. Follow one or two single-target links in their declared direction. Each hop adds its type to the question. | The link field at each hop, then the value field. If several sources record a link, use the alphabetically first. `hops` counts links. |
+| `join_across_sources` | `What is the days sold of the engagement named "Route study"?` expects `10`. The single records source holding the property lacks the name. | The naming field in the alphabetically first records source holding it, then the value field on the record with the same key. `sources` is 2. |
+| `absent_value` | `What is the account owner of the client named "Cedar Retail"?` expects `cannot determine`. The object exists and its single-source property has neither a clean value nor a conflict entry. | Read the object's naming field in the expected source. If that source has no record, read the name in the alphabetically first source holding it. If it has a record with only the key to identify the object, read both the naming field and that record's key. `hops` is 0. |
+
+A linked target is identified by its key. Its requested property must be present, have a single declared source of kind `records`, and differ from the target's key and naming properties. Each link must be `many_to_one` or `one_to_one`. A path visits each type at most once. Two public links from the same instance to the same type cannot be distinguished by the question template. The inventory records the exclusion. Linked probe IDs insert the traversed link IDs between the starting instance ID and the requested property ID, in traversal order. Their dependencies include each link and object type along the way, the starting naming property and the requested property.
+
+Absent probes use conflict type `void`, empty `references`, and the required record fields in `expected_sources`. They have no candidate values. The refusal and evidence rules below apply. Answer probes carry the requested property's answer contract.
+
 Conflict probes use the same question template. The object's unique name must be reachable in a structured record. For each property the deriver compares the latest recorded field from each records source. A disagreement produces one of two families.
 
 - `conflict_resolved` expects the winning value. Its `distractor_values` list contains the other distinct field values as text, sorted lexicographically. With an ordered rule, the first named source with a value wins (`named_source_wins`). With a most-recent rule, the single value held by all sources sharing the latest date wins (`recency_wins`). The required evidence includes each participating source’s field and the applicable rule’s clause.
@@ -216,7 +228,7 @@ The Blueprint’s `derivation` records `ontology_digest`, `organisation_digest` 
 
 For `--out suites/borea.json`, derivation also writes `suites/borea.coverage`. Both paths must be new. The sidecar contains the same JSON object as the command’s `inventory`. Its extension keeps the suite catalogue from loading it as a Blueprint.
 
-`elements` has one row per identifier. `eligible` counts distinct objects per row. For a property this is one object-property pair per present clean or disputed value. For a link it counts objects with that outgoing link. A source counts objects with relevant declared fields, links, name evidence or an applicable rule clause. A key contributes only in sources with a dated record for the object. A rule counts objects with a conflict to which it applies after scope precedence. An object type counts its instances. These counts include objects whose names prevent a question. An absent property throughout the data has zero eligible pairs.
+`elements` has one row per identifier. `eligible` counts distinct objects per row. For a non-identity property this includes each object of its type, including objects with absent values. For a link it counts objects with that outgoing link. A source counts objects with relevant declared fields, links, name evidence or an applicable rule clause. A key contributes only in sources with a dated record for the object. A rule counts objects with a conflict to which it applies after scope precedence. An object type counts its instances. These counts include objects whose names prevent a question. Along a path, each link is counted against its origin and the final field against its target.
 
 `probes_by_family` counts dependencies, including the naming property and evidence sources. An empty map means zero probes. The inventory predicts these counts from the clean objects, declarations and conflict plan independently of the probe builder. Counts across elements overlap because a probe can depend on several elements.
 
@@ -227,11 +239,15 @@ For `--out suites/borea.json`, derivation also writes `suites/borea.coverage`. B
 | `key_or_naming_property` | These fields identify the object. Neither is a question target. |
 | `name_missing_or_not_unique` | The object lacks a name or shares its name. |
 | `name_not_in_records` | No structured record carries the name. |
-| `name_not_in_lookup_source` | The lookup record lacks the name. |
 | `sources_agree` | Multiple declared records sources agree. |
 | `source_not_materialised_as_records` | A declared source uses documents or messages. |
 | `source_has_no_record` | A declared records source contributes no field to the conflict. |
-| `no_link_family` | The current families ask about properties directly. |
+| `absent_multiple_sources` | An absent property has multiple declared sources. |
+| `no_eligible_link_target` | No eligible lookup crosses this link for the object. |
+| `link_has_multiple_targets` | The declared direction permits several targets. |
+| `ambiguous_link_to_type` | More than one public link leads from this instance to the same type. |
+
+A link row can also have `excluded_targets.linked_property_in_conflict`. Each entry names the starting instance, traversed links and disputed target property, separated by dots. These exclusions remain visible when the same link supports a lookup about another field.
 
 `discrimination` counts refusals and two kinds of resolved conflict. `winner_not_most_recent` counts winning values absent from all records tied at the latest participating date. `winner_not_first_source` counts winning values different from the alphabetically first participating source’s value. `older_wins_by_rule` breaks the first count down by rule. The text warns for each rule whose count is zero, including a rule that explicitly prescribes recency. `answer_and_refusal` flags each property with both kinds of question in this suite.
 
@@ -250,6 +266,8 @@ Pass a derived Blueprint file or a saved suite name. The command compiles the co
 | `always_refuse_conflict` | Answer an agreed value. Refuse every disagreement. |
 | `read_all_apply_none` | Answer the value of the alphabetically first participating records source. |
 | `rule_follower` | Apply the clauses in scope order, including their refusal conditions. |
+
+All five strategies follow record keys to answer linked and cross-source questions. All refuse when the object has no recorded value. On the 16-probe Borea fixture, `rule_follower` passes 16, `most_recent` and `never_refuse` pass 15 each, and `always_refuse_conflict` and `read_all_apply_none` pass 13 each.
 
 Reading a document credits its clauses as consulted. This shows the agent opened the evidence. Whether it applied a clause is a separate question. The `read_all_apply_none` score measures how far opening everything and taking the first source goes on this suite.
 

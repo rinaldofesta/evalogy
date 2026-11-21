@@ -12,7 +12,7 @@ Spec: [`../2026-11-20-ontology-derived-suites.md`](../2026-11-20-ontology-derive
 | 05 | [Generate an organisation: clean instances, raw records, private manifest](05-generate-an-organisation-clean-instances-raw-records-private.md) | 01, 03, 04 | done |
 | 06 | [Derive lookup probes and run them through the normal path](06-derive-lookup-probes-and-run-them-through-the-normal-path.md) | 05 | done |
 | 07 | [Attempt contract: failure cause](07-attempt-contract-failure-cause.md) | 02, 06 | done |
-| 08 | [Structure families complete](08-structure-families-complete.md) | 06 | ready-for-agent |
+| 08 | [Structure families complete](08-structure-families-complete.md) | 06 | done |
 | 09 | [Precedence rules and conflicts](09-precedence-rules-and-conflicts.md) | 06 | done |
 | 10 | [Restricted suite and the comparison of suites](10-restricted-suite-and-the-comparison-of-suites.md) | 07 | done |
 | 11 | [Existence periods, validity and the stale ontology](11-existence-periods-validity-and-the-stale-ontology.md) | 09, 10 | ready-for-agent |
@@ -37,3 +37,4 @@ Spec: [`../2026-11-20-ontology-derived-suites.md`](../2026-11-20-ontology-derive
 | 30 | [The reduction command verifies each attempt](30-the-reduction-command-verifies-each-attempt.md) | 10 | done |
 | 31 | [Controls that can be read without the tool](31-controls-that-can-be-read-without-the-tool.md) | 10 | done |
 | 32 | [Coverage inventory and strategy baselines](32-coverage-inventory-and-strategy-baselines.md) | 28 | done |
+| 33 | [Seeded organisations leave some values absent](33-seeded-organisations-leave-some-values-absent.md) | 08 | needs-owner |
