@@ -15,8 +15,9 @@ Tessera measures whether an agent answers questions over disagreeing company sou
 - `tessera guide [TOPIC] --json` returns either `{"ok": true, "topic": ..., "text": ...}` or `{"ok": true, "topics": [...]}` with `--list`.
 - `tessera init NAME --json` returns `{"ok": true, "path": ..., "name": ...}`.
 - `tessera validate REF --json` returns `{"ok": ..., "issues": [...], "questions": ..., "claims": ...}`.
+- `tessera ontology validate PATH --json` returns `{"ok": true, "digest": ...}` for a valid ontology directory. Invalid ontology files use the error envelope below and exit `3`.
 
-Every handled error under `--json` is `{"ok": false, "error": {"code": ..., "message": ..., "fix": ...}}`, except validation, which keeps its validation result envelope.
+Every handled error under `--json` is `{"ok": false, "error": {"code": ..., "message": ..., "fix": ...}}`, except `tessera validate REF`, which keeps its validation result envelope.
 
 Exit codes are stable:
 

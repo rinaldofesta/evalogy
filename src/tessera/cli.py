@@ -70,6 +70,8 @@ leaderboard_app = typer.Typer(
     cls=_NoArgsHelpGroup,
 )
 app.add_typer(leaderboard_app, name="leaderboard")
+ontology_app = typer.Typer(no_args_is_help=True, cls=_NoArgsHelpGroup)
+app.add_typer(ontology_app, name="ontology")
 
 
 class EngineOption(str, Enum):
@@ -410,6 +412,26 @@ def validate(
             typer.echo(f"{issue['location'] or '<root>'}: {issue['message']}")
         raise SpecError("suite is not valid")
     typer.echo(f"ok: {name} ({question_count} questions, {claim_count} claims)")
+
+
+@ontology_app.command("validate")
+@_guard
+def ontology_validate(
+    path: Path = typer.Argument(..., metavar="PATH"),
+    json_output: bool = typer.Option(False, "--json"),
+) -> None:
+    """Validate an ontology directory and print its content digest."""
+    from tessera.ontology import load_ontology
+
+    try:
+        ontology = load_ontology(path)
+    except ValueError as exc:
+        raise SpecError(scrub_error(str(exc))) from None
+    digest = ontology.digest()
+    if json_output:
+        _print_json({"ok": True, "digest": digest})
+    else:
+        typer.echo(f"ok: {digest}")
 
 
 def _leaderboard_error(message: str) -> None:

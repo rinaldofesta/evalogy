@@ -57,6 +57,8 @@ The organisation's today is **2026-09-01**. A question with no date is asked tod
 | `P1` | permission | `partner` may be told every property and may perform `close_engagement` | always |
 | `P2` | permission | `consultant` may be told every property except `engagement.day_rate_eur`, and may perform no action | always |
 
+This page writes a property as `owner.name` to be read easily. In the files an identifier has no dot: `client.name` is `client_name`, and the link `engagement.client` is `engagement_client`.
+
 A period includes its first day and excludes its last. On 2026-07-01 `R3` is in force and `R2`
 is not. `client.billing_contact` has two sources and no precedence rule.
 
