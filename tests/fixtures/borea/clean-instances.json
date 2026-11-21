@@ -1,4 +1,5 @@
 {
+  "today": "2026-09-01",
   "instances": {
     "C1": {
       "object_type": "client",
@@ -42,7 +43,8 @@
         "engagement_id": "E1",
         "engagement_title": "Pricing review",
         "engagement_status": "delivered",
-        "engagement_days_sold": 20
+        "engagement_days_sold": 20,
+        "engagement_discount_pct": 5
       },
       "links": {
         "engagement_client": [

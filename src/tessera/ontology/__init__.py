@@ -1,11 +1,12 @@
 """Typed ontologies for derived evaluation suites."""
 
 import json
+from datetime import date
 from pathlib import Path
 
 from pydantic import ValidationError
 
-from .structure import ObjectTypeScope, Ontology, PrecedenceRule, PropertyScope, Scope
+from .structure import ObjectTypeScope, Ontology, PrecedenceRule, PropertyScope, Scope, in_force_on
 
 
 def _unique_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
@@ -55,12 +56,15 @@ def load_ontology(path: Path) -> Ontology:
         raise ValueError("\n".join(messages)) from exc
 
 
-def applicable_precedence_rule(ontology: Ontology, property_id: str) -> tuple[str, PrecedenceRule] | None:
-    owner = ontology.structure.properties[property_id].owner
+def applicable_precedence_rule(ontology: Ontology, property_id: str, day: date) -> tuple[str, PrecedenceRule] | None:
+    prop = ontology.structure.properties[property_id]
+    owner = prop.owner
+    if not in_force_on(prop.period or ontology.structure.object_types[owner].period, day):
+        return None
     if ontology.governance is not None:
         scopes: tuple[Scope, ...] = (PropertyScope(property=property_id), ObjectTypeScope(object_type=owner), "all")
         for scope in scopes:
             for name, rule in ontology.governance.precedence_rules.items():
-                if rule.scope == scope:
+                if rule.scope == scope and in_force_on(rule.period, day):
                     return name, rule
     return None

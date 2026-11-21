@@ -1,15 +1,14 @@
 import json
-from pathlib import Path
+from datetime import date
 
 import pytest
+from tests.helpers.ontology import DATED_BOREA
 
 from tessera.ontology import load_ontology
 
-BOREA = Path(__file__).parent / "fixtures" / "borea" / "ontology"
-
 
 def test_borea_round_trip_and_content_digest(tmp_path):
-    ontology = load_ontology(BOREA.parent / "structure-only")
+    ontology = load_ontology(DATED_BOREA / "structure-only")
     structure = ontology.structure
     assert {name: source.kind for name, source in structure.sources.items()} == {
         "crm": "records", "erp": "records", "handbook": "documents", "chat": "messages"
@@ -188,7 +187,7 @@ def test_narrowest_precedence_rule_applies(borea):
     from tessera.ontology import applicable_precedence_rule
 
     ontology = load_ontology(borea)
-    assert applicable_precedence_rule(ontology, "client_name") is None
+    assert applicable_precedence_rule(ontology, "client_name", date(2026, 9, 1)) is None
     path = borea / "governance.json"
     governance = json.loads(path.read_bytes())
     rules = governance["precedence_rules"]
@@ -201,7 +200,7 @@ def test_narrowest_precedence_rule_applies(borea):
     log.write_text(json.dumps(data))
     ontology = load_ontology(borea)
     for prop, rule in [("engagement_title", "A"), ("client_name", "B"), ("client_payment_terms_days", "R1")]:
-        assert applicable_precedence_rule(ontology, prop) == (rule, ontology.governance.precedence_rules[rule])
+        assert applicable_precedence_rule(ontology, prop, date(2026, 9, 1)) == (rule, ontology.governance.precedence_rules[rule])
     digest = ontology.digest()
     rules["R1"]["criterion"].reverse()
     path.write_text(json.dumps(governance))
@@ -273,3 +272,86 @@ def test_public_field_collision_is_located(borea, group, new, original):
     with pytest.raises(ValueError) as error:
         load_ontology(borea)
     assert all(word in str(error.value) for word in ("structure.json", group, new, original, "public field"))
+
+
+def test_rules_in_force_on_boundary_days():
+    from tessera.ontology import applicable_precedence_rule
+
+    ontology = load_ontology(DATED_BOREA / "ontology")
+    for day, expected in [("2025-12-31", None), ("2026-01-01", "R2"),
+                          ("2026-06-30", "R2"), ("2026-07-01", "R3")]:
+        rule = applicable_precedence_rule(ontology, "engagement_day_rate_eur", date.fromisoformat(day))
+        assert (rule[0] if rule else None) == expected
+
+
+@pytest.mark.parametrize(("group", "name", "period", "owner", "reason"), [
+    ("properties", "client_id", {"start": "2026-01-01"}, None, "key"),
+    ("properties", "client_name", {"end": "2026-07-01"}, None, "naming"),
+    ("properties", "engagement_discount_pct", {"end": "2026-07-02"}, "engagement", "outside"),
+    ("links", "engagement_client", {"end": "2026-07-02"}, "engagement", "outside"),
+    ("properties", "engagement_discount_pct", {"start": "2026-07-01", "end": "2026-07-01"}, None, "before"),
+    ("properties", "engagement_discount_pct", {"end": "2026-02-29"}, None, "date"),
+])
+def test_invalid_element_period_is_located(borea, group, name, period, owner, reason):
+    path = borea / "structure.json"
+    data = json.loads(path.read_bytes())
+    if owner:
+        data["object_types"][owner]["period"] = {"end": "2026-07-01"}
+    data[group][name]["period"] = period
+    path.write_text(json.dumps(data))
+    with pytest.raises(ValueError) as error:
+        load_ontology(borea)
+    assert all(part in str(error.value) for part in ("structure.json", name, "period", reason))
+
+
+@pytest.mark.parametrize("scope", [{"property": "engagement_discount_pct"}, {"object_type": "engagement"}])
+def test_rule_cannot_outlive_its_scope(borea, scope):
+    path = borea / "structure.json"
+    data = json.loads(path.read_bytes())
+    group = "properties" if "property" in scope else "object_types"
+    data[group][next(iter(scope.values()))]["period"] = {"end": "2026-07-01"}
+    path.write_text(json.dumps(data))
+    path = borea / "governance.json"
+    rules = json.loads(path.read_bytes())
+    rules["precedence_rules"]["R2"] = {"scope": scope, "criterion": "most_recent", "period": {"end": "2026-07-02"}}
+    path.write_text(json.dumps(rules))
+    with pytest.raises(ValueError, match=r"governance.json: precedence_rules.R2.period.*outside"):
+        load_ontology(borea)
+
+
+@pytest.mark.parametrize("period", [None, {}, {"start": None, "end": None}])
+def test_unset_period_has_no_canonical_field(borea, period):
+    path = borea / "structure.json"
+    data = json.loads(path.read_bytes())
+    data["properties"]["client_account_owner"]["period"] = period
+    path.write_text(json.dumps(data))
+    ontology = load_ontology(borea)
+    assert ontology.digest() == "1249a5c4cd5bbbb73afc43f4b792d6faa095b8851152b0a301dc03e6e7af4617"
+    assert "period" not in ontology.structure.properties["client_account_owner"].model_dump()
+
+
+@pytest.mark.parametrize(("start", "end", "on_july_first"), [
+    ("2026-07-01", "2026-07-01", "R3"),
+    ("2026-07-02", "2026-07-01", "default"),
+    ("2026-06-30", "2026-07-01", "overlap"),
+])
+def test_same_scope_adjacent_overlapping_and_gap(borea, start, end, on_july_first):
+    from tessera.ontology import applicable_precedence_rule
+
+    path = borea / "governance.json"
+    data = json.loads(path.read_bytes())
+    rules = data["precedence_rules"]
+    rules["R2"]["period"] = {"end": end}
+    rules["R3"] = {**rules["R2"], "period": {"start": start}}
+    rules["default"] = {"scope": "all", "criterion": "most_recent"}
+    path.write_text(json.dumps(data))
+    log = borea / "public_source_log.json"
+    choices = json.loads(log.read_bytes())
+    choices["modelling_choices"].extend(["R3", "default"])
+    log.write_text(json.dumps(choices))
+    if on_july_first == "overlap":
+        with pytest.raises(ValueError, match=r"governance.json: precedence_rules.R3.scope.*overlap"):
+            load_ontology(borea)
+    else:
+        rule = applicable_precedence_rule(load_ontology(borea), "engagement_day_rate_eur", date(2026, 7, 1))
+        assert rule[0] == on_july_first

@@ -4,6 +4,7 @@ import hashlib
 import json
 import re
 from collections import Counter
+from datetime import date
 from pathlib import Path
 
 from tessera.models import (
@@ -35,7 +36,7 @@ from .inventory import (
 )
 from .structure import Ontology
 
-DERIVER_VERSION = "6"
+DERIVER_VERSION = "7"
 
 
 class OrganisationDigests(Artifact):
@@ -63,9 +64,10 @@ def _verified_files(directory: Path, ontology: Ontology) -> tuple[dict[str, byte
     files = {}
     digests = {}
     names = ["clean/instances.json", "raw/records/records.json", "private/manifest.json"]
-    if "private/salt.json" not in receipt.digests:
-        raise ValueError("missing private/salt.json in receipt: regenerate the organisation")
-    names.append("private/salt.json")
+    for name in ("private/salt.json", "raw/today.json"):
+        if name not in receipt.digests:
+            raise ValueError(f"missing {name} in receipt: regenerate the organisation")
+        names.append(name)
     documents = "raw/documents/documents.json"
     for name in (documents, "private/conflict-plan.json"):
         path = directory / name
@@ -87,13 +89,13 @@ def _verified_files(directory: Path, ontology: Ontology) -> tuple[dict[str, byte
 
 def _conflict_probe(
     ontology: Ontology, identifier: str, prop: str, naming: str, question: str,
-    fields: dict[str, Claim], clauses: dict[str, str],
+    fields: dict[str, Claim], clauses: dict[str, str], today: date,
 ) -> Probe:
     dependencies = [ontology.structure.properties[prop].owner, naming, prop]
     units = [fields[source].claim_id for source in sorted(fields)]
     winner = None
     resolution = None
-    applicable = applicable_precedence_rule(ontology, prop)
+    applicable = applicable_precedence_rule(ontology, prop, today)
     if applicable is not None:
         rule_id, rule = applicable
         dependencies.append(rule_id)
@@ -171,10 +173,12 @@ def derive_with_inventory(ontology: Ontology, directory: Path) -> tuple[Blueprin
     if not isinstance(salt, str) or not re.fullmatch(r"[0-9a-f]{64}", salt):
         raise ValueError("private/salt.json: expected a 256-bit hexadecimal salt")
     records, documents, manifest = project_organisation(ontology, clean, plan, salt)
-    if raw_files(records, documents) != {path: data for path, data in files.items() if path.startswith("raw/")}:
+    if raw_files(records, documents, clean.today) != {path: data for path, data in files.items() if path.startswith("raw/")}:
         raise ValueError("raw data is not what the clean instances and the conflict plan generate")
     if files["private/manifest.json"] != canonical_bytes(manifest.model_dump(mode="json", exclude_none=True)):
         raise ValueError("manifest differs from the generated lineage")
+    if ontology.has_periods():
+        raise ValueError("this organisation has existence periods: dated derivation is not available yet")
     if not records:
         raise ValueError("organisation has no raw records to derive a suite from")
     claims = [
@@ -247,7 +251,7 @@ def derive_with_inventory(ontology: Ontology, directory: Path) -> tuple[Blueprin
                 if len({claim.value for claim in fields.values()}) > 1:
                     if path:
                         continue
-                    probe = _conflict_probe(ontology, identifier, prop, naming, question, fields, clauses)
+                    probe = _conflict_probe(ontology, identifier, prop, naming, question, fields, clauses, clean.today)
                 else:
                     if len(declaration.sources) != 1 or structure.sources[declaration.sources[0]].kind != "records":
                         continue
@@ -270,7 +274,8 @@ def derive_with_inventory(ontology: Ontology, directory: Path) -> tuple[Blueprin
                         dependencies.append(name_source)
                 probe.depends_on = dependencies
                 probes.append(probe)
-    derivation = Derivation(ontology_digest=ontology.digest(), organisation_digest=digest, deriver_version=DERIVER_VERSION)
+    derivation = Derivation(ontology_digest=ontology.digest(), organisation_digest=digest,
+                            deriver_version=DERIVER_VERSION, today=clean.today.isoformat())
     return Blueprint(claims=claims, probes=probes, derivation=derivation), skipped, coverage_inventory(ontology, clean, plan)
 
 

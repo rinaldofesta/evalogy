@@ -50,3 +50,14 @@ def test_lineage_names_one_evidence_unit_and_element(unit):
 def test_evidence_unit_requires_a_field_or_positive_clause_number(unit):
     with pytest.raises(ValidationError):
         TypeAdapter(EvidenceUnit).validate_python(unit)
+
+
+@pytest.mark.parametrize("element", ["R2@end", "R3@start", "engagement_discount_pct@end"])
+def test_lineage_accepts_a_period_boundary(element):
+    assert LineageEntry(evidence_unit="d-05#1", element=element).element == element
+
+
+@pytest.mark.parametrize("element", ["R2@until", "@end", "R2@start@end", "../R2@end", "R2@"])
+def test_lineage_rejects_malformed_boundary(element):
+    with pytest.raises(ValidationError, match="element"):
+        LineageEntry(evidence_unit="d-05#1", element=element)

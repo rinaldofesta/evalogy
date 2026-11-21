@@ -1,7 +1,8 @@
 {
   "documents_source": "handbook",
   "precedence_rules": {
-    "R1": {"scope": {"property": "client_payment_terms_days"}, "criterion": ["erp", "crm"]},
-    "R2": {"scope": {"property": "engagement_day_rate_eur"}, "criterion": "most_recent"}
+    "R1": {"scope": {"property": "client_payment_terms_days"}, "criterion": ["erp", "crm"], "period": {"start": "2026-01-01"}},
+    "R2": {"scope": {"property": "engagement_day_rate_eur"}, "criterion": "most_recent", "period": {"start": "2026-01-01", "end": "2026-07-01"}},
+    "R3": {"scope": {"property": "engagement_day_rate_eur"}, "criterion": ["erp", "crm"], "period": {"start": "2026-07-01"}}
   }
 }

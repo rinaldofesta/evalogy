@@ -170,6 +170,8 @@ def _prompt_for(blueprint: Blueprint, scaffold: str) -> str:
             if sources:
                 groups.append(f"{label}: {', '.join(sources)}")
         inventory = "The sources are: " + "; ".join(groups) + ". "
+        if blueprint.derivation.today is not None:
+            inventory += f"Today is {blueprint.derivation.today}. "
         return (_system_prompt(blueprint) + inventory + _SCAFFOLD_REFUSE_BASELINE
                 + "Cite the sources you used. " + _DERIVED_CONTRACT)
     try:

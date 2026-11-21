@@ -13,6 +13,7 @@ from .structure import OneOf, Property, Structure
 
 Value = str | int | float
 OBJECTS_PER_TYPE = 3
+DRAW_EPOCH = date(2026, 1, 1)
 
 
 class CleanInstance(Artifact):
@@ -72,6 +73,7 @@ class ConflictPlan(Artifact):
 
 class CleanInstances(Artifact):
     instances: dict[Identifier, CleanInstance]
+    today: Date = DRAW_EPOCH
 
     def validate_structure(self, structure: Structure, plan: ConflictPlan | None = None) -> None:
         if plan is not None:
@@ -79,6 +81,11 @@ class CleanInstances(Artifact):
         keys: set[tuple[str, Value]] = set()
         incoming: dict[str, set[str]] = defaultdict(set)
         for identifier, obj in self.instances.items():
+            for source, day in obj.dates.items():
+                if "today" not in self.model_fields_set:
+                    raise ValueError("today is required when an instance has a recording date")
+                if day > self.today:
+                    raise ValueError(f"instances.{identifier}.dates.{source}: {day} is after today ({self.today})")
             if obj.object_type not in structure.object_types:
                 raise ValueError(f"{identifier}: unknown object type {obj.object_type!r}")
             key = structure.object_types[obj.object_type].key_property
@@ -228,12 +235,14 @@ def draw_clean_instances(structure: Structure, seed: int | Random) -> CleanInsta
         sources.update(s for name in obj.links for s in structure.links[name].sources)
         for source in sorted(sources):
             if structure.sources[source].kind == "records":
-                obj.dates[source] = date(2026, 1, 1) + timedelta(days=int(rng.random() * 365))
+                obj.dates[source] = DRAW_EPOCH + timedelta(days=int(rng.random() * 365))
     records_sources = {name for name, source_type in structure.sources.items() if source_type.kind == "records"}
     recorded = {name for obj in instances.values() for name in obj.dates}
     if missing := sorted(records_sources - recorded):
         raise ValueError(f"records sources with no property or link to record: {missing}")
-    return CleanInstances(instances=instances)
+    days = [day for obj in instances.values() for day in obj.dates.values()]
+    today = max(days) + timedelta(days=1) if days else DRAW_EPOCH
+    return CleanInstances(instances=instances, today=today)
 
 
 def draw_conflict_plan(structure: Structure, clean: CleanInstances, rng: Random) -> ConflictPlan:

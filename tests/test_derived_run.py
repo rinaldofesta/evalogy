@@ -58,7 +58,7 @@ def test_real_borea_lookup(named_suite, tmp_path, read, answer, accurate):
     assert alder["id"] in json.loads(listing.text)
     prompt = next(msg.text for msg in sample.messages if msg.role == "system")
     assert (RECORDS.prompt_blurb + DOCUMENTS.prompt_blurb
-            + "The sources are: structured records: crm, erp; documents: handbook. "
+            + "The sources are: structured records: crm, erp; documents: handbook. Today is 2026-09-01. "
             + _SCAFFOLD_REFUSE_BASELINE) in prompt
     resolved, = read_log(Path(log.location)).samples
     model_call = next(event for event in resolved.events if event.event == "model")

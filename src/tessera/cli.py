@@ -453,7 +453,7 @@ def ontology_generate(
     from random import Random
 
     from tessera.ontology import load_ontology, read_document
-    from tessera.ontology.generate import write_organisation
+    from tessera.ontology.generate import validate_generation_support, write_organisation
     from tessera.ontology.instances import (
         ConflictPlan,
         draw_clean_instances,
@@ -464,6 +464,7 @@ def ontology_generate(
 
     try:
         ontology = load_ontology(path)
+        validate_generation_support(ontology)
         structure = ontology.structure
         salt = None
         plan = None

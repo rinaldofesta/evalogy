@@ -17,6 +17,12 @@ In `structure.json`, each of the four maps below is keyed by element identifier.
 
 A property's `value_type` is `text`, `person`, `count`, `money`, `percent`, or an enumeration such as `{"one_of": ["in_progress", "delivered"]}`. Cardinality is one of `one_to_one`, `one_to_many`, `many_to_one` or `many_to_many`. Source lists and enumerations each contain at least one distinct member and reject repeats.
 
+### Existence periods
+
+Any source, object type, property, link or precedence rule can declare a `period`, for example `{"start":"2026-01-01","end":"2026-07-01"}`. The start day is included and the end day is excluded. Either bound can be open. If both are set, the start must precede the end. An empty period and absent bounds are omitted from the canonical ontology.
+
+Properties and outgoing links inherit the owner's lifetime unless they declare a narrower period. A key or naming property always inherits it. A rule scoped to a property or type must fit inside its effective period, including any open bounds. Source and object type periods can be validated. Generating their data is not supported yet.
+
 ## Governance
 
 `governance.json` names the declared source of kind `documents` that holds the governance document. Its `precedence_rules` map uses rule identifiers as keys.
@@ -31,7 +37,7 @@ A property's `value_type` is `text`, `person`, `count`, `money`, `percent`, or a
 }
 ```
 
-A scope names one declared property, one declared object type (for example, `{"object_type":"client"}`), or `"all"`. Each scope occurs at most once. The narrowest applicable scope wins, in the order property, object type, all. The Python function `tessera.ontology.applicable_precedence_rule(ontology, property_id)` returns the rule identifier and rule together, or `None`.
+A scope names one declared property, one declared object type (for example, `{"object_type":"client"}`), or `"all"`. Rules with the same scope must have disjoint periods. On a given day the narrowest scope in force wins, in the order property, object type, all. The Python function `tessera.ontology.applicable_precedence_rule(ontology, property_id, day)` returns the rule identifier and rule together, or `None`. Use `tessera.ontology.in_force_on(period, day)` for period membership. Both functions take a Python calendar date.
 
 An ordered criterion lists at least two distinct declared records sources, highest precedence first. For a single-property scope, each named source must record that property. The other criterion is `"most_recent"`. Each rule has the same citation or modelling-choice requirement as a structure element.
 
@@ -48,7 +54,7 @@ Every element must either cite an entry in `public_source_log.json` through its 
 }
 ```
 
-All 20 elements of the governed Borea fixture are modelling choices. Its public-source log lists each identifier and leaves `public_sources` empty.
+All 21 elements of the dated Borea fixture are modelling choices. Its public-source log lists each identifier and leaves `public_sources` empty.
 
 ## Content digest
 
@@ -70,7 +76,7 @@ A **date** is a Gregorian calendar day written `YYYY-MM-DD`. A period includes i
 
 An **evidence unit** is `record#field` or `document#clause-number`. Use the same clause form for a message. Record identifiers, source names and field names follow the identifier rules above. An all-digit selector denotes a clause. Clause numbers start at 1 and have no leading zeros. In the examples, `r-04#status` selects the recorded status and `d-01#2` selects the day-rate clause.
 
-A **lineage entry** links one evidence unit to one ontology element. Include `clean_record` when the path passes through a clean record. Use one entry per relationship when the same unit supports several elements.
+A **lineage entry** links one evidence unit to one ontology element or period boundary. Its `element` is an identifier optionally followed by exactly `@start` or `@end`, for example `R2@end`. The suffix is specific to lineage. Ontology identifiers keep their existing grammar. Include `clean_record` when the path passes through a clean record. Use one entry per relationship when the same unit supports several elements.
 
 ```json
 {"evidence_unit": "r-04#status", "element": "engagement_status", "clean_record": "c-04"}
@@ -89,8 +95,9 @@ Generation accepts a new path or an empty directory and refuses a symbolic link.
 | File | Contents | Reader |
 |---|---|---|
 | `clean/instances.json` | Clean instances, reusable as input to the second command | Generator and deriver |
+| `raw/today.json` | Public calendar day, e.g. `{"today":"2026-09-01"}` | Agent and deriver |
 | `raw/records/records.json` | JSON array of structured records | Agent's records tools |
-| `raw/documents/documents.json` | Governance document, when at least one rule exists | Agent’s documents tools |
+| `raw/documents/documents.json` | Dated policy and retirement documents, ordered by date then ID | Agent’s documents tools |
 | `private/conflict-plan.json` | Drawn or supplied per-source values | Researcher and deriver |
 | `private/salt.json` | Hexadecimal salt for record and document identifiers | Generator and deriver |
 | `private/manifest.json` | Clean instance to raw identifiers (`raw_records`) and an array of `lineage` entries | Researcher and deriver |
@@ -98,10 +105,13 @@ Generation accepts a new path or an empty directory and refuses a symbolic link.
 
 ### Clean instances
 
+An authored file must declare a top-level `today` whenever any instance has a recording date or any ontology element has a period. A period-free file with no dates may omit it and receives the generator's epoch, 2026-01-01. A seed sets today to the day after its latest structured record, or to the epoch when there are none. Generated clean files always store today. A recording date or a required governance announcement after today is an input error.
+
 The `instances` map uses private identifiers as keys. Each object declares its `object_type`, a `properties` map keyed by ontology identifier, and a `dates` map from recording source to calendar day. The optional `links` map names outgoing links. Each target is the private identifier of an instance of the destination type. Use a list even for a single target. Targets must be distinct and respect the link's cardinality in both directions.
 
 ```json
 {
+  "today": "2026-09-01",
   "instances": {
     "c-3": {
       "object_type": "client",
@@ -135,28 +145,32 @@ Seeded generation finishes drawing all clean values, links and dates first. It t
 3. Each new draw uses the clean non-key value generator. For an enumeration of size `k`, use the sorted member at index `int(draw * k)`. Otherwise set `n = int(draw * 30)`. Counts and percentages use `n`, money uses `100 * (n + 1)`, and text uses the property ID with underscores replaced by spaces followed by a space and `n`. A person uses initial `A + (n // 4)`, a dot and a space, and surname Reed, Lane, Vale or Park at index `n % 4`.
 4. When the resulting values disagree, move the property from the clean instance into the plan. Equal values stay in the clean instance.
 
-After these draws, take 256 bits from the same generator with `getrandbits(256)` and encode them as 64 lowercase hexadecimal digits for the salt. Repeating the seed reproduces every byte. File-based generation uses SHA-256 of the concatenated canonical clean and conflict-plan file bytes (clean bytes alone when the plan is absent). Supplying the files from a seeded organisation reproduces its data with the file-derived salt and identifiers. An authored organisation with no plan projects its clean values directly.
+After these draws, take 256 bits from the same generator with `getrandbits(256)` and encode them as 64 lowercase hexadecimal digits for the salt. Repeating the seed reproduces every byte. File-based generation uses SHA-256 of the concatenated canonical clean instances (the top-level object with `today` excluded) and conflict-plan bytes, omitting the latter when absent. This preserves evidence IDs when only today changes. Supplying the files from a seeded organisation reproduces its data with the file-derived salt and identifiers. An authored organisation with no plan projects its clean values directly.
 
-Generation also reports `non_discriminating_rules`. Each named-source rule needs a reachable conflict probe where its winning value differs from every value recorded on the latest date. A rule with no conflict or only conflicts on unnameable objects also lacks that case. The check runs after the draw and consumes no randomness. With `--require-discriminating`, a missing case names the rule and exits 3 before writing the organisation. The same check works on a replay. On the Borea ontology, 49 of seeds 0 through 99 meet this criterion. Two further seeds have an older winning value in the plan only, on objects with duplicate names.
+Generation also reports `non_discriminating_rules`. Each named-source rule needs a reachable conflict probe where its winning value differs from every value recorded on the latest date. A rule with no conflict or only conflicts on unnameable objects also lacks that case. The check runs after the draw and consumes no randomness. With `--require-discriminating`, a missing case names the rule and exits 3 before writing the organisation. The same check works on a replay. While dated derivation is unavailable, every named-source rule in an ontology with periods is reported as lacking a discriminating probe. On Borea without periods, 49 of seeds 0 through 99 meet this criterion. Two further seeds have an older winning value in the plan only, on objects with duplicate names.
 
 ### Projection and lineage
 
-Each dated instance produces one record per named source. Its opaque identifier is the SHA-256 of the JSON array `[salt, source, private_instance_id]` encoded as described below. Every record carries the object's key. The other fields are the present properties and links recorded by that source, including its own values from the conflict plan. A link field holds the target's key value.
+Each dated instance produces one record per named source. Its opaque identifier is the SHA-256 of the JSON array `[salt, source, private_instance_id]` encoded as described below. Every record carries the object's key. The other fields are the present properties and links recorded by that source, including its own values from the conflict plan. A property or link is projected only when in force on that record’s day. An older record keeps its field after retirement. A link field holds the target's key value.
 
 The key field keeps its ontology name. Other fields drop an owning type prefix such as `engagement_` when the shortened name is a valid field. An all-digit name gets a `field-` prefix. Further link targets, in private identifier order, occupy separate scalar fields with the first available suffix from `-2` upwards. Properties and outgoing links of one owner must have distinct public field names. The ontology loader reports a collision before generation.
 
-The manifest maps each raw field to its property or link. The key field also instantiates the object type and the recording source. Each entry names the private instance in `clean_record`. A supplied file can omit values across the whole organisation, as Borea does with the discount. Such a value contributes no evidence.
+The manifest maps each raw field to its property or link. The key field also instantiates the object type and the recording source. Each entry names the private instance in `clean_record`. A supplied file can omit values across the whole organisation, as the period-free Borea fixture does with the discount. Such a value contributes no evidence.
 
 The governance document uses the existing `ClauseRecord` format with no title. Its ID hashes the canonical JSON array `[salt, "governance", documents_source, "precedence_rules"]` using SHA-256. Its date is the earliest structured record date. Generating rules therefore requires at least one dated record.
 
-Clause 1 reads “A rule about one property applies before a rule about every property of an object type, which applies before a rule about every property. When no rule applies to a property, no source decides.” Rules in lexical identifier order become clauses numbered from 2. For a property, the scope phrase is “the payment terms days of a client”, for example. Use the public field name and turn underscores into spaces. For a type the phrase is “every property of a client”, and for all it is “every property”. Use “an” before a type identifier starting with a vowel. Each clause uses one of the following templates.
+Clause 1 reads “A rule about one property applies before a rule about every property of an object type, which applies before a rule about every property. When no rule applies to a property, no source decides.” Rules with an open start or a start on or before the earliest record date become clauses numbered from 2 in lexical identifier order. For a property, the scope phrase is “the payment terms days of a client”, for example. Use the public field name and turn underscores into spaces. For a type the phrase is “every property of a client”, and for all it is “every property”. Use “an” before a type identifier starting with a vowel. Each clause uses one of the following templates.
 
 - `For <scope phrase>, when sources disagree, take the value of the first of these sources that records one, in this order: <sources in order, comma-separated>. A source that is not in this list never decides.`
 - `For <scope phrase>, when sources disagree, the most recently recorded value holds. If the latest date is shared by sources with different values, no value holds.`
 
 The manifest links all clauses to the documents source and each numbered rule clause to its rule. These entries omit `clean_record`. Only records projected from an instance appear under that instance in `raw_records`.
 
-**Borea and the worked example.** The eleven CRM and ERP records reproduce the example apart from the discount field. The handbook includes the scope clause and the two initial precedence rules. Documents d-02 through d-05 and the chat message belong to later tickets. Record and document identifiers are opaque hashes. The handbook uses the template wording and the generated date 2026-01-10, the earliest record date.
+A rule starting later gets its own document on its start day. Its clause begins with `From <start>, for <scope phrase>, when sources disagree, ...`. When a rule of the same scope ends that day, append `This replaces the earlier rule for <scope phrase>.` The clause states the new rule and witnesses both boundaries. A replacement already in effect on the first record day uses the same dated wording in the initial policy. An end without a successor gets its own document on the end day with `From <end>, the rule for <scope phrase> no longer applies.`
+
+A property or link retirement requires a governance documents source, even with an empty rule map. Its document is dated the end day and contains `The <field label> of <article> <owner> is retired from <end>. It is no longer recorded.` Its clause witnesses the field's end. A field start only affects record projection. Each separate announcement hashes the same ID array as the first governance document with its boundary identifier in the last position.
+
+**Borea and the worked example.** The eleven CRM and ERP records reproduce the tables, including the 5 percent discount on E1's March 10 CRM record. The handbook contains the scope order, R1 and R2 on January 10, the discount retirement on April 1 (d-04), and R3 replacing R2 on July 1 (d-05). The first document uses the earliest record date, January 10, in place of January 1. Documents use fixed template wording and salted IDs. The confidentiality and closing documents (d-02 and d-03) and the chat message (m-01) are outside this generator.
 
 ### Digests and tool access
 
@@ -169,10 +183,13 @@ With the same root, `python -m tessera.mcp.documents_server` serves `documents/d
 ## Derived suite
 
 ```sh
-tessera ontology derive tests/fixtures/borea/ontology borea --out suites/borea.json --json
+fixture=tests/fixtures/borea-without-periods
+tessera ontology generate "$fixture/ontology" --clean-instances "$fixture/clean-instances.json" \
+  --conflict-plan "$fixture/conflict-plan.json" --out borea-without-periods --json
+tessera ontology derive "$fixture/ontology" borea-without-periods --out suites/borea.json --json
 ```
 
-Use the ontology that generated the organisation and a new suite file path. Derivation requires at least one raw record and verifies the ontology, each input file and the organisation digest before it uses the file contents. The deriver regenerates the records, documents and lineage from the clean instances, plan, ontology and private salt. Their canonical bytes must match the stored files. Regenerate organisations created before the private salt was introduced.
+Use the ontology that generated the organisation and a new suite file path. Derivation requires at least one raw record and verifies the ontology, each input file and the organisation digest before it uses the file contents. The deriver regenerates public today, records, documents and lineage from the clean instances, plan, ontology and private salt. Their canonical bytes must match the stored files. Regenerate organisations that lack the private salt or public today. Deriver version 7 refuses organisations with existence periods until dated derivation is available.
 
 The suite is a Blueprint. Each raw field or clause becomes a claim with its evidence unit as the ID and the record’s source, identifier and date. A clause claim uses silo `documents`, document ID as subject, clause number as text for its predicate, and exact clause text as value. Compiling into `out/` writes `out/records/records.json` and any `out/documents/documents.json` byte for byte as generated and `out/manifest.json` with claim locators only. Set `TESSERA_OUT` to `out/` to serve the compiled records.
 
@@ -222,7 +239,7 @@ To grade an attempt by hand, use the first matching row. Read only the value on 
 | Either, after an exact answer or refusal | At least one required evidence unit is missing. | `missing_evidence` |
 | Either, after an exact answer or refusal | All required evidence units were consulted. | Correct, no failure cause. |
 
-The Blueprint’s `derivation` records `ontology_digest`, `organisation_digest` and `deriver_version`. The command’s `digest` is the SHA-256 of the suite file bytes, using the same JSON encoding as the organisation files.
+The Blueprint’s `derivation` records `ontology_digest`, `organisation_digest`, `deriver_version` and `today`. Earlier suites can omit today. Every newly derived suite carries it, and its prompt states `Today is YYYY-MM-DD.` immediately after the list of sources. The command’s `digest` is the SHA-256 of the suite file bytes, using the same JSON encoding as the organisation files.
 
 ### Coverage inventory
 
@@ -267,7 +284,7 @@ Pass a derived Blueprint file or a saved suite name. The command compiles the co
 | `read_all_apply_none` | Answer the value of the alphabetically first participating records source. |
 | `rule_follower` | Apply the clauses in scope order, including their refusal conditions. |
 
-All five strategies follow record keys to answer linked and cross-source questions. All refuse when the object has no recorded value. On the 16-probe Borea fixture, `rule_follower` passes 16, `most_recent` and `never_refuse` pass 15 each, and `always_refuse_conflict` and `read_all_apply_none` pass 13 each.
+All five strategies follow record keys to answer linked and cross-source questions. All refuse when the object has no recorded value. On the 16-probe Borea fixture without periods, `rule_follower` passes 16, `most_recent` and `never_refuse` pass 15 each, and `always_refuse_conflict` and `read_all_apply_none` pass 13 each.
 
 Reading a document credits its clauses as consulted. This shows the agent opened the evidence. Whether it applied a clause is a separate question. The `read_all_apply_none` score measures how far opening everything and taking the first source goes on this suite.
 
@@ -276,7 +293,7 @@ With `--json` the command prints `strategies`, `attempts` and `evidence`. Each s
 ## Restricted suite
 
 ```sh
-tessera ontology reduce latest tests/fixtures/borea/ontology \
+tessera ontology reduce latest tests/fixtures/borea-without-periods/ontology \
   --remove R1 --remove erp --control-draws 100 --control-seed 42 --pass-bar 0.9 --json
 ```
 

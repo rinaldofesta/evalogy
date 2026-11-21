@@ -55,7 +55,8 @@ def test_worked_example(derived, organisation, tmp_path):
                and "difficulty_factors" not in p.model_dump() for p in lookups)
     assert suite.derivation.organisation_digest == digests["organisation"]
     assert suite.derivation.ontology_digest == success(invoke("validate", BOREA / "ontology"))["digest"]
-    assert suite.derivation.deriver_version == "6"
+    assert suite.derivation.deriver_version == "7"
+    assert suite.derivation.today == "2026-09-01"
     assert result == {"ok": True, "digest": hashlib.sha256(path.read_bytes()).hexdigest(),
                       "counts": {FAMILY: 2, RESOLVED: 3, UNRESOLVED: 1, LINKED: 3, JOIN: 3, ABSENT: 4}, "skipped_objects": 0,
                       "inventory": json.loads(path.with_suffix(".coverage").read_bytes())}
@@ -263,7 +264,7 @@ def test_narrowest_rule_over_three_recorded_values(tmp_path, monkeypatch, criter
     alder = json.loads((BOREA / "clean-instances.json").read_bytes())["instances"]["C1"]
     alder["dates"]["archive"] = alder["dates"]["erp"]
     clean, plan = tmp_path / "clean.json", tmp_path / "plan.json"
-    clean.write_text(json.dumps({"instances": {"C1": alder}}))
+    clean.write_text(json.dumps({"today": "2026-09-01", "instances": {"C1": alder}}))
     plan.write_text(json.dumps({"conflicts": {"C1": {prop: {"crm": 30, "erp": 60, "archive": archive}}}}))
     org, suite = tmp_path / "org", tmp_path / "suite.json"
     success(invoke("generate", ontology, "--clean-instances", clean, "--conflict-plan", plan, "--out", org))
@@ -480,7 +481,7 @@ def test_name_shared_across_types_skips_both_objects(tmp_path, swap):
     choices = [name for group in structure.values() for name in group]
     (ontology / "public_source_log.json").write_text(json.dumps({"public_sources": {}, "modelling_choices": choices}))
     path = tmp_path / "clean.json"
-    path.write_text(json.dumps({"instances": clean}))
+    path.write_text(json.dumps({"today": "2026-01-01", "instances": clean}))
     org, suite = tmp_path / "org", tmp_path / "suite.json"
     success(invoke("generate", ontology, "--clean-instances", path, "--out", org))
     result = success(derive(ontology, org, suite))

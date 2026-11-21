@@ -2,6 +2,7 @@
 
 import errno
 import hashlib
+from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -14,7 +15,19 @@ from .formats import (
     canonical_bytes,
 )
 from .instances import CleanInstances, ConflictPlan
-from .structure import ObjectTypeScope, Ontology, PrecedenceRule, PropertyScope, Structure
+from .structure import (
+    Link,
+    ObjectType,
+    ObjectTypeScope,
+    Ontology,
+    PrecedenceRule,
+    Property,
+    PropertyScope,
+    Scope,
+    Source,
+    Structure,
+    in_force_on,
+)
 
 
 class PrivateManifest(Artifact):
@@ -58,13 +71,14 @@ def project_records(
                     if source in values:
                         properties[name] = values[source]
             for name, value in sorted(properties.items()):
-                if name == key or source in structure.properties[name].sources:
+                prop = structure.properties[name]
+                if (name == key or source in prop.sources) and in_force_on(prop.period, day):
                     record.fields[fields[name]] = value
                     elements.append((fields[name], name))
             used = set(fields.values())
             for name, targets in sorted(obj.links.items()):
                 link = structure.links[name]
-                if source not in link.sources:
+                if source not in link.sources or not in_force_on(link.period, day):
                     continue
                 target_key = structure.object_types[link.to_type].key_property
                 for i, target in enumerate(sorted(targets)):
@@ -80,19 +94,27 @@ def project_records(
     return records, manifest
 
 
-def _rule_clause(rule: PrecedenceRule, structure: Structure) -> str:
-    scope = rule.scope
-    phrase = "every property"
-    if isinstance(scope, (PropertyScope, ObjectTypeScope)):
-        if isinstance(scope, PropertyScope):
-            owner = structure.properties[scope.property].owner
-            label = structure.field_name(owner, scope.property).replace("_", " ")
-            phrase = f"the {label}"
-        else:
-            owner = scope.object_type
-        article = "an" if owner[0].lower() in "aeiou" else "a"
-        phrase += f" of {article} {owner.replace('_', ' ')}"
-    prefix = f"For {phrase}, when sources disagree, "
+def _owner_phrase(owner: str) -> str:
+    article = "an" if owner[0].lower() in "aeiou" else "a"
+    return f"{article} {owner.replace('_', ' ')}"
+
+
+def _field_phrase(structure: Structure, owner: str, name: str) -> str:
+    label = structure.field_name(owner, name).replace("_", " ")
+    return f"{label} of {_owner_phrase(owner)}"
+
+
+def _scope_phrase(scope: Scope, structure: Structure) -> str:
+    if isinstance(scope, PropertyScope):
+        return "the " + _field_phrase(structure, structure.properties[scope.property].owner, scope.property)
+    if isinstance(scope, ObjectTypeScope):
+        return f"every property of {_owner_phrase(scope.object_type)}"
+    return "every property"
+
+
+def _rule_clause(rule: PrecedenceRule, phrase: str, start: date | None) -> str:
+    opening = f"From {start}, for" if start else "For"
+    prefix = f"{opening} {phrase}, when sources disagree, "
     if rule.criterion == "most_recent":
         return (prefix + "the most recently recorded value holds. "
                 "If the latest date is shared by sources with different values, no value holds.")
@@ -100,33 +122,92 @@ def _rule_clause(rule: PrecedenceRule, structure: Structure) -> str:
             + ", ".join(rule.criterion) + ". A source that is not in this list never decides.")
 
 
+def _governance_documents(
+    ontology: Ontology, records: list[StructuredRecord], manifest: PrivateManifest, salt: str, today: date,
+) -> list[ClauseRecord]:
+    governance = ontology.governance
+    structure = ontology.structure
+    retirements = [
+        (name, element.owner if isinstance(element, Property) else element.from_type, element.period.end)
+        for _, name, element in structure.elements()
+        if isinstance(element, (Property, Link)) and element.period and element.period.end
+    ]
+    if governance is None:
+        if retirements:
+            raise ValueError(f"{retirements[0][0]}.period.end: retirement requires a governance documents source")
+        return []
+    source = governance.documents_source
+    documents: list[ClauseRecord] = []
+
+    def document(identifier: str, day: date) -> ClauseRecord:
+        if day > today:
+            raise ValueError(f"{identifier}: document date {day} is after today ({today})")
+        doc = ClauseRecord(id=_digest(canonical_bytes([salt, "governance", source, identifier])),
+                           source=source, date=day, clauses=[])
+        documents.append(doc)
+        return doc
+
+    def add_clause(doc: ClauseRecord, text: str, *elements: str) -> None:
+        doc.clauses.append(text)
+        unit = f"{doc.id}#{len(doc.clauses)}"
+        for element in (*elements, source):
+            manifest.lineage.append(LineageEntry(evidence_unit=unit, element=element))
+
+    rules = governance.precedence_rules
+    if rules:
+        if not records:
+            raise ValueError("cannot date the governance document: organisation has no raw records")
+        first = document("precedence_rules", min(r.date for r in records))
+        add_clause(first, "A rule about one property applies before a rule about every property of an object type, "
+                   "which applies before a rule about every property. When no rule applies to a property, no source decides.")
+        ends = {(rule.scope_id, rule.period.end): name for name, rule in rules.items() if rule.period and rule.period.end}
+        starts = {(rule.scope_id, rule.period.start) for rule in rules.values() if rule.period and rule.period.start}
+        for name, rule in sorted(rules.items()):
+            phrase = _scope_phrase(rule.scope, structure)
+            start = rule.period.start if rule.period else None
+            end = rule.period.end if rule.period else None
+            later_start = start if start and start > first.date else None
+            doc = document(f"{name}@start", later_start) if later_start else first
+            elements = [name]
+            replaced = ends.get((rule.scope_id, start)) if start else None
+            clause = _rule_clause(rule, phrase, start if replaced else later_start)
+            if later_start or replaced:
+                elements.append(f"{name}@start")
+            if replaced:
+                clause += f" This replaces the earlier rule for {phrase}."
+                elements.append(f"{replaced}@end")
+            add_clause(doc, clause, *elements)
+            if end and (rule.scope_id, end) not in starts:
+                doc = document(f"{name}@end", end)
+                add_clause(doc, f"From {end}, the rule for {phrase} no longer applies.", f"{name}@end")
+    for name, owner, end in sorted(retirements):
+        phrase = _field_phrase(structure, owner, name)
+        doc = document(f"{name}@end", end)
+        add_clause(doc, f"The {phrase} is retired from {end}. It is no longer recorded.", f"{name}@end")
+    return sorted(documents, key=lambda doc: (doc.date, doc.id))
+
+
+def validate_generation_support(ontology: Ontology) -> None:
+    for location, _, element in ontology.structure.elements():
+        if isinstance(element, (Source, ObjectType)) and element.period is not None:
+            raise ValueError(f"structure.json: {location}.period: generation with a source or object type period is not supported yet")
+
+
 def project_organisation(
     ontology: Ontology, clean: CleanInstances, plan: ConflictPlan | None, salt: str,
 ) -> tuple[list[StructuredRecord], list[ClauseRecord], PrivateManifest]:
+    validate_generation_support(ontology)
+    if "today" not in clean.model_fields_set and ontology.has_periods():
+        raise ValueError("today is required when the ontology has existence periods")
     clean.validate_structure(ontology.structure, plan)
     records, manifest = project_records(ontology.structure, clean, plan, salt)
-    documents = []
-    governance = ontology.governance
-    if governance is not None and governance.precedence_rules:
-        if not records:
-            raise ValueError("cannot date the governance document: organisation has no raw records")
-        source = governance.documents_source
-        document_id = _digest(canonical_bytes([salt, "governance", source, "precedence_rules"]))
-        document = ClauseRecord(id=document_id, source=source, date=min(r.date for r in records), clauses=[
-            "A rule about one property applies before a rule about every property of an object type, "
-            "which applies before a rule about every property. When no rule applies to a property, no source decides.",
-        ])
-        manifest.lineage.append(LineageEntry(evidence_unit=f"{document_id}#1", element=source))
-        for number, (name, rule) in enumerate(sorted(governance.precedence_rules.items()), 2):
-            document.clauses.append(_rule_clause(rule, ontology.structure))
-            for element in (name, source):
-                manifest.lineage.append(LineageEntry(evidence_unit=f"{document_id}#{number}", element=element))
-        documents.append(document)
+    documents = _governance_documents(ontology, records, manifest, salt, clean.today)
     return records, documents, manifest
 
 
-def raw_files(records: list[StructuredRecord], documents: list[ClauseRecord]) -> dict[str, bytes]:
-    files = {"raw/records/records.json": canonical_bytes([r.model_dump(mode="json") for r in records])}
+def raw_files(records: list[StructuredRecord], documents: list[ClauseRecord], today: date) -> dict[str, bytes]:
+    files = {"raw/records/records.json": canonical_bytes([r.model_dump(mode="json") for r in records]),
+             "raw/today.json": canonical_bytes({"today": today.isoformat()})}
     if documents:
         files["raw/documents/documents.json"] = canonical_bytes([d.model_dump(mode="json") for d in documents])
     return files
@@ -138,12 +219,13 @@ def write_organisation(
     out = out.absolute()
     if out.is_symlink() or (out.exists() and (not out.is_dir() or any(out.iterdir()))):
         raise ValueError("output must be an empty directory or a new path, never a symbolic link")
-    clean_bytes = canonical_bytes(clean.model_dump(mode="json", exclude_unset=True))
+    instances = clean.model_dump(mode="json", exclude_unset=True, exclude={"today"})
+    clean_bytes = canonical_bytes({**instances, "today": clean.today.isoformat()})
     plan_bytes = canonical_bytes(plan.model_dump(mode="json")) if plan is not None else b""
     if salt is None:
-        salt = _digest(clean_bytes + plan_bytes)
+        salt = _digest(canonical_bytes(instances) + plan_bytes)
     records, documents, manifest = project_organisation(ontology, clean, plan, salt)
-    artifacts = raw_files(records, documents)
+    artifacts = raw_files(records, documents, clean.today)
     artifacts["clean/instances.json"] = clean_bytes
     artifacts["private/salt.json"] = canonical_bytes(salt)
     artifacts["private/manifest.json"] = canonical_bytes(manifest.model_dump(mode="json", exclude_none=True))

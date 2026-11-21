@@ -546,6 +546,8 @@ export interface components {
             ontology_digest: string;
             /** Organisation Digest */
             organisation_digest: string;
+            /** Today */
+            today?: string | null;
         };
         /**
          * Diagnostic

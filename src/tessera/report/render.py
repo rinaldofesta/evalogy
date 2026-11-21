@@ -124,6 +124,8 @@ def render_report(header: RunHeader, overall_pass_k: float, overall_mean: float,
             f"**Organisation SHA-256:** {derivation['organisation_digest']}",
             f"**Deriver version:** {derivation['deriver_version']}",
         ])
+        if today := derivation.get("today"):
+            title.append(f"**Organisation today:** {today}")
     footer = [
         "---",
         f"Logs: {header.location}",

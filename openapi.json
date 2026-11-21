@@ -714,6 +714,18 @@
             "pattern": "^[0-9a-f]{64}$",
             "title": "Organisation Digest",
             "type": "string"
+          },
+          "today": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Today"
           }
         },
         "required": [

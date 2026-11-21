@@ -10,10 +10,11 @@ Inspect dataset.
 from __future__ import annotations
 
 import re
+from datetime import date
 from enum import Enum
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from tessera.silos import registry as silo_types
 
@@ -163,10 +164,26 @@ class Probe(BaseModel):
 Digest = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 
 
+def parse_calendar_date(value: object) -> date:
+    if type(value) is date:
+        return value
+    if isinstance(value, str):
+        try:
+            parsed = date.fromisoformat(value)
+        except ValueError:
+            pass
+        else:
+            if parsed.isoformat() == value:
+                return parsed
+    raise ValueError("expected a calendar date in YYYY-MM-DD format")
+
+
 class Derivation(BaseModel):
     ontology_digest: Digest
     organisation_digest: Digest
     deriver_version: str
+    today: Annotated[str, AfterValidator(lambda value: parse_calendar_date(value).isoformat()),
+                     Field(json_schema_extra={"format": "date"})] | None = Field(default=None, exclude_if=_is_none)
 
 
 class Blueprint(BaseModel):

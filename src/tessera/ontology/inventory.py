@@ -135,7 +135,7 @@ def coverage_inventory(ontology: Ontology, clean: CleanInstances, plan: Conflict
                 dependencies.add(naming)
             if len(name_sources) == 1:
                 dependencies.update(name_sources)
-            applicable = applicable_precedence_rule(ontology, prop) if values else None
+            applicable = applicable_precedence_rule(ontology, prop, clean.today) if values else None
             if applicable and governance:
                 dependencies.update((applicable[0], governance.documents_source))
             for source in declared - sources if values else ():
@@ -213,6 +213,9 @@ def coverage_inventory(ontology: Ontology, clean: CleanInstances, plan: Conflict
 def non_discriminating_rules(ontology: Ontology, clean: CleanInstances, plan: ConflictPlan | None) -> list[str]:
     if ontology.governance is None:
         return []
+    if ontology.has_periods():
+        return sorted(name for name, rule in ontology.governance.precedence_rules.items()
+                      if rule.criterion != "most_recent")
     counts = coverage_inventory(ontology, clean, plan).discrimination.older_wins_by_rule
     return sorted(name for name, rule in ontology.governance.precedence_rules.items()
                   if rule.criterion != "most_recent" and not counts[name])

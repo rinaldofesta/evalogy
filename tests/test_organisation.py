@@ -3,41 +3,31 @@ import json
 import os
 import subprocess
 import sys
+from datetime import date, timedelta
 
 import pytest
-from tests.helpers.ontology import BOREA
-from typer.testing import CliRunner
-
-from tessera.cli import app
+from tests.helpers.ontology import (
+    BOREA,
+    DATED_BOREA,
+    derive,
+    generate,
+    read,
+    rewrite_receipt,
+    write_ontology,
+)
 
 CLEAN = BOREA / "clean-instances.json"
 PLAN = BOREA / "conflict-plan.json"
 EXPECTED_DIGESTS = {
-    "clean/instances.json": "729545df461511439456297519e0b1e7dc7beb50f967902f39e21e72e36c5b51",
+    "raw/today.json": "0caa6f52e3ffc61a89261bf50903d25c9bcd822a9f0e61fd7cc17e1435e5393f",
+    "clean/instances.json": "dc695b66c4a3d868723953198b485fe0aa3ced66a9589a41c372dbb58e03ef7e",
     "raw/records/records.json": "36a53296d57f7946e8344e867e79c52fdfddf7726f53d26a6ff7eda61ed23cf4",
     "private/manifest.json": "b58edee5e3143b6c4b39a591c8b2b8fbb2449582aef2275ef649d8620aed2696",
     "raw/documents/documents.json": "1af5779d42f49f5f88f5460b94b35106289b6a188b9e88462f2f046736b38a1a",
     "private/conflict-plan.json": "a20ee7e7a28d367777b4729874310799a01bbbc08b735060adb353c1c657ff7f",
     "private/salt.json": "93f31a26cb7a026b794183002d9060fc62754edffd264d4c45cd42b0fc17b107",
-    "organisation": "1b5fbca3906ed91167e4909eee2bb9f2cc452491189f02c57347974ac72d63cd",
+    "organisation": "4460c442812d6c7acaa7f5c8328322c0ce2029b14d8150180e75c07d08aed78d",
 }
-
-
-def generate(out, *options, ontology=BOREA / "ontology"):
-    return CliRunner().invoke(app, ["ontology", "generate", str(ontology), "--out", str(out), *options, "--json"])
-
-
-def read(path):
-    return json.loads(path.read_bytes())
-
-
-def write_ontology(directory, structure, log=None):
-    directory.mkdir()
-    (directory / "structure.json").write_text(json.dumps(structure))
-    if log is None:
-        log = read(BOREA / "structure-only/public_source_log.json")
-    (directory / "public_source_log.json").write_text(json.dumps(log))
-    return directory
 
 
 def test_seed_requires_evidence_for_each_records_source(tmp_path):
@@ -54,7 +44,8 @@ def test_seed_requires_evidence_for_each_records_source(tmp_path):
 
 
 def test_worked_example_records(tmp_path):
-    result = generate(tmp_path, "--clean-instances", str(CLEAN), "--conflict-plan", str(PLAN))
+    result = generate(tmp_path, "--clean-instances", str(DATED_BOREA / "clean-instances.json"),
+                      "--conflict-plan", str(DATED_BOREA / "conflict-plan.json"), ontology=DATED_BOREA / "ontology")
     assert result.exit_code == 0, result.output
     records = read(tmp_path / "raw/records/records.json")
     observed = {(r["source"], r["fields"].get("client_id", r["fields"].get("engagement_id"))):
@@ -84,8 +75,9 @@ def test_worked_example_records(tmp_path):
     expected["erp", "E3"][1]["day_rate_eur"] = 950
     assert read(tmp_path / "private/conflict-plan.json") == read(PLAN)
     assert len(records) == len(expected) == len({r["id"] for r in records}) == 11
+    expected["crm", "E1"][1]["discount_pct"] = 5
     assert observed == expected
-    document, = read(tmp_path / "raw/documents/documents.json")
+    document, retired, revision = read(tmp_path / "raw/documents/documents.json")
     assert document == {
         "id": document["id"], "source": "handbook", "date": "2026-01-10",
         "clauses": [
@@ -101,7 +93,19 @@ def test_worked_example_records(tmp_path):
     lineage = read(tmp_path / "private/manifest.json")["lineage"]
     for n, rule in enumerate(["R1", "R2"], 2):
         assert {"element": rule, "evidence_unit": f"{document['id']}#{n}"} in lineage
-    assert all("discount_pct" not in r["fields"] for r in records)
+    assert (retired["source"], retired["date"], retired["clauses"]) == ("handbook", "2026-04-01", [
+        "The discount pct of an engagement is retired from 2026-04-01. It is no longer recorded."
+    ])
+    assert (revision["source"], revision["date"], revision["clauses"]) == ("handbook", "2026-07-01", [
+        "From 2026-07-01, for the day rate eur of an engagement, when sources disagree, take the value of the "
+        "first of these sources that records one, in this order: erp, crm. A source that is not in this list "
+        "never decides. This replaces the earlier rule for the day rate eur of an engagement."
+    ])
+    for doc, elements in [(retired, ["engagement_discount_pct@end", "handbook"]),
+                          (revision, ["R2@end", "R3@start", "R3", "handbook"])]:
+        assert {e["element"] for e in lineage if e["evidence_unit"] == f"{doc['id']}#1"} == set(elements)
+    assert read(tmp_path / "clean/instances.json")["today"] == "2026-09-01"
+    assert read(tmp_path / "raw/today.json") == {"today": "2026-09-01"}
     assert {"handbook", "chat"}.isdisjoint(r["source"] for r in records)
 
 
@@ -175,6 +179,8 @@ def test_seed_replays_from_file_and_across_processes(tmp_path):
     seeded, authored = outputs[0][0], outputs[2][0]
     assert seeded.keys() == authored.keys()
     assert seeded["private/salt.json"] != authored["private/salt.json"]
+    latest = max(date.fromisoformat(r["date"]) for r in json.loads(seeded["raw/records/records.json"]))
+    assert json.loads(seeded["raw/today.json"]) == {"today": (latest + timedelta(days=1)).isoformat()}
     seed_ids = json.loads(seeded["private/manifest.json"])["raw_records"]
     file_ids = json.loads(authored["private/manifest.json"])["raw_records"]
     mapping = {old: new for obj in seed_ids for old, new in zip(seed_ids[obj], file_ids[obj], strict=True)}
@@ -351,6 +357,7 @@ def test_seeded_clean_and_conflicts_are_independent_of_governance(tmp_path):
     for identifier, properties in conflicts.items():
         for prop, values in properties.items():
             clean["instances"][identifier]["properties"][prop] = values[min(values)]
+    assert clean.pop("today") == "2026-11-08"
     original = (json.dumps(clean, sort_keys=True, separators=(",", ":")) + "\n").encode()
     assert hashlib.sha256(original).hexdigest() == "fb3a67427af8bc51ac2bd7e2dc38697a8857c0506f19c807d62a86c79c417ff1"
 
@@ -401,7 +408,8 @@ def test_private_salt_prevents_id_recovery_from_public_keys(organisation):
     assert document["id"] != hashlib.sha256(b'["governance","handbook","precedence_rules"]\n').hexdigest()
     salted = json.dumps([salt, "governance", "handbook", "precedence_rules"], separators=(",", ":")) + "\n"
     assert document["id"] == hashlib.sha256(salted.encode()).hexdigest()
-    inputs = [(json.dumps(read(path), sort_keys=True, separators=(",", ":")) + "\n").encode() for path in (CLEAN, PLAN)]
+    inputs = [(json.dumps(data, sort_keys=True, separators=(",", ":")) + "\n").encode()
+              for data in ({"instances": read(CLEAN)["instances"]}, read(PLAN))]
     assert salt == hashlib.sha256(b"".join(inputs)).hexdigest()
     assert digests["private/salt.json"] == hashlib.sha256((org / "private/salt.json").read_bytes()).hexdigest()
     assert all(salt.encode() not in path.read_bytes() for path in (org / "raw").rglob("*.json"))
@@ -431,3 +439,154 @@ def test_reporting_discrimination_preserves_draw(tmp_path):
     assert json.loads(reported.stdout) == json.loads(required.stdout)
     result = generate(tmp_path / "authored", "--clean-instances", str(CLEAN), "--conflict-plan", str(PLAN))
     assert json.loads(result.stdout)["non_discriminating_rules"] == ["R1"]
+
+
+@pytest.mark.parametrize("today", [None, "2026-03-09", "20260310"])
+def test_clean_instances_require_a_calendar_today_at_least_as_late_as_each_record(tmp_path, today):
+    clean = read(CLEAN)
+    if today is None:
+        del clean["today"]
+    else:
+        clean["today"] = today
+    path = tmp_path / "clean.json"
+    path.write_text(json.dumps(clean))
+    result = generate(tmp_path / "org", "--clean-instances", str(path))
+    assert result.exit_code == 3 and "today" in result.output
+    assert not (tmp_path / "org").exists()
+
+
+def test_public_today_is_verified_during_regeneration(organisation, tmp_path):
+    org, _ = organisation
+    rewrite_receipt(org, {"raw/today.json": {"today": "2026-09-02"}})
+    result = derive(BOREA / "ontology", org, tmp_path / "suite.json")
+    assert result.exit_code == 3 and "raw data is not what" in result.output
+
+
+def test_dated_organisation_cannot_produce_probes(tmp_path):
+    org, out = tmp_path / "org", tmp_path / "suite.json"
+    result = generate(org, "--clean-instances", str(DATED_BOREA / "clean-instances.json"),
+                      "--conflict-plan", str(PLAN), ontology=DATED_BOREA / "ontology")
+    assert result.exit_code == 0, result.output
+    result = derive(DATED_BOREA / "ontology", org, out)
+    assert result.exit_code == 3
+    assert "this organisation has existence periods: dated derivation is not available yet" in result.output
+    assert not out.exists() and not out.with_suffix(".coverage").exists()
+
+
+@pytest.mark.parametrize(("group", "name"), [("object_types", "client"), ("sources", "crm")])
+def test_generation_refuses_unsupported_periods(borea, tmp_path, group, name):
+    path = borea / "structure.json"
+    data = read(path)
+    data[group][name]["period"] = {"end": "2027-01-01"}
+    path.write_text(json.dumps(data))
+    if group == "object_types":
+        path = borea / "governance.json"
+        governance = read(path)
+        governance["precedence_rules"]["R1"]["period"] = {"end": "2027-01-01"}
+        path.write_text(json.dumps(governance))
+    out = tmp_path / "org"
+    result = generate(out, "--seed", "71", ontology=borea)
+    assert result.exit_code == 3 and "not supported yet" in result.output and name in result.output
+    assert not out.exists()
+
+
+def test_fields_and_links_follow_their_own_record_day(borea, tmp_path):
+    path = borea / "structure.json"
+    data = read(path)
+    period = {"start": "2026-02-20", "end": "2026-03-10"}
+    data["properties"]["engagement_day_rate_eur"]["period"] = period
+    data["links"]["engagement_client"]["period"] = period
+    path.write_text(json.dumps(data))
+    path = borea / "governance.json"
+    governance = read(path)
+    governance["precedence_rules"]["R2"]["period"] = period
+    path.write_text(json.dumps(governance))
+    org = tmp_path / "org"
+    result = generate(org, "--clean-instances", str(CLEAN), "--conflict-plan", str(PLAN), ontology=borea)
+    assert result.exit_code == 0, result.output
+    records = read(org / "raw/records/records.json")
+    for r in records:
+        fields = r["fields"]
+        if key := fields.get("engagement_id"):
+            assert ("day_rate_eur" in fields) == (key == "E2" or (key, r["source"]) == ("E3", "erp"))
+            assert ("client" in fields) == ((key, r["source"]) == ("E2", "crm"))
+    docs = read(org / "raw/documents/documents.json")
+    assert docs == sorted(docs, key=lambda doc: (doc["date"], doc["id"]))
+    endings = {doc["clauses"][0]: doc for doc in docs if doc["date"] == period["end"]}
+    lineage = read(org / "private/manifest.json")["lineage"]
+    for element, clause in [
+        ("R2@end", "From 2026-03-10, the rule for the day rate eur of an engagement no longer applies."),
+        ("engagement_client@end", "The client of an engagement is retired from 2026-03-10. It is no longer recorded."),
+        ("engagement_day_rate_eur@end", "The day rate eur of an engagement is retired from 2026-03-10. It is no longer recorded."),
+    ]:
+        assert {"element": element, "evidence_unit": endings[clause]["id"] + "#1"} in lineage
+
+
+def test_cannot_publish_an_announcement_after_today(tmp_path):
+    data = read(DATED_BOREA / "clean-instances.json")
+    data["today"] = "2026-06-30"
+    path = tmp_path / "clean.json"
+    path.write_text(json.dumps(data))
+    out = tmp_path / "org"
+    result = generate(out, "--clean-instances", str(path), ontology=DATED_BOREA / "ontology")
+    assert result.exit_code == 3 and "after today" in result.output
+    assert not out.exists()
+
+
+def test_replacement_before_first_record_states_its_boundary_in_the_initial_policy(borea, tmp_path):
+    path = borea / "governance.json"
+    governance = read(path)
+    rules = governance["precedence_rules"]
+    rules["R2"]["period"] = {"end": "2026-01-05"}
+    rules["revision"] = {**rules["R2"], "period": {"start": "2026-01-05"}}
+    path.write_text(json.dumps(governance))
+    log_path = borea / "public_source_log.json"
+    log = read(log_path)
+    log["modelling_choices"].append("revision")
+    log_path.write_text(json.dumps(log))
+    org = tmp_path / "org"
+    result = generate(org, "--clean-instances", str(CLEAN), ontology=borea)
+    assert result.exit_code == 0, result.output
+    policy, = read(org / "raw/documents/documents.json")
+    assert policy["date"] == "2026-01-10"
+    assert policy["clauses"][3].startswith("From 2026-01-05, for the day rate eur of an engagement, ")
+    unit = policy["id"] + "#4"
+    lineage = read(org / "private/manifest.json")["lineage"]
+    assert {e["element"] for e in lineage if e["evidence_unit"] == unit} == {
+        "revision", "R2@end", "revision@start", "handbook",
+    }
+
+
+def test_generation_with_a_dated_source_explains_the_limit_before_checking_the_seed(borea, tmp_path):
+    path = borea / "structure.json"
+    structure = read(path)
+    structure["sources"]["erp"]["period"] = {"start": "2026-01-10"}
+    path.write_text(json.dumps(structure))
+    result = generate(tmp_path / "org", "--seed", "71", "--require-discriminating", ontology=borea)
+    assert result.exit_code == 3 and "sources.erp.period" in result.output and "not supported yet" in result.output
+
+
+def test_generation_validates_the_current_record_dates(tmp_path):
+    from tessera.ontology import load_ontology
+    from tessera.ontology.generate import write_organisation
+    from tessera.ontology.instances import load_clean_instances
+
+    ontology = load_ontology(BOREA / "ontology")
+    clean = load_clean_instances(CLEAN, ontology.structure)
+    clean.instances["E1"].dates["crm"] = date(2026, 9, 2)
+    with pytest.raises(ValueError, match=r"instances.E1.dates.crm.*after today"):
+        write_organisation(tmp_path / "org", ontology, clean)
+    assert not (tmp_path / "org").exists()
+
+
+def test_undated_input_requires_today_only_with_periods(tmp_path):
+    clean = tmp_path / "clean.json"
+    clean.write_text('{"instances":{}}')
+    org = tmp_path / "org"
+    result = generate(org, "--clean-instances", str(clean), ontology=BOREA / "structure-only")
+    assert result.exit_code == 0, result.output
+    assert read(org / "clean/instances.json")["today"] == "2026-01-01"
+    assert read(org / "raw/today.json") == {"today": "2026-01-01"}
+    result = generate(tmp_path / "dated", "--clean-instances", str(clean), ontology=DATED_BOREA / "ontology")
+    assert result.exit_code == 3 and "today is required" in result.output
+    assert not (tmp_path / "dated").exists()

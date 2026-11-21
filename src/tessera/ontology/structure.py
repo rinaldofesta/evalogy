@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Iterator, Mapping
+from datetime import date
 from typing import Annotated, Literal
 
 from pydantic import AfterValidator, Field, HttpUrl, model_validator
@@ -23,7 +24,34 @@ def _unordered(values: list[str]) -> list[str]:
 RecordedIn = Annotated[list[Identifier], Field(min_length=1), AfterValidator(_unordered)]
 
 
+class ExistencePeriod(Artifact):
+    start: Date | None = Field(default=None, exclude_if=lambda value: value is None)
+    end: Date | None = Field(default=None, exclude_if=lambda value: value is None)
+
+    @model_validator(mode="after")
+    def _check_bounds(self) -> ExistencePeriod:
+        if self.start is not None and self.end is not None and self.start >= self.end:
+            raise ValueError("start must be before end")
+        return self
+
+
+def in_force_on(period: ExistencePeriod | None, day: date) -> bool:
+    return period is None or ((period.start is None or period.start <= day)
+                              and (period.end is None or day < period.end))
+
+
+def _check_contained(period: ExistencePeriod | None, owner: ExistencePeriod | None, location: str) -> None:
+    if owner is not None and (
+        (owner.start is not None and (period is None or period.start is None or period.start < owner.start))
+        or (owner.end is not None and (period is None or period.end is None or period.end > owner.end))
+    ):
+        raise ValueError(f"{location}.period: lies outside its owner's period")
+
+
 class Element(Artifact):
+    period: Annotated[ExistencePeriod, AfterValidator(
+        lambda period: period if period.start is not None or period.end is not None else None
+    )] | None = Field(default=None, exclude_if=lambda value: value is None)
     public_source: Identifier | None = None
 
 
@@ -96,11 +124,18 @@ class Structure(Artifact):
         for name, prop in self.properties.items():
             if prop.owner not in self.object_types:
                 raise ValueError(f"properties.{name}.owner: undeclared owner {prop.owner!r}")
+            if prop.period is not None:
+                owner = self.object_types[prop.owner]
+                if name in (owner.key_property, owner.naming_property):
+                    raise ValueError(f"properties.{name}.period: a key or naming property inherits its owner's period")
+                _check_contained(prop.period, owner.period, f"properties.{name}")
             self._check_sources(f"properties.{name}", prop.sources)
         for name, link in self.links.items():
             for field, end in (("from_type", link.from_type), ("to_type", link.to_type)):
                 if end not in self.object_types:
                     raise ValueError(f"links.{name}.{field}: missing object type {end!r}")
+            if link.period is not None:
+                _check_contained(link.period, self.object_types[link.from_type].period, f"links.{name}")
             self._check_sources(f"links.{name}", link.sources)
         for name, object_type in self.object_types.items():
             for role, identifier in (("key", object_type.key_property), ("naming", object_type.naming_property)):
@@ -134,6 +169,14 @@ class PrecedenceRule(Element):
     scope: Scope
     criterion: list[Identifier] | Literal["most_recent"]
 
+    @property
+    def scope_id(self) -> str | None:
+        if isinstance(self.scope, PropertyScope):
+            return self.scope.property
+        if isinstance(self.scope, ObjectTypeScope):
+            return self.scope.object_type
+        return None
+
 
 class Governance(Artifact):
     documents_source: Identifier
@@ -146,22 +189,29 @@ class Governance(Artifact):
             raise ValueError(f"{location}: undeclared source {self.documents_source!r}")
         if source.kind != "documents":
             raise ValueError(f"{location}: expected a documents source")
-        scopes: set[tuple[str, str]] = set()
+        scopes: dict[str | None, list[ExistencePeriod | None]] = {}
         for name, rule in self.precedence_rules.items():
             location = f"governance.json: precedence_rules.{name}"
             scope = rule.scope
-            key = ("all", "")
+            scope_period = None
             if isinstance(scope, PropertyScope):
-                key = ("property", scope.property)
                 if scope.property not in structure.properties:
                     raise ValueError(f"{location}.scope.property: undeclared property {scope.property!r}")
+                prop = structure.properties[scope.property]
+                scope_period = prop.period or structure.object_types[prop.owner].period
             elif isinstance(scope, ObjectTypeScope):
-                key = ("object_type", scope.object_type)
                 if scope.object_type not in structure.object_types:
                     raise ValueError(f"{location}.scope.object_type: undeclared object type {scope.object_type!r}")
-            if key in scopes:
-                raise ValueError(f"{location}.scope: two rules have the same scope")
-            scopes.add(key)
+                scope_period = structure.object_types[scope.object_type].period
+            _check_contained(rule.period, scope_period, location)
+            start = rule.period.start if rule.period and rule.period.start else date.min
+            same_scope = scopes.setdefault(rule.scope_id, [])
+            for previous in same_scope:
+                other_start = previous.start if previous and previous.start else date.min
+                later = max(start, other_start)
+                if in_force_on(previous, later) and in_force_on(rule.period, later):
+                    raise ValueError(f"{location}.scope: two rules have the same scope and overlapping periods")
+            same_scope.append(rule.period)
             if isinstance(rule.criterion, list):
                 if len(rule.criterion) < 2:
                     raise ValueError(f"{location}.criterion: expected at least two named sources")
@@ -227,6 +277,9 @@ class Ontology(Artifact):
         if self.governance is not None:
             self.governance.validate_structure(self.structure)
         return self
+
+    def has_periods(self) -> bool:
+        return any(element.period is not None for _, _, element in self.elements())
 
     def digest(self) -> str:
         canonical = json.dumps(self.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))

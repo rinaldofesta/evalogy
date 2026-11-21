@@ -6,7 +6,7 @@ from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict
 
-from tessera.models import SAFE_NAME
+from tessera.models import SAFE_NAME, parse_calendar_date
 
 
 def canonical_bytes(value: object) -> bytes:
@@ -26,17 +26,7 @@ def _identifier(value: str) -> str:
 Identifier = Annotated[str, AfterValidator(_identifier)]
 
 
-def _date(value: object) -> date:
-    if type(value) is date:
-        return value
-    if isinstance(value, str):
-        parsed = date.fromisoformat(value)
-        if parsed.isoformat() == value:
-            return parsed
-    raise ValueError("expected a calendar date in YYYY-MM-DD format")
-
-
-Date = Annotated[date, BeforeValidator(_date)]
+Date = Annotated[date, BeforeValidator(parse_calendar_date)]
 
 
 def _field_name(value: str) -> str:
@@ -79,7 +69,15 @@ class ClauseRecord(_Record):
 RawRecord = StructuredRecord | ClauseRecord
 
 
+def _lineage_element(value: str) -> str:
+    name, separator, boundary = value.partition("@")
+    _identifier(name)
+    if separator and boundary not in ("start", "end"):
+        raise ValueError("expected an element identifier optionally followed by @start or @end")
+    return value
+
+
 class LineageEntry(Artifact):
     evidence_unit: EvidenceUnit
-    element: Identifier
+    element: Annotated[str, AfterValidator(_lineage_element)]
     clean_record: Identifier | None = None

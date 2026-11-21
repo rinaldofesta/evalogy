@@ -4,7 +4,8 @@ from pathlib import Path
 
 from tests.helpers.cli import cli
 
-BOREA = Path(__file__).parents[1] / "fixtures" / "borea"
+DATED_BOREA = Path(__file__).parents[1] / "fixtures" / "borea"
+BOREA = DATED_BOREA.with_name("borea-without-periods")
 FAMILY = "lookup_no_link"
 LINKED = "lookup_over_links"
 JOIN = "join_across_sources"
@@ -20,6 +21,23 @@ def invoke(*args):
 def success(result):
     assert result.exit_code == 0, result.output
     return json.loads(result.output)
+
+
+def generate(out, *options, ontology=BOREA / "ontology"):
+    return invoke("generate", ontology, "--out", out, *options)
+
+
+def read(path):
+    return json.loads(path.read_bytes())
+
+
+def write_ontology(directory, structure, log=None):
+    directory.mkdir()
+    (directory / "structure.json").write_text(json.dumps(structure))
+    if log is None:
+        log = read(BOREA / "structure-only/public_source_log.json")
+    (directory / "public_source_log.json").write_text(json.dumps(log))
+    return directory
 
 
 def derive(ontology, organisation, suite):

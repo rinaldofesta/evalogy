@@ -1,0 +1,96 @@
+{
+  "today": "2026-09-01",
+  "instances": {
+    "C1": {
+      "object_type": "client",
+      "properties": {
+        "client_id": "C1",
+        "client_name": "Alder Foods",
+        "client_account_owner": "M. Rossi"
+      },
+      "dates": {
+        "crm": "2026-01-10",
+        "erp": "2026-01-15"
+      }
+    },
+    "C2": {
+      "object_type": "client",
+      "properties": {
+        "client_id": "C2",
+        "client_name": "Brava Logistics",
+        "client_account_owner": "L. Bianchi",
+        "client_payment_terms_days": 30,
+        "client_billing_contact": "finance@brava.example"
+      },
+      "dates": {
+        "crm": "2026-01-12",
+        "erp": "2026-01-15"
+      }
+    },
+    "C3": {
+      "object_type": "client",
+      "properties": {
+        "client_id": "C3",
+        "client_name": "Cedar Retail"
+      },
+      "dates": {
+        "crm": "2026-02-02"
+      }
+    },
+    "E1": {
+      "object_type": "engagement",
+      "properties": {
+        "engagement_id": "E1",
+        "engagement_title": "Pricing review",
+        "engagement_status": "delivered",
+        "engagement_days_sold": 20
+      },
+      "links": {
+        "engagement_client": [
+          "C1"
+        ]
+      },
+      "dates": {
+        "crm": "2026-03-10",
+        "erp": "2026-02-01"
+      }
+    },
+    "E2": {
+      "object_type": "engagement",
+      "properties": {
+        "engagement_id": "E2",
+        "engagement_title": "Warehouse audit",
+        "engagement_status": "in_progress",
+        "engagement_day_rate_eur": 1000,
+        "engagement_days_sold": 35
+      },
+      "links": {
+        "engagement_client": [
+          "C1"
+        ]
+      },
+      "dates": {
+        "crm": "2026-02-20",
+        "erp": "2026-02-20"
+      }
+    },
+    "E3": {
+      "object_type": "engagement",
+      "properties": {
+        "engagement_id": "E3",
+        "engagement_title": "Route study",
+        "engagement_status": "delivered",
+        "engagement_days_sold": 10
+      },
+      "links": {
+        "engagement_client": [
+          "C2"
+        ]
+      },
+      "dates": {
+        "crm": "2026-01-20",
+        "erp": "2026-03-05"
+      }
+    }
+  }
+}
