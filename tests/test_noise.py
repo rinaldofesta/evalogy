@@ -56,15 +56,24 @@ def test_level_one_numeric_suffixes_use_only_field_unit_words(tmp_path):
     assert {r["fields"]["total"] for r in rows} == {1200, "1,200"}
 
 
-@pytest.mark.parametrize("seed", [None, *range(100)])
-def test_noise_preserves_every_probe(tmp_path, monkeypatch, seed, record_property):
+@pytest.mark.parametrize(("seed", "history"), [
+    *((seed, False) for seed in [None, *range(100)]), *((seed, True) for seed in range(100)),
+])
+def test_noise_preserves_every_probe(tmp_path, monkeypatch, seed, history, record_property):
     directory = DATED_BOREA / "ontology"
     ontology = load_ontology(directory)
     args = borea_inputs(seed)
+    if history:
+        args.append("--with-history")
     reference = tmp_path / "0"
     pins = success(generate(reference, *args, ontology=directory))["digests"]
     base, skipped, inventory = derive_with_inventory(ontology, reference)
     expected = {p.probe_id for p in base.probes}
+    if history:
+        current = {p.probe_id: p for p in base.probes if not p.as_of}
+        assert any(p.as_of and (other := current.get(p.probe_id.rsplit(".", 1)[0]))
+                   and p.expected_answer and other.expected_answer and p.expected_answer != other.expected_answer
+                   for p in base.probes)
     base_scores = baseline_report(base)["strategies"]
     record_property("baseline0", json.dumps({s: r["passed"] for s, r in base_scores.items()}))
     record_property("total", len(expected))
@@ -75,6 +84,11 @@ def test_noise_preserves_every_probe(tmp_path, monkeypatch, seed, record_propert
     compile_blueprint(base, base_out)
     monkeypatch.setenv("EVALOGY_OUT", str(base_out))
     assert not (failures := required_failures(base)), failures
+    if history:
+        assert check_truth(base.probes, *base_inputs, base.derivation.today) == expected
+        assert check_inventory(base.probes, *base_inputs, base.derivation.today) == expected
+        assert check_reachable(base) == expected
+        assert base_scores["rule_follower"]["passed"] == len(expected)
     chat_removed = reduce_ontology(ontology, "chat").coverage
     for level in (1, 2, 3):
         org = tmp_path / str(level)

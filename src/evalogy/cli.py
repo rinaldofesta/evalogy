@@ -449,6 +449,7 @@ def ontology_generate(
     clean_instances: Path | None = typer.Option(None, "--clean-instances"),
     conflict_plan: Path | None = typer.Option(None, "--conflict-plan"),
     noise: str = typer.Option("0", "--noise", metavar="LEVEL", help="Cumulative raw record noise level (0 to 3)."),
+    with_history: bool = typer.Option(False, "--with-history", help="Draw a dated change of value with --seed."),
     require_discriminating: bool = typer.Option(False, "--require-discriminating"),
     json_output: bool = typer.Option(False, "--json"),
 ) -> None:
@@ -473,10 +474,12 @@ def ontology_generate(
             if clean_instances is None or seed is not None:
                 raise SpecError("--conflict-plan requires --clean-instances and excludes --seed")
             plan = ConflictPlan.model_validate(read_document(conflict_plan))
+        if with_history and seed is None:
+            raise SpecError("--with-history requires --seed")
         if clean_instances is not None and seed is None:
             clean = load_clean_instances(clean_instances, structure, plan)
         elif seed is not None and clean_instances is None:
-            clean, plan, salt = draw_organisation(ontology, int(seed))
+            clean, plan, salt = draw_organisation(ontology, int(seed), with_history=with_history)
         else:
             raise SpecError("supply exactly one of --seed and --clean-instances")
         lacking = non_discriminating_rules(ontology, clean, plan)

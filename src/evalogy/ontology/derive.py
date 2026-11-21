@@ -2,7 +2,7 @@
 
 import json
 import re
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Iterator
 from datetime import date
 from pathlib import Path
@@ -280,12 +280,15 @@ def _probes_on(ontology: Ontology, original: CleanInstances, clean: CleanInstanc
     evidence: dict[str, dict[str, dict[str, Claim]]] = {}
     name_evidence: dict[str, dict[str, Claim]] = {}
     field_units: dict[FieldRead, str] = {}
+    versions: dict[tuple[str, str], list[Claim]] = defaultdict(list)
     for entry in lineage:
         if entry.clean_record is None or (entry.element not in structure.properties and entry.element not in structure.links):
             continue
         claim = by_unit.get(entry.evidence_unit)
         if claim is None or claim.silo not in ("records", "messages") or claim.source is None:
             raise ValueError(f"missing field for {entry.evidence_unit}")
+        if entry.element in original.instances[entry.clean_record].history.get(claim.source, {}):
+            versions[entry.clean_record, entry.element].append(claim)
         if (claim.asserted_at or "") > cutoff:
             continue
         if claim.value is not None:
@@ -293,7 +296,9 @@ def _probes_on(ontology: Ontology, original: CleanInstances, clean: CleanInstanc
         naming = structure.object_types[clean.instances[entry.clean_record].object_type].naming_property
         if entry.element == naming or claim.silo == "messages":
             by_source = name_evidence.setdefault(entry.clean_record, {})
-            if claim.source not in by_source or claim.claim_id < by_source[claim.source].claim_id:
+            previous = by_source.get(claim.source)
+            if (previous is None or (claim.asserted_at or "") > (previous.asserted_at or "")
+                    or (claim.asserted_at == previous.asserted_at and claim.claim_id < previous.claim_id)):
                 by_source[claim.source] = claim
         fields = evidence.setdefault(entry.clean_record, {}).setdefault(entry.element, {})
         previous = fields.get(claim.source)
@@ -389,17 +394,26 @@ def _probes_on(ontology: Ontology, original: CleanInstances, clean: CleanInstanc
                         continue
                     probe = _conflict_probe(ontology, identifier, prop, naming, question, fields, clauses, day, first_record)
                 else:
-                    if len(declaration.sources) != 1 or structure.sources[declaration.sources[0]].kind == "documents":
+                    if len(declaration.sources) == 1 and structure.sources[declaration.sources[0]].kind != "documents":
+                        source, = declaration.sources
+                    elif versions[target, prop] and fields and not path:
+                        source = min(fields, key=lambda s: (s not in name_fields, s))
+                    else:
                         continue
-                    source, = declaration.sources
                     candidate = _structure_probe(prefix, prop, question, source, fields[source].value if source in fields else None,
                                                  fields, path_units, path_deps, name_fields, properties.get(obj_type.key_property, {}))
                     if candidate is None:
                         continue
                     probe = candidate
+                    for other in sorted(fields.keys() - {source}):
+                        probe.expected_sources.append(fields[other].claim_id)
+                        probe.references.append(fields[other].claim_id)
                 if probe.family != ABSENT_VALUE:
                     probe.answer_contract = property_contract(declaration, field)
                 stale = {value for recorded, value in effects.stale.get((target, prop), []) if recorded <= day}
+                winners = {source_value(c.value) for c in fields.values() if str(c.value) == probe.expected_answer}
+                stale.update(str(c.value) for c in versions[target, prop]
+                             if c != fields.get(c.source or "") and source_value(c.value) not in winners)
                 if stale:
                     probe.distractor_values = sorted(stale.union(probe.distractor_values or []))
                 if as_of is not None:

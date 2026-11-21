@@ -12,7 +12,9 @@ from tests.helpers.ontology import (
     LINKED,
     RESOLVED,
     UNRESOLVED,
+    field_value,
     oracle_value,
+    recording_dates,
 )
 from tests.helpers.sufficient import required_failures, required_reader
 
@@ -24,7 +26,7 @@ from evalogy.mcp.messages_server import list_messages, read_message
 from evalogy.mcp.records_server import list_records, read_record
 from evalogy.ontology.actions import PublicAction
 from evalogy.ontology.formats import ClauseRecord, StructuredRecord
-from evalogy.ontology.public_records import field_unit, message_rows
+from evalogy.ontology.public_records import MessageRow, field_unit, message_rows
 from evalogy.ontology.strategies import (
     public_sources,
     question_evidence,
@@ -55,18 +57,9 @@ def active(declaration, day):
 
 
 def recorded_values(prop, declaration, identifier, obj, plan, day):
-    values = plan.get(identifier, {}).get(prop, {})
-    visible = {}
-    for source in declaration["sources"]:
-        when = obj["dates"].get(source)
-        if when is None or when > day or not active(declaration, when):
-            continue
-        if source in values:
-            entry = values[source]
-            visible[source] = entry["binding"] if isinstance(entry, dict) else entry
-        elif prop in obj["properties"]:
-            visible[source] = obj["properties"][prop]
-    return visible
+    return {source: value for source, when in recording_dates(obj, day).items()
+            if source in declaration["sources"] and active(declaration, when)
+            and (value := field_value(obj, plan, identifier, prop, source, day)) is not None}
 
 
 def public_name_sources(structure, identifier, obj, plan, day):
@@ -74,7 +67,7 @@ def public_name_sources(structure, identifier, obj, plan, day):
     key = identity["key_property"]
     naming = identity.get("naming_property", key)
     sources = set()
-    for source, when in obj["dates"].items():
+    for source, when in recording_dates(obj, day).items():
         if when > day:
             continue
         if structure["sources"][source]["kind"] == "records":
@@ -159,6 +152,11 @@ def check_truth(probes, structure, instances, plan, governance, today="9999-12-3
         roles = set(governance.get("roles", {}))
         denied = {p["role"] for p in governance.get("permissions", {}).values() if prop in p.get("except_properties", [])}
         extras = {v for d, v in (stale or {}).get((identifier, prop), []) if d <= day}
+        for source, fields in obj.get("history", {}).items():
+            if prop in fields:
+                every = {str(entry["value"]) for entry in fields[prop]}
+                every.add(str(field_value(obj, plan, identifier, prop, source, today)))
+                extras.update(v for v in every if v != str(values.get(source)) and v != probe.expected_answer)
         if probe.family == "permission_denied":
             assert probe.asker_role in denied and probe.as_of is None, probe.question
             assert probe.distractor_values == sorted(set(map(str, values.values())) | extras), probe.question
@@ -172,7 +170,7 @@ def check_truth(probes, structure, instances, plan, governance, today="9999-12-3
             value = None
         elif len(set(values.values())) > 1:
             current = {key: rule for key, rule in rules.items() if active(rule, day)}
-            value = oracle_value(owner, prop, values, obj["dates"], current, plan[identifier][prop])
+            value = oracle_value(owner, prop, values, recording_dates(obj, day), current, plan.get(identifier, {}))
             distractors = sorted({str(candidate) for candidate in values.values() if candidate != value})
         else:
             value = next(iter(values.values()), None)
@@ -210,12 +208,12 @@ def expected_on(structure, instances, plan, governance, day, targets, as_of):
     for identifier, obj in instances.items():
         obj_type = structure["object_types"][obj["object_type"]]
         naming = obj_type.get("naming_property", obj_type["key_property"])
-        visible = {s for s, when in obj["dates"].items() if when <= day}
+        visible = recording_dates(obj, day)
         name_sources[identifier] = public_name_sources(structure, identifier, obj, plan, day)
         if naming in obj["properties"] and (as_of is None or name_sources[identifier]):
             names[identifier] = str(obj["properties"][naming])
         public_links = [k for k in obj.get("links", {}) if active(structure["links"][k], day)
-                        and any(s in visible and active(structure["links"][k], obj["dates"][s]) for s in structure["links"][k]["sources"])]
+                        and any(s in visible and active(structure["links"][k], visible[s]) for s in structure["links"][k]["sources"])]
         ends = Counter(structure["links"][k]["to_type"] for k in public_links)
         for link in public_links:
             decl = structure["links"][link]
@@ -277,13 +275,15 @@ def expected_on(structure, instances, plan, governance, day, targets, as_of):
             values = recorded_values(prop, declaration, identifier, row, plan, day)
             if not active(declaration, day):
                 if declaration["period"].get("end", "~") <= day and any(
-                    row["dates"].get(s, "~") <= day for s in declaration["sources"]
+                    s in recording_dates(row, day) for s in declaration["sources"]
                 ):
                     require([identifier], label, "retired_property")
             elif len(set(values.values())) > 1:
-                value = oracle_value(owner, prop, values, row["dates"], {k: r for k, r in rules.items() if active(r, day)},
-                                     plan[identifier][prop])
+                value = oracle_value(owner, prop, values, recording_dates(row, day), {k: r for k, r in rules.items() if active(r, day)},
+                                     plan.get(identifier, {}))
                 require([identifier], label, UNRESOLVED if value is None else RESOLVED)
+            elif len(declaration["sources"]) > 1 and values and any(prop in fields for fields in row.get("history", {}).values()):
+                require([identifier], label, FAMILY if name_sources[identifier].intersection(values) else JOIN)
             elif len(declaration["sources"]) == 1 and structure["sources"][declaration["sources"][0]]["kind"] != "documents":
                 if not values:
                     require([identifier], label, ABSENT)
@@ -298,7 +298,9 @@ def expected_on(structure, instances, plan, governance, day, targets, as_of):
 
 def check_inventory(probes, structure, instances, plan, governance, today="9999-12-31"):
     rules = governance.get("precedence_rules", {})
-    first = min((d for obj in instances.values() for d in obj["dates"].values()), default=today)
+    first = min((d for obj in instances.values() for d in [
+        *obj["dates"].values(), *(v["date"] for fields in obj.get("history", {}).values() for entries in fields.values() for v in entries)
+    ]), default=today)
     targets = {prop for prop, declaration in structure["properties"].items()
                if declaration.get("period", {}).get("end", "~") > first}
     required = expected_on(structure, instances, plan, governance, today, targets, None)
@@ -310,6 +312,10 @@ def check_inventory(probes, structure, instances, plan, governance, today="9999-
                 if (rule.get("period", {}).get("end", "~") > first
                         and rule["scope"] in ("all", {"property": prop}, {"object_type": declaration["owner"]})):
                     changes.update(rule.get("period", {}).values())
+        for obj in instances.values():
+            for source, fields in obj.get("history", {}).items():
+                if prop in fields:
+                    changes.update([obj["dates"][source], *(entry["date"] for entry in fields[prop])])
         days = {date.fromisoformat(change) for change in changes}
         days.update(d - timedelta(days=1) for d in list(days) if d > date.min)
         for when in days:
@@ -432,7 +438,16 @@ def check_reachable(suite):
             if suite.derivation.noise:
                 assert all(any(answer_cause(v, c, probe.answer_contract, []) is None for c in probe.distractor_values) for v in current)
             else:
-                assert probe.distractor_values == sorted(current)
+                recorded = {str(r.fields[evidence.field]) for r in records
+                            if evidence.field in r.fields and any(
+                                r.source == held.source and r.fields.get(evidence.owner + "_id") is not None
+                                and held.fields.get(evidence.owner + "_id") == r.fields[evidence.owner + "_id"]
+                                for held in evidence.rows.values())}
+                for held in evidence.rows.values():
+                    if isinstance(held, MessageRow):
+                        recorded.update(str(m.fields[evidence.field]) for m in public if m.source == held.source
+                                        and m.owner == held.owner and m.name == held.name and evidence.field in m.units)
+                assert probe.distractor_values == sorted(current | recorded), probe.probe_id
         if probe.family == "permission_denied":
             chain, _, label = question_parts(probe.question)
             owner = chain.split(" linked to the ")[0]
@@ -461,8 +476,9 @@ def check_reachable(suite):
             continue
         units = {field_unit(r, evidence.field) for r in evidence.rows.values()} | set(evidence.link_units)
         if probe.family == FAMILY:
-            row, = evidence.rows.values()
-            assert row in named, probe.question
+            assert any(row in named for row in evidence.rows.values()), probe.question
+            assert all(answer_cause(str(evidence.value(source)), probe.expected_answer, probe.answer_contract, []) is None
+                       for source in evidence.rows), probe.question
         units.update(clauses)
         check_units(probe, units)
         verified.add(probe.probe_id)

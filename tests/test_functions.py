@@ -229,10 +229,13 @@ def test_forward_and_reverse_multivalued_edges_select_each_field(function_case, 
         check_reachable(suite)
 
 
-def test_irregular_type_and_opaque_join_fields(function_case, monkeypatch):
+@pytest.mark.parametrize("history", [False, True])
+def test_irregular_type_and_opaque_join_fields(function_case, monkeypatch, history):
     from tests.helpers.derived import check_reachable
 
     def change(structure, governance, instances, plan):
+        if history:
+            instances["E3"]["history"] = {"erp": {"engagement_days_sold": [{"date": "2026-02-10", "value": 6}]}}
         structure["object_types"]["person"] = structure["object_types"].pop("engagement")
         for owner, new_key in (("client", "ref7"), ("person", "ref9")):
             identity = structure["object_types"][owner]

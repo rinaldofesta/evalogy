@@ -12,8 +12,8 @@
 
 **Blocked by:** 11 (Existence periods, validity and the stale ontology)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Several records of one object in one source are generated from a declared history, and regeneration at derivation still matches byte for byte.
-- [ ] A dated probe reads, in each source, the latest record on or before its date.
-- [ ] The three derive checks and their mutations pass; the rule follower passes every probe.
+- [x] Several records of one object in one source are generated from a declared history, and regeneration at derivation still matches byte for byte.
+- [x] A dated probe reads, in each source, the latest record on or before its date.
+- [x] The three derive checks and their mutations pass; the rule follower passes every probe.

@@ -19,6 +19,7 @@ from .instances import (
     ConflictPlan,
     Value,
     draw_organisation,
+    fresh_value,
     planned_value,
     probe_days,
 )
@@ -73,24 +74,6 @@ def _forms(value: Value, contract: AnswerContract) -> list[str]:
             and answer_cause(s, str(value), contract, []) is None]
 
 
-def _fresh_value(prop: Property, token: int, used: set[str]) -> Value | None:
-    kind = prop.value_type
-    if isinstance(kind, OneOf):
-        return next((v for v in sorted(kind.one_of) if normalized_text_value(v) not in used | {"cannot determine"}), None)
-    for offset in range(len(used) + 1):
-        n = token + offset
-        value: Value
-        if kind in ("text", "person"):
-            value = f"Rowan {n}"
-        elif kind == "percent":
-            value = n % 101 if offset < 101 else 100 / n
-        else:
-            value = n
-        if normalized_text_value(str(value)) not in used:
-            return value
-    return None
-
-
 def apply_noise(noise: Noise, ontology: Ontology, clean: CleanInstances, salt: str,
                 records: list[StructuredRecord], manifest: "PrivateManifest", plan: ConflictPlan | None) -> NoiseEffects:
     rng = noise.stream(ontology, salt)
@@ -105,6 +88,9 @@ def apply_noise(noise: Noise, ontology: Ontology, clean: CleanInstances, salt: s
     values = [v for obj in clean.instances.values() for v in obj.properties.values()]
     if plan:
         values.extend(planned_value(v) for props in plan.conflicts.values() for entries in props.values() for v in entries.values())
+    values.extend(entry.value for obj in clean.instances.values() for fields in obj.history.values()
+                  for entries in fields.values() for entry in entries)
+    has_history = any(obj.history for obj in clean.instances.values())
     used = {normalized_text_value(str(v)) for v in values}
     used.update(str(int(v)) for v in values if isinstance(v, float) and v.is_integer())
     identities = {str(obj.properties[p]) for obj in clean.instances.values()
@@ -170,11 +156,15 @@ def apply_noise(noise: Noise, ontology: Ontology, clean: CleanInstances, salt: s
         current = [obj.properties[name]] if name in obj.properties else []
         if plan:
             current.extend(planned_value(v) for v in plan.conflicts.get(instance[row.id], {}).get(name, {}).values())
+        current.extend(entry.value for fields in obj.history.values() for entry in fields.get(name, []))
         forbidden = {normalized_text_value(str(v)) for v in current} | {normalized_text_value(v) for v in identities}
-        value = _fresh_value(prop, rng.randrange(1_000_000, 2_000_000), forbidden if isinstance(prop.value_type, OneOf) else used)
+        value = fresh_value(prop, rng.randrange(1_000_000, 2_000_000), forbidden if isinstance(prop.value_type, OneOf) else used)
         contract = property_contract(prop, label)
         if value is not None and all(answer_cause(str(value), str(v), contract, []) == "wrong_value" for v in current):
-            copy_record(row, "stale", day).fields[label] = value
+            copy = copy_record(row, "stale", day)
+            copy.fields[label] = value
+            if has_history:
+                manifest.stale_copies[copy.id] = row.id
             effects.stale.setdefault((instance[row.id], name), []).append((day, str(value)))
     if noise.level == 3:
         _unrelated_records(structure, clean.today, salt, records, manifest, used, rng)
@@ -191,7 +181,7 @@ def _unrelated_records(structure: Structure, today: date, salt: str, records: li
             owner = structure.object_types[owner_id]
             identity: dict[str, Value] = {}
             for name in dict.fromkeys([owner.key_property, owner.naming_property]):
-                value = _fresh_value(structure.properties[name], rng.randrange(2_000_000, 3_000_000), used)
+                value = fresh_value(structure.properties[name], rng.randrange(2_000_000, 3_000_000), used)
                 if value is None:
                     break
                 identity[name] = value

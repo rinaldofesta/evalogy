@@ -11,7 +11,7 @@ import pytest
 from tests.helpers.builder import PerfectBuilder, build_command, call, submission
 from tests.helpers.functions import build_function_case
 from tests.helpers.noise import borea_inputs
-from tests.helpers.ontology import BOREA, DATED_BOREA, derive, invoke, success, write_ontology
+from tests.helpers.ontology import BOREA, DATED_BOREA, derive, invoke, read, success, write_ontology
 from tests.helpers.restricted import build_stored_run
 
 from evalogy.models import Blueprint
@@ -93,6 +93,25 @@ def dated_case(tmp_path, request):
     success(invoke("generate", DATED_BOREA / "ontology", *args, "--out", org))
     result = success(derive(DATED_BOREA / "ontology", org, path))
     return Blueprint.model_validate_json(path.read_bytes()), org, result["inventory"]
+
+
+@pytest.fixture
+def history_borea(tmp_path):
+    ref = DATED_BOREA / "ontology"
+    data = read(DATED_BOREA / "clean-instances.json")
+    data["instances"]["E1"]["history"] = {"crm": {
+        "engagement_day_rate_eur": [{"date": "2026-02-10", "value": 1050}, {"date": "2026-02-20", "value": 1150}],
+        "engagement_status": [{"date": "2026-02-20", "value": "in_progress"}],
+    }}
+    data["instances"]["E3"]["history"] = {"erp": {"engagement_days_sold": [
+        {"date": "2026-02-10", "value": 6},
+    ]}}
+    clean = tmp_path / "history.json"
+    clean.write_text(json.dumps(data))
+    org = tmp_path / "history"
+    success(invoke("generate", ref, "--clean-instances", clean, "--conflict-plan",
+                   DATED_BOREA / "conflict-plan.json", "--out", org))
+    return ref, org
 
 
 @pytest.fixture

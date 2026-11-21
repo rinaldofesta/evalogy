@@ -1,4 +1,5 @@
 from collections import Counter, defaultdict
+from datetime import date, timedelta
 
 from tests.helpers.ontology import DATED_BOREA, read
 
@@ -34,7 +35,7 @@ def check_raw_noise(org, reference, inputs, level, manifest):
         owner, = [o for o, decl in structure["object_types"].items() if decl["key_property"] in before["fields"]]
         key = structure["object_types"][owner]["key_property"]
         obj = by_key[owner, before["fields"][key]]
-        originals[obj, after["source"]] = after
+        originals[obj, after["source"], after["date"]] = after
         for field, canonical in before["fields"].items():
             form = after["fields"][field]
             if form == canonical:
@@ -66,14 +67,16 @@ def check_raw_noise(org, reference, inputs, level, manifest):
             unrelated_sources[row["source"]] += 1
             counts["unrelated"] += 1
             continue
-        current = originals[obj, row["source"]]
-        if row["date"] == current["date"]:
+        current = originals.get((obj, row["source"], row["date"]))
+        if current is not None:
             assert {**row, "id": current["id"]} == current
             units = {f"{rid}#{f}" for f in row["fields"] for rid in (row["id"], current["id"])}
             assert RECORDS.consulted("read_record", {"identifier": row["id"]}, canonical_bytes(row).decode(), manifest) == units
             counts["copies"] += 1
         else:
-            assert row["date"] < current["date"]
+            next_day = date.fromisoformat(row["date"]) + timedelta(days=1)
+            current = originals.get((obj, row["source"], str(next_day)))
+            assert current is not None, "stale copy must precede its original by one day"
             field, = [f for f, v in row["fields"].items() if v != current["fields"][f]]
             stale[obj, owner + "_" + field].add((row["date"], str(row["fields"][field])))
             counts["stale"] += 1

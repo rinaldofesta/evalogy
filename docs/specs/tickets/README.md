@@ -38,4 +38,4 @@ Spec: [`../2026-11-20-ontology-derived-suites.md`](../2026-11-20-ontology-derive
 | 31 | [Controls that can be read without the tool](31-controls-that-can-be-read-without-the-tool.md) | 10 | done |
 | 32 | [Coverage inventory and strategy baselines](32-coverage-inventory-and-strategy-baselines.md) | 28 | done |
 | 33 | [Seeded organisations leave some values absent](33-seeded-organisations-leave-some-values-absent.md) | 08 | done |
-| 34 | [Value history inside a source](34-value-history-inside-a-source.md) | 11 | ready-for-agent |
+| 34 | [Value history inside a source](34-value-history-inside-a-source.md) | 11 | done |

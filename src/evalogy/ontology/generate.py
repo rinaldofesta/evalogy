@@ -9,6 +9,8 @@ from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from pydantic import Field
+
 from .formats import (
     SCOPE_ORDER,
     Artifact,
@@ -43,6 +45,7 @@ from .structure import (
 class PrivateManifest(Artifact):
     raw_records: dict[Identifier, list[Identifier]]
     lineage: list[LineageEntry]
+    stale_copies: dict[Identifier, Identifier] = Field(default_factory=dict, exclude_if=lambda copies: not copies)
 
 
 def _digest(data: bytes) -> str:
@@ -93,7 +96,8 @@ def _project_instances(
         fields = names[obj.object_type]
         raw_ids: list[str] = []
         manifest.raw_records[identifier] = raw_ids
-        for source, day in sorted(obj.dates.items()):
+        for source, day in ((s, d) for s in sorted(obj.dates) for d in obj.record_days(s)):
+            earlier = [day.isoformat()] if day != obj.dates[source] else []
             is_message = structure.sources[source].kind == "messages"
             properties = dict(obj.properties)
             binding = False
@@ -104,7 +108,8 @@ def _project_instances(
                         properties[name] = planned_value(entry)
                         binding = isinstance(entry, BindingValue)
             entries: list[tuple[str, str, Value, str | None]] = [
-                (name, fields[name], value, None) for name, value in sorted(properties.items())
+                (name, fields[name], value, None) for name, current in sorted(properties.items())
+                if (value := obj.value_on(source, name, day, current)) is not None
                 if ((name == key and not is_message) or source in structure.properties[name].sources)
                 and in_force_on(structure.properties[name].period, day)
             ]
@@ -125,7 +130,7 @@ def _project_instances(
                         stated = "the " + subject(linked, target=True)
                     else:
                         stated = _message_value(value)
-                    message_id = _digest(canonical_bytes(parts))
+                    message_id = _digest(canonical_bytes([*parts, *earlier]))
                     label = fields[name].replace("_", " ")
                     clause = f"The {label} of the {subject(identifier)} is {stated}."
                     raw_ids.append(message_id)
@@ -137,7 +142,7 @@ def _project_instances(
                     for element in message_elements:
                         manifest.lineage.append(LineageEntry(evidence_unit=message_id + "#1", element=element, clean_record=identifier))
             else:
-                record_id = _digest(canonical_bytes([salt, source, identifier]))
+                record_id = _digest(canonical_bytes([salt, source, identifier, *earlier]))
                 raw_ids.append(record_id)
                 record = StructuredRecord(id=record_id, source=source, date=day, binding=binding,
                                           fields={field: value for _, field, value, _ in entries})

@@ -48,6 +48,9 @@ _Avoid_: old version, outdated schema, ontology drift
 The dates between which an element of the ontology exists in the organisation, start included and end excluded.
 _Avoid_: version, lifecycle, validity (kept for the period in which a property value holds)
 
+**Value history**:
+The dated values one source recorded for one property of an object. A value holds from its recording day until the next value in that source or the end of the property's existence period.
+
 **Coverage**:
 The set of reference-ontology elements that a reduced, stale or built ontology holds. It decides which probes of the reference suite exist.
 _Avoid_: recall, completeness score

@@ -34,15 +34,23 @@ def identifies_rows(column: str, records: list[StructuredRecord]) -> bool:
     for row in records:
         if column in row.fields:
             groups[row.source, row.fields[column]].append(row)
-    for group in groups.values():
+    for (source, value), group in groups.items():
         latest = max(group, key=lambda r: r.date)
         for row in group:
             if row.fields == latest.fields:
                 continue
-            if ((latest.date - row.date).days != 1 or row.binding != latest.binding
-                    or row.fields.keys() != latest.fields.keys()
-                    or sum(v != latest.fields[k] for k, v in row.fields.items()) > 1):
+            if ((latest.date - row.date).days == 1 and row.binding == latest.binding
+                    and row.fields.keys() == latest.fields.keys()
+                    and sum(v != latest.fields[k] for k, v in row.fields.items()) == 1):
+                continue
+            others = [r for r in records if r.source != source]
+            if latest.date == row.date or not any(r.fields.get(column) == value for r in others):
                 return False
+            for field in row.fields.keys() & latest.fields.keys():
+                if row.fields[field] != latest.fields[field]:
+                    alternatives = {r.fields[field] for r in others if field in r.fields}
+                    if {row.fields[field], latest.fields[field]} <= alternatives:
+                        return False
     return True
 
 
@@ -122,7 +130,7 @@ def joined_rows(owner: str, named: list[StructuredRecord], field: str,
         object_id = owner.replace(" ", "_") + "_id"
         columns = set.intersection(*(set(r.fields) for r in anchors)) - {field}
         for column in sorted(columns, key=lambda c: (c != object_id, c)):
-            if column != object_id and not identifies_rows(column, [r for r in records if r in named or field in r.fields]):
+            if column != object_id and not identifies_rows(column, records):
                 continue
             keys = {r.fields[column] for r in anchors}
             if len(keys) == 1:

@@ -4,7 +4,15 @@ import json
 from decimal import Decimal
 from shutil import copytree
 
-from tests.helpers.ontology import DATED_BOREA, derive, invoke, read, success
+from tests.helpers.ontology import (
+    DATED_BOREA,
+    derive,
+    field_value,
+    invoke,
+    read,
+    recording_dates,
+    success,
+)
 
 from evalogy.models import Blueprint
 
@@ -17,7 +25,7 @@ def oracle_function(function, structure, instances, plan, identifier, day, gover
 
     def recorded(element, instance):
         period = element.get("period", {})
-        dates = instances[instance]["dates"]
+        dates = recording_dates(instances[instance], day)
         return (period.get("start", "") <= day < period.get("end", "~")
                 and any(period.get("start", "") <= when < period.get("end", "~") and when <= day
                         for source, when in dates.items() if source in element["sources"]
@@ -44,7 +52,7 @@ def oracle_function(function, structure, instances, plan, identifier, day, gover
             target_key = structure["object_types"][endpoints["to_type"]]["key_property"]
             target_values = {row["properties"][target_key] for dst, row in instances.items()
                              if row["object_type"] == endpoints["to_type"] and (forward or dst == identifier)
-                             and any(when <= day for when in row["dates"].values())}
+                             and recording_dates(row, day)}
             for src, row in instances.items():
                 if row["object_type"] != endpoints["from_type"] or (forward and src != identifier):
                     continue
@@ -58,13 +66,10 @@ def oracle_function(function, structure, instances, plan, identifier, day, gover
                     prop = structure["properties"][field]
                     period = prop.get("period", {})
                     for source in prop["sources"]:
-                        when = row["dates"].get(source)
+                        when = recording_dates(row, day).get(source)
                         if when is None or when > day or not period.get("start", "") <= when < period.get("end", "~"):
                             continue
-                        field_value = plan.get(src, {}).get(field, {}).get(source, row["properties"].get(field))
-                        if isinstance(field_value, dict):
-                            field_value = field_value["binding"]
-                        if field_value in target_values:
+                        if field_value(row, plan, src, field, source, day) in target_values:
                             return None
             targets = [dst if forward else src for src, dst in pairs]
         if op == "count":
@@ -77,6 +82,15 @@ def oracle_function(function, structure, instances, plan, identifier, day, gover
             decl = structure["properties"][prop]
             if structure["object_types"][row["object_type"]]["key_property"] == prop:
                 decl = {**decl, "sources": row["dates"]}
+            if any(prop in fields for fields in row.get("history", {}).values()) or (
+                prop in plan.get(target, {}) and any(obj.get("history") for obj in instances.values())
+            ):
+                held = {field_value(row, plan, target, prop, s, day) for s in recording_dates(row, day) if s in decl["sources"]}
+                held.discard(None)
+                if len(held) != 1 or not recorded(decl, target):
+                    return None
+                values.append(Decimal(str(held.pop())))
+                continue
             if prop in plan.get(target, {}) or prop not in row["properties"] or not recorded(decl, target):
                 return None
             values.append(Decimal(str(row["properties"][prop])))

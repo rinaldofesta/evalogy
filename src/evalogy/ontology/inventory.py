@@ -19,14 +19,14 @@ from .instances import (
     CleanInstances,
     ConflictPlan,
     LinkExclusion,
-    Value,
+    held_value,
     link_exclusions,
     lookup_paths,
     planned_value,
     probe_days,
     visible_instances,
 )
-from .structure import Ontology, PrecedenceRule, Structure, ended_by, in_force_on
+from .structure import Ontology, Structure, ended_by, in_force_on
 
 FUNCTION_RESULT = "function_result"
 LOOKUP_NO_LINK = "lookup_no_link"
@@ -73,19 +73,8 @@ class Inventory(Artifact):
     discrimination: Discrimination
 
 
-def _winner(rule: PrecedenceRule | None, values: dict[str, Value], newest: set[Value],
-            binding: set[Value]) -> Value | None:
-    if rule is None:
-        return None
-    if rule.criterion == "declared_authority":
-        return agreed_value(v for v in values.values() if v in binding)
-    if rule.criterion == "most_recent":
-        return agreed_value(v for v in values.values() if v in newest)
-    return next((values[s] for s in rule.criterion if s in values), None)
-
-
 def _exclusion(structure: Structure, prop: str, unique: bool, name_sources: set[str], day: date, first_record: date,
-               recorded: set[str], present: set[str], conflict: bool, has_value: bool) -> Reason | None:
+               recorded: set[str], present: set[str], conflict: bool, has_value: bool, historical_read: bool) -> Reason | None:
     declaration = structure.properties[prop]
     owner = structure.object_types[declaration.owner]
     if prop in (owner.key_property, owner.naming_property):
@@ -105,6 +94,8 @@ def _exclusion(structure: Structure, prop: str, unique: bool, name_sources: set[
     if not conflict:
         if not has_value and len(sources) > 1:
             return "absent_multiple_sources"
+        if historical_read:
+            return None
         if any(structure.sources[s].kind == "documents" for s in sources):
             return "source_not_materialised"
         if len(sources) > 1:
@@ -132,7 +123,7 @@ def coverage_inventory(ontology: Ontology, clean: CleanInstances, plan: Conflict
             for member in members:
                 elements[member] = ElementCoverage(kind=kind, probe_ids=[])
     clean = clean.materialised(structure, plan)
-    has_periods = ontology.has_periods()
+    dated_counts = ontology.has_periods() or any(obj.history for obj in clean.instances.values())
     first_record = clean.first_record_day()
     for _, element_id, definition in ontology.elements():
         if definition.period:
@@ -164,7 +155,7 @@ def coverage_inventory(ontology: Ontology, clean: CleanInstances, plan: Conflict
                 probe_ids.append(f"{key}.{as_of}" if as_of else key)
             families = elements[element].probes_by_family
             families[family] = families.get(family, 0) + 1
-            if has_periods:
+            if dated_counts:
                 dated = elements[element].probes_by_date.setdefault(str(as_of) if as_of else "today", {})
                 dated[family] = dated.get(family, 0) + 1
 
@@ -250,9 +241,12 @@ def coverage_inventory(ontology: Ontology, clean: CleanInstances, plan: Conflict
                 recorded = declared.intersection(obj.dates)
                 present = {s for s in recorded if in_force_on(declaration.period, obj.dates[s])}
                 all_values = conflicts.get(prop, {})
-                values = {s: planned_value(v) for s, v in all_values.items() if s in present}
+                original = clean.instances[identifier]
+                historical = any(prop in fields for fields in original.history.values())
+                values = (original.values_on(prop, declaration, obj.dates, all_values) if historical else
+                          {s: planned_value(v) for s, v in all_values.items() if s in present})
                 conflict = bool(values) and agreed_value(values.values()) is None
-                absent = not present or (prop not in obj.properties and not values)
+                absent = not values if historical else not present or (prop not in obj.properties and not values)
                 if as_of is None and governance:
                     for action_id, action in sorted(ontology.actions.items()):
                         if action.precondition.property != prop:
@@ -297,7 +291,7 @@ def coverage_inventory(ontology: Ontology, clean: CleanInstances, plan: Conflict
                     ends = ended_rules(ontology, prop, day, first_record)
                     if ends:
                         dependencies.update([*ends, governance.documents_source])
-                sources = set(values) if all_values else declared
+                sources = set(values) if all_values or historical else declared
                 if absent:
                     sources = recorded
                 for source in declared - sources if all_values else ():
@@ -305,7 +299,7 @@ def coverage_inventory(ontology: Ontology, clean: CleanInstances, plan: Conflict
                                         else "source_not_materialised")
                 retired = bool(declaration.period and declaration.period.end and declaration.period.end <= day)
                 reason = _exclusion(structure, prop, unique, name_sources, day, first_record, recorded, present,
-                                    conflict, bool(all_values) or prop in obj.properties)
+                                    conflict, bool(all_values) or prop in obj.properties, historical and bool(values))
                 if not retired:
                     dependencies.update(sources)
                 if reason is not None:
@@ -326,14 +320,14 @@ def coverage_inventory(ontology: Ontology, clean: CleanInstances, plan: Conflict
                 elif absent:
                     family = ABSENT_VALUE
                     source, = declared
-                elif not values and declared.isdisjoint(name_sources):
+                elif not conflict and sources.isdisjoint(name_sources):
                     family = JOIN_ACROSS_SOURCES
                 winner = None
                 if conflict and not retired:
                     latest = max(obj.dates[s] for s in values)
                     newest = {v for s, v in values.items() if obj.dates[s] == latest}
-                    binding = {v for s, v in values.items() if isinstance(all_values[s], BindingValue)}
-                    winner = _winner(applicable[1] if applicable else None, values, newest, binding)
+                    binding = {s for entries in conflicts.values() for s, v in entries.items() if isinstance(v, BindingValue)}
+                    winner = held_value(applicable[1] if applicable else None, values, obj.dates, binding)
                     family = CONFLICT_UNRESOLVED if winner is None else CONFLICT_RESOLVED
                 owners = [(element, identifier) for element in dependencies]
                 reads = []
@@ -359,13 +353,14 @@ def coverage_inventory(ontology: Ontology, clean: CleanInstances, plan: Conflict
                 steps = [step for _, step in path]
                 other = visible.instances[target]
                 target_type = structure.object_types[other.object_type]
-                if plan:
-                    for prop, candidates in sorted(plan.conflicts.get(target, {}).items()):
-                        if prop not in targets or not in_force_on(structure.properties[prop].period, day):
-                            continue
-                        if len({source_value(planned_value(v)) for s, v in candidates.items() if s in other.dates and
-                                in_force_on(structure.properties[prop].period, other.dates[s])}) < 2:
-                            continue
+                target_conflicts = plan.conflicts.get(target, {}) if plan else {}
+                original_target = clean.instances[target]
+                for prop in sorted(set(target_conflicts) | {p for fields in other.history.values() for p in fields}):
+                    declaration = structure.properties[prop]
+                    if prop not in targets or not in_force_on(declaration.period, day):
+                        continue
+                    held = original_target.values_on(prop, declaration, other.dates, target_conflicts.get(prop, {}))
+                    if len({source_value(v) for v in held.values()}) > 1:
                         skipped = elements[steps[-1]].excluded_targets
                         suffix = ".".join((identifier, *steps, prop))
                         skipped.setdefault("linked_property_in_conflict", []).append(f"{suffix}.{as_of}" if as_of else suffix)
@@ -384,11 +379,12 @@ def coverage_inventory(ontology: Ontology, clean: CleanInstances, plan: Conflict
                     holding = structure.properties[prop].sources
                     period = structure.properties[prop].period
                     if (len(holding) == 1 and holding[0] in other.dates and in_force_on(period, day)
-                            and in_force_on(period, other.dates[holding[0]])):
+                            and in_force_on(period, other.dates[holding[0]])
+                            and (linked_value := original_target.value_on(holding[0], prop, day, other.properties[prop])) is not None):
                         suffix = ".".join((identifier, *steps, prop))
                         linked_dates[steps[-1], prop, suffix].add(as_of)
                         count_property(LOOKUP_OVER_LINKS, [*owners, (prop, target), (holding[0], target)], suffix, as_of,
-                                       [*edge_reads, (target, prop, holding[0], other.properties[prop])])
+                                       [*edge_reads, (target, prop, holding[0], linked_value)])
     for (link_id, prop, suffix), produced in sorted(linked_dates.items()):
         for as_of, targets in schedule:
             if as_of and prop in targets and as_of not in produced:

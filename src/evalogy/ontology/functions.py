@@ -7,7 +7,7 @@ from decimal import Decimal, localcontext
 from fractions import Fraction
 from typing import Literal
 
-from .instances import CleanInstances, ConflictPlan, Value, planned_value
+from .instances import CleanInstances, ConflictPlan, Value
 from .structure import (
     Binary,
     Count,
@@ -77,14 +77,17 @@ def function_result(ontology: Ontology, clean: CleanInstances, plan: ConflictPla
     operands = 0
     results = []
 
+    dates = {i: obj.dates_on(day) for i, obj in clean.instances.items()}
+    has_history = any(obj.history for obj in clean.instances.values())
+
     def source_for(obj_id: str, element: str) -> str | None:
         obj = clean.instances[obj_id]
         decl = structure.properties[element] if element in structure.properties else structure.links[element]
         sources = set(decl.sources)
         if element == structure.object_types[obj.object_type].key_property:
             sources.update(s for s in obj.dates if structure.sources[s].kind == "records")
-        return min((s for s in sources if s in obj.dates and obj.dates[s] <= day
-                    and structure.sources[s].kind != "documents" and in_force_on(decl.period, obj.dates[s])), default=None)
+        return min((s for s in sources if s in dates[obj_id]
+                    and structure.sources[s].kind != "documents" and in_force_on(decl.period, dates[obj_id][s])), default=None)
 
     def ambiguous_traversal(term: Traversal) -> FunctionExclusion | None:
         link = structure.links[term.link]
@@ -105,10 +108,8 @@ def function_result(ontology: Ontology, clean: CleanInstances, plan: ConflictPla
             for field in obj.properties.keys() | conflicts.keys():
                 if field == structure.object_types[link.from_type].key_property or source_for(origin, field) is None:
                     continue
-                disputed = {planned_value(entry) for src, entry in conflicts.get(field, {}).items()
-                          if src in obj.dates and obj.dates[src] <= day
-                          and in_force_on(structure.properties[field].period, obj.dates[src])}
-                if obj.properties.get(field) in possible_keys or disputed.intersection(possible_keys):
+                values = obj.values_on(field, structure.properties[field], dates[origin], conflicts.get(field, {}))
+                if possible_keys.intersection(values.values()):
                     return "ambiguous_public_join"
         return None
 
@@ -149,10 +150,19 @@ def function_result(ontology: Ontology, clean: CleanInstances, plan: ConflictPla
             return "value_retired" if prop.period and prop.period.end and prop.period.end <= day else "property_not_started"
         values = []
         for other in reached:
-            if plan and term.property in plan.conflicts.get(other, {}):
-                return "value_in_conflict"
-            value = clean.instances[other].properties.get(term.property)
-            source = source_for(other, term.property)
+            obj = clean.instances[other]
+            disputed = plan.conflicts.get(other, {}).get(term.property, {}) if plan else {}
+            if (disputed and has_history) or any(term.property in fields for fields in obj.history.values()):
+                held = obj.values_on(term.property, prop, dates[other], disputed)
+                if len(set(held.values())) > 1:
+                    return "value_in_conflict"
+                source = min(held, default=None)
+                value = held.get(source) if source is not None else None
+            else:
+                if disputed:
+                    return "value_in_conflict"
+                value = obj.properties.get(term.property)
+                source = source_for(other, term.property)
             if value is None or source is None:
                 return "value_absent"
             reads.add((other, term.property, source, value))
