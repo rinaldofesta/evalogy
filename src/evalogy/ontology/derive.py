@@ -1,6 +1,5 @@
 """Derive property probes from an organisation and its ontology."""
 
-import hashlib
 import json
 import re
 from collections import Counter
@@ -23,7 +22,7 @@ from evalogy.models import (
     ResolutionRule,
 )
 
-from . import applicable_precedence_rule, ended_rules, read_document, rule_context
+from . import applicable_precedence_rule, ended_rules, rule_context
 from .actions import (
     ACTION_PERFORMED,
     ACTION_REFUSED_PRECONDITION,
@@ -31,9 +30,8 @@ from .actions import (
     ActionTargets,
     action_roles,
 )
-from .formats import SCOPE_ORDER, Artifact, LineageEntry, canonical_bytes
+from .formats import SCOPE_ORDER, LineageEntry
 from .functions import FieldRead, function_question, function_result
-from .generate import project_organisation, raw_files
 from .identity import identity_witnesses
 from .instances import (
     CleanInstance,
@@ -58,15 +56,11 @@ from .inventory import (
     Inventory,
     coverage_inventory,
 )
-from .noise import Noise, NoiseEffects, apply_noise, property_contract
+from .noise import NoiseEffects, property_contract
+from .organisation import verify_organisation
 from .structure import Lookup, Ontology, in_force_on
 
 DERIVER_VERSION = "16"
-
-
-class OrganisationDigests(Artifact):
-    ontology: str
-    digests: dict[str, str]
 
 
 def _asked_by(role: str, question: str) -> str:
@@ -85,36 +79,6 @@ def _dependencies_with_sources(probe: Probe, sources: dict[str, str | None]) -> 
         if source not in dependencies:
             dependencies.append(source)
     return dependencies
-
-
-def _verified_files(directory: Path, ontology: Ontology) -> tuple[dict[str, bytes], str]:
-    receipt = OrganisationDigests.model_validate(read_document(directory / "private/digests.json"))
-    if receipt.ontology != ontology.digest():
-        raise ValueError("ontology digest differs from the generated organisation")
-    files = {}
-    digests = {}
-    names = ["clean/instances.json", "raw/records/records.json", "private/manifest.json"]
-    for name in ("private/salt.json", "raw/today.json"):
-        if name not in receipt.digests:
-            raise ValueError(f"missing {name} in receipt: regenerate the organisation")
-        names.append(name)
-    documents = "raw/documents/documents.json"
-    for name in (documents, "raw/messages/messages.json", "private/conflict-plan.json", "private/noise.json"):
-        path = directory / name
-        if name in receipt.digests or path.exists() or path.is_symlink():
-            names.append(name)
-    for name in names:
-        try:
-            files[name] = (directory / name).read_bytes()
-        except OSError as exc:
-            raise ValueError(f"cannot read {directory / name}: {exc.strerror}") from exc
-        digests[name] = hashlib.sha256(files[name]).hexdigest()
-        if digests[name] != receipt.digests.get(name):
-            raise ValueError(f"digest mismatch: {name}")
-    digest = hashlib.sha256(canonical_bytes(digests)).hexdigest()
-    if receipt.digests != {**digests, "organisation": digest}:
-        raise ValueError("organisation digest mismatch")
-    return files, digest
 
 
 def _conflict_probe(
@@ -250,39 +214,21 @@ def _action_probes(
 
 
 def derive_with_inventory(ontology: Ontology, directory: Path) -> tuple[Blueprint, int, Inventory]:
-    files, digest = _verified_files(directory, ontology)
+    org = verify_organisation(ontology, directory)
     structure = ontology.structure
-    clean = CleanInstances.model_validate_json(files["clean/instances.json"])
-    plan_data = files.get("private/conflict-plan.json")
-    plan = ConflictPlan.model_validate_json(plan_data) if plan_data is not None else None
-    salt = json.loads(files["private/salt.json"])
-    if not isinstance(salt, str) or not re.fullmatch(r"[0-9a-f]{64}", salt):
-        raise ValueError("private/salt.json: expected a 256-bit hexadecimal salt")
-    records, documents, messages, manifest = project_organisation(ontology, clean, plan, salt)
-    if not records and not messages:
-        raise ValueError("organisation has no raw records to derive a suite from")
-    # Only the original lineage identifies the units that a probe requires at every noise level.
-    lineage = list(manifest.lineage)
-    noise = Noise.model_validate_json(files["private/noise.json"]) if "private/noise.json" in files else None
-    if noise and noise.canonical_bytes() != files["private/noise.json"]:
-        raise ValueError("noise settings differ from the canonical generation metadata")
-    effects = apply_noise(noise, ontology, clean, salt, records, manifest, plan) if noise else NoiseEffects()
-    if raw_files(records, documents, messages, clean.today) != {path: data for path, data in files.items() if path.startswith("raw/")}:
-        raise ValueError("raw data is not what the clean instances and the conflict plan generate")
-    if files["private/manifest.json"] != canonical_bytes(manifest.model_dump(mode="json", exclude_none=True)):
-        raise ValueError("manifest differs from the generated lineage")
+    clean, plan, effects = org.clean, org.plan, org.effects
     claims = [
         Claim(claim_id=f"{record.id}#{field}", subject=record.id, predicate=field, value=value,
               silo="records", binding=True if record.binding else None, source=record.source,
               duplicate_of=f"{effects.duplicates[record.id]}#{field}" if record.id in effects.duplicates else None,
               asserted_at=record.date.isoformat(), render=Render(as_=RenderAs.field))
-        for record in records for field, value in record.fields.items()
+        for record in org.records for field, value in record.fields.items()
     ]
     claims.extend(
         Claim(claim_id=f"{doc.id}#{n}", subject=doc.id, predicate=str(n), value=clause,
               silo=silo, binding=True if doc.binding else None, source=doc.source, asserted_at=doc.date.isoformat(),
               render=Render(as_=RenderAs.prose, template="{value}"))
-        for silo, corpus in (("documents", documents), ("messages", [m.record for m in messages]))
+        for silo, corpus in (("documents", org.documents), ("messages", [m.record for m in org.messages]))
         for doc in corpus for n, clause in enumerate(doc.clauses, 1)
     )
     for name, action in sorted(ontology.actions.items()):
@@ -297,7 +243,7 @@ def derive_with_inventory(ontology: Ontology, directory: Path) -> tuple[Blueprin
     by_unit = {claim.claim_id: claim for claim in claims}
     for unit, value in effects.canonical.items():
         by_unit[unit] = by_unit[unit].model_copy(update={"value": value})
-    for message in messages:
+    for message in org.messages:
         unit = message.record.id + "#1"
         by_unit[unit] = by_unit[unit].model_copy(update={"value": message.value})
     probes = []
@@ -307,12 +253,12 @@ def derive_with_inventory(ontology: Ontology, directory: Path) -> tuple[Blueprin
     for as_of, targets in probe_days(ontology, clean):
         day = as_of or clean.today
         visible = visible_instances(structure, clean, day)
-        variants, omitted = _probes_on(ontology, clean, visible, plan, as_of, targets, by_unit, lineage, first_record, effects)
+        variants, omitted = _probes_on(ontology, clean, visible, plan, as_of, targets, by_unit, org.original_lineage, first_record, effects)
         probes.extend(variants)
         if as_of is None:
             skipped = omitted
-    derivation = Derivation(ontology_digest=ontology.digest(), organisation_digest=digest,
-                            deriver_version=DERIVER_VERSION, noise=noise.level if noise else 0, today=clean.today.isoformat())
+    derivation = Derivation(ontology_digest=ontology.digest(), organisation_digest=org.digest,
+                            deriver_version=DERIVER_VERSION, noise=org.noise_level, today=clean.today.isoformat())
     return Blueprint(claims=claims, probes=probes, derivation=derivation), skipped, coverage_inventory(ontology, clean, plan)
 
 

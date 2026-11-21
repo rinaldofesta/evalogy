@@ -74,6 +74,8 @@ def _project_instances(
     names = {owner: structure.field_names(owner) for owner in structure.object_types}
     subjects = {i: obj.properties.get(structure.object_types[obj.object_type].naming_property)
                 for i, obj in clean.instances.items()}
+    record_types = {obj.object_type for obj in clean.instances.values()
+                    if any(structure.sources[s].kind == "records" for s in obj.dates)}
     counts = Counter((obj.object_type, str(subjects[i])) for i, obj in clean.instances.items())
 
     def subject(i: str, *, target: bool = False) -> str:
@@ -129,7 +131,10 @@ def _project_instances(
                     raw_ids.append(message_id)
                     message = ClauseRecord(id=message_id, source=source, date=day, binding=binding, clauses=[clause])
                     messages.append(ProjectedMessage(message, value))
-                    for element in (name, source):
+                    message_elements = [name, source]
+                    if obj.object_type not in record_types:
+                        message_elements.append(obj.object_type)
+                    for element in message_elements:
                         manifest.lineage.append(LineageEntry(evidence_unit=message_id + "#1", element=element, clean_record=identifier))
             else:
                 record_id = _digest(canonical_bytes([salt, source, identifier]))
@@ -201,7 +206,15 @@ def _governance_documents(
         if isinstance(element, (Property, Link)) and element.period and element.period.end
         if not (isinstance(element, Property) and first_day is not None and ended_by(element.period, first_day))
     ]
+    beginnings = [
+        (name, element.owner if isinstance(element, Property) else element.from_type, element.period.start)
+        for _, name, element in structure.elements()
+        if isinstance(element, (Property, Link)) and element.period and element.period.start
+        if first_day is None or not ended_by(element.period, first_day)
+    ]
     if governance is None:
+        if beginnings:
+            raise ValueError(f"{beginnings[0][0]}.period.start: announcement requires a governance documents source")
         if ontology.actions:
             raise ValueError("actions require a governance documents source")
         if retirements:
@@ -225,7 +238,7 @@ def _governance_documents(
             manifest.lineage.append(LineageEntry(evidence_unit=unit, element=element))
 
     rules = governance.precedence_rules
-    if rules or governance.permissions or ontology.actions:
+    if rules or governance.roles or governance.permissions or ontology.actions:
         if first_day is None:
             raise ValueError("cannot date the governance document: organisation has no raw records")
         first = document("precedence_rules", first_day)
@@ -242,8 +255,8 @@ def _governance_documents(
             doc = document(f"{name}@start", later_start) if later_start else first
             elements = [name]
             replaced = ends.get((rule.scope_id, start)) if start else None
-            clause = _rule_clause(rule, phrase, later_start)
-            if later_start:
+            clause = _rule_clause(rule, phrase, start)
+            if start:
                 elements.append(f"{name}@start")
             if replaced:
                 clause += f" This replaces the earlier rule for {phrase}."
@@ -259,6 +272,8 @@ def _governance_documents(
             if phrases:
                 clause += " except: " + ", ".join(phrases)
             add_clause(first, clause + ".", name, permission.role)
+        for role in sorted(governance.roles.keys() - {p.role for p in governance.permissions.values()}):
+            add_clause(first, f'The organisation has the role "{role}".', role)
         for name, action in sorted(ontology.actions.items()):
             prefix = f'The action "{name.replace("_", " ")}" may be performed'
             field = structure.field_name(action.owner, action.precondition.property).replace("_", " ")
@@ -268,10 +283,15 @@ def _governance_documents(
             allowed = {p.role: key for key, p in governance.permissions.items() if name in p.actions}
             who = "only by: " + ", ".join(sorted(allowed)) if allowed else "by nobody"
             add_clause(first, f"{prefix} {who}.", name, *sorted(allowed.values()))
+    recorded = {entry.element for entry in manifest.lineage}
+    for name, owner, start_day in sorted(beginnings):
+        phrase = _field_phrase(structure, owner, name)
+        doc = document(f"{name}@start", start_day)
+        add_clause(doc, f"The {phrase} is recorded from {start_day}.", f"{name}@start", *([] if name in recorded else [name]))
     for name, owner, end in sorted(retirements):
         phrase = _field_phrase(structure, owner, name)
         doc = document(f"{name}@end", end)
-        add_clause(doc, f"The {phrase} is retired from {end}. It is no longer recorded.", f"{name}@end")
+        add_clause(doc, f"The {phrase} is retired from {end}. It is no longer recorded.", f"{name}@end", *([] if name in recorded else [name]))
     return sorted(documents, key=lambda doc: (doc.date, doc.id))
 
 

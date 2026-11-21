@@ -82,7 +82,10 @@ def _lineage_element(value: str) -> str:
     return value
 
 
-class LineageEntry(Artifact):
+class BuiltLineageEntry(Artifact):
     evidence_unit: EvidenceUnit
     element: Annotated[str, AfterValidator(_lineage_element)]
+
+
+class LineageEntry(BuiltLineageEntry):
     clean_record: Identifier | None = None

@@ -8,7 +8,9 @@ from functools import partial
 from shutil import copytree
 
 import pytest
+from tests.helpers.builder import PerfectBuilder
 from tests.helpers.functions import build_function_case
+from tests.helpers.noise import borea_inputs
 from tests.helpers.ontology import BOREA, DATED_BOREA, derive, invoke, success, write_ontology
 from tests.helpers.restricted import build_stored_run
 
@@ -136,3 +138,12 @@ def condition_suite(dated_case, tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     return dated_case[0]
+
+
+@pytest.fixture
+def comparison_case(tmp_path, request):
+    seed, level = getattr(request, "param", (None, 0))
+    ref = DATED_BOREA / "ontology"
+    org = tmp_path / "org"
+    success(invoke("generate", ref, *borea_inputs(seed), "--noise", level, "--out", org))
+    return ref, org, PerfectBuilder(ref, org), tmp_path / "built"

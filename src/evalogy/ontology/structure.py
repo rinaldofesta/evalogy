@@ -8,7 +8,7 @@ from collections.abc import Iterator, Mapping
 from datetime import date
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, Field, HttpUrl, model_validator
+from pydantic import AfterValidator, Field, HttpUrl, ValidationInfo, model_validator
 
 from evalogy.models import SAFE_NAME
 
@@ -414,7 +414,10 @@ class Ontology(Artifact):
                     yield f"governance.json: {group}.{name}", name, element
 
     @model_validator(mode="after")
-    def _check_elements(self) -> Ontology:
+    def _check_elements(self, info: ValidationInfo) -> Ontology:
+        built = info.context == "built"
+        if built and (self.public_source_log.public_sources or self.public_source_log.modelling_choices):
+            raise ValueError("public_source_log.json: a built ontology requires an empty public-source log")
         elements: dict[str, Element] = {}
         for location, name, element in self.elements():
             if name in elements:
@@ -433,7 +436,7 @@ class Ontology(Artifact):
                 raise ValueError(f"{location}: {choice!r} also cites a public source")
         choices = set(self.public_source_log.modelling_choices)
         for location, name, element in self.elements():
-            if element.public_source is None and name not in choices:
+            if not built and element.public_source is None and name not in choices:
                 raise ValueError(f"{location}: needs a public source or a modelling choice")
         if self.governance is not None:
             self.governance.validate_structure(self.structure)

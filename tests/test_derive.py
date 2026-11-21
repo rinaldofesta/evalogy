@@ -849,7 +849,7 @@ def test_rule_ended_by_first_record(tmp_path, end, start):
     assert docs[0]["date"] == first
     rate_clauses = [(d["date"], c) for d in docs for c in d["clauses"] if "day rate eur" in c and "when sources disagree" in c]
     (day, clause), = rate_clauses
-    opening = "For" if start <= first else f"From {start}, for"
+    opening = f"From {start}, for"
     assert day == max(first, start)
     assert clause.startswith(opening + " the day rate eur") and "in this order: erp, crm" in clause
     lineage = json.loads((org / "private/manifest.json").read_bytes())["lineage"]

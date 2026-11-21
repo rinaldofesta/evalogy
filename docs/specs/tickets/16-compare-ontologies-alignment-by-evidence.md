@@ -13,11 +13,11 @@
 
 **Blocked by:** 05 (Generate an organisation: clean instances, raw records, private manifest)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Similarity is the overlap of evidence units after clean records are expanded to the raw records they stand for.
-- [ ] The assignment is one to one and maximises total similarity; a case where taking the largest pair first is worse is tested.
-- [ ] Ties and best matches closer than the margin are reported as ambiguous and are not found.
-- [ ] Split and merged elements are reported and are not found.
-- [ ] An ontology compared with itself is fully found; renaming every element and reordering the files change nothing, also where similarities tie.
-- [ ] Threshold and margin are parameters with no default hidden in the code.
+- [x] Similarity is the overlap of evidence units after clean records are expanded to the raw records they stand for.
+- [x] The assignment is one to one and maximises total similarity; a case where taking the largest pair first is worse is tested.
+- [x] Ties and best matches closer than the margin are reported as ambiguous and are not found.
+- [x] Split and merged elements are reported and are not found.
+- [x] An ontology compared with itself is fully found; renaming every element and reordering the files change nothing, also where similarities tie.
+- [x] Threshold and margin are parameters with no default hidden in the code.

@@ -249,9 +249,12 @@ def test_readers_use_only_the_asker_and_public_policy(borea, tmp_path, monkeypat
     suite = Blueprint.model_validate_json(path.read_bytes())
     doc, = json.loads((org / "raw/documents/documents.json").read_bytes())
     assert doc["clauses"] == ["A reader may be told every property except: the account owner of a client, "
-                              "the billing contact of a client, the day rate eur of an engagement, the days sold of an engagement."]
+                              "the billing contact of a client, the day rate eur of an engagement, the days sold of an engagement.",
+                              'The organisation has the role "auditor".']
     lineage = json.loads((org / "private/manifest.json").read_bytes())["lineage"]
-    assert all(entry["element"] != "auditor" for entry in lineage)
+    assert [entry for entry in lineage if entry["element"] == "auditor"] == [
+        {"element": "auditor", "evidence_unit": doc["id"] + "#2"},
+    ]
     inputs = oracle_inputs(org, borea)
     check_truth(suite.probes, *inputs)
     check_inventory(suite.probes, *inputs)

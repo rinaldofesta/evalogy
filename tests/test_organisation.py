@@ -94,9 +94,9 @@ def test_worked_example_records(tmp_path):
         "clauses": [
             "A rule about one property applies before a rule about every property of an object type, "
             "which applies before a rule about every property. When no rule applies to a property, no source decides.",
-            "For the payment terms days of a client, when sources disagree, take the value of the first of these "
+            "From 2026-01-01, for the payment terms days of a client, when sources disagree, take the value of the first of these "
             "sources that records one, in this order: erp, crm. A source that is not in this list never decides.",
-            "For the day rate eur of an engagement, when sources disagree, the most recently recorded value holds. "
+            "From 2026-01-01, for the day rate eur of an engagement, when sources disagree, the most recently recorded value holds. "
             "If the latest date is shared by sources with different values, no value holds.",
             "A partner may be told every property.",
             "A consultant may be told every property except: the day rate eur of an engagement.",
@@ -576,12 +576,12 @@ def test_replacement_before_first_record_is_the_only_initial_rule_for_its_scope(
     policy, = read(org / "raw/documents/documents.json")
     assert policy["date"] == "2026-01-10"
     assert len(policy["clauses"]) == 3
-    assert policy["clauses"][2].startswith("For the day rate eur of an engagement, ")
+    assert policy["clauses"][2].startswith("From 2026-01-05, for the day rate eur of an engagement, ")
     assert "replaces" not in policy["clauses"][2]
     unit = policy["id"] + "#3"
     lineage = read(org / "private/manifest.json")["lineage"]
     assert {e["element"] for e in lineage if e["evidence_unit"] == unit} == {
-        "revision", "handbook",
+        "revision", "revision@start", "handbook",
     }
 
 
@@ -668,7 +668,7 @@ def test_refusal_phrase_cannot_be_a_recorded_text_value(tmp_path, in_plan):
 
 @pytest.mark.parametrize(("fixture", "digest"), [
     (BOREA, "b9420977002a15c96221e9aa64c9db63e81bb03b0873b76fa601e60d3bb607fe"),
-    (DATED_BOREA, "21a7e5d02c37330c4a4fcb2ebeb4663025dc7cb127e3ca78c93cd979615ba1bd"),
+    (DATED_BOREA, "08b93a8f1e38cbe4cdc8ce6a5af89821b72435be649ad611588c0ff2bf08eeb5"),
 ])
 @pytest.mark.parametrize("options", [[], ["--noise", 0]])
 def test_authored_borea_preserves_organisation_bytes(fixture, digest, tmp_path, options):

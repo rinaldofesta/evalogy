@@ -496,6 +496,43 @@ def ontology_generate(
             typer.echo(f"{name}: {digest}")
 
 
+@ontology_app.command("compare")
+@_guard
+def ontology_compare(
+    reference: Path = typer.Argument(..., metavar="REFERENCE"),
+    organisation: Path = typer.Argument(..., metavar="ORGANISATION"),
+    built: Path = typer.Argument(..., metavar="BUILT"),
+    threshold: str = typer.Option(..., "--threshold"),
+    margin: str = typer.Option(..., "--margin"),
+    out: Path | None = typer.Option(None, "--out"),
+    json_output: bool = typer.Option(False, "--json"),
+) -> None:
+    """Measure the reference elements recovered by a built ontology."""
+    from fractions import Fraction
+
+    from evalogy.ontology import load_ontology
+    from evalogy.ontology.built import load_built
+    from evalogy.ontology.comparison import compare_ontologies
+    from evalogy.ontology.organisation import verify_organisation
+
+    try:
+        t, m = Fraction(threshold), Fraction(margin)
+        ontology = load_ontology(reference)
+        org = verify_organisation(ontology, organisation)
+        report = compare_ontologies(ontology, org, load_built(built), threshold=t, margin=m)
+        if out is not None:
+            with out.open("x", encoding="utf-8") as stream:
+                stream.write(report.model_dump_json(indent=2) + "\n")
+    except FileExistsError:
+        raise SpecError("comparison output must be a new file") from None
+    except (ValueError, ZeroDivisionError, OSError) as exc:
+        raise SpecError(scrub_error(str(exc))) from None
+    if json_output:
+        _print_json(report.model_dump())
+    else:
+        typer.echo(report.render())
+
+
 @ontology_app.command("derive")
 @_guard
 def ontology_derive(

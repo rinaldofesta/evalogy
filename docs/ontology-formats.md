@@ -4,7 +4,7 @@ Validate an ontology directory with `evalogy ontology validate PATH --json`. On 
 
 ## Ontology directory
 
-Every ontology has two required UTF-8 JSON objects, `structure.json` and `public_source_log.json`. The optional files are `governance.json` for rules and permissions and `behaviour.json` for functions and actions. Extra files, unknown fields and repeated JSON keys are errors. The [Borea Advisory ontology](../tests/fixtures/borea/ontology/) is a complete example.
+Every reference ontology has two required UTF-8 JSON objects, `structure.json` and `public_source_log.json`. The optional files are `governance.json` for rules and permissions and `behaviour.json` for functions and actions. Extra files, unknown fields and repeated JSON keys are errors. The [Borea Advisory ontology](../tests/fixtures/borea/ontology/) is a complete example.
 
 In `structure.json`, each of the four maps below is keyed by element identifier. An identifier starts with an ASCII letter or digit. The remaining characters may also include hyphens and underscores. An identifier occurs only once across structure, governance and behaviour.
 
@@ -93,7 +93,7 @@ A permission's optional `actions` list names the declared actions its role may p
 
 ## Public-source log
 
-Every element must either cite an entry in `public_source_log.json` through its `public_source` field or appear under `modelling_choices` in that log. Each cited entry gives an HTTP or HTTPS URL, the calendar date it was read, and its licence. Record a modelling choice by listing the element identifier under `modelling_choices`. An element that cites a public source cannot also be listed as a modelling choice.
+Every reference element must either cite an entry in `public_source_log.json` through its `public_source` field or appear under `modelling_choices` in that log. Each cited entry gives an HTTP or HTTPS URL, the calendar date it was read, and its licence. Record a modelling choice by listing the element identifier under `modelling_choices`. An element that cites a public source cannot also be listed as a modelling choice.
 
 ```json
 {
@@ -237,7 +237,7 @@ The <link label> of the <owner type> named "<name>" is the <target type> named "
 
 Labels and types use spaces for underscores. Names are JSON-quoted. A missing owner name or a target name that is missing or shared within its type uses `with key <key value>` with its typed JSON key. Numbers use their recorded spelling. Text beginning with a digit, minus sign, double quote or `the `, or containing nonprintable characters, is JSON-quoted so the reader can distinguish it from a number or a link.
 
-The manifest maps each raw field to its property or link. The key field also instantiates the object type and the recording source. Each entry names the private instance in `clean_record`. A supplied file can omit values across the whole organisation, as the period-free Borea fixture does with the discount. Such a value contributes no evidence.
+The manifest maps each raw field to its property or link. The key field also instantiates the object type and the recording source. For an object type observed only in messages, its subject clauses witness its type. Each entry names the private instance in `clean_record`. A supplied file can omit values across the whole organisation, as the period-free Borea fixture does with the discount. Such a value contributes no evidence.
 
 The governance document uses the existing `ClauseRecord` format with no title. Its ID hashes the canonical JSON array `[salt, "governance", documents_source, "precedence_rules"]` using SHA-256. Its date is the earliest materialised record or message date. Generating rules or permissions therefore requires at least one dated record.
 
@@ -247,13 +247,13 @@ Clause 1 reads “A rule about one property applies before a rule about every pr
 - `For <scope phrase>, when sources disagree, the value of the record that declares itself binding holds, whatever its date. If no record is binding, or binding records hold different values, no value holds.`
 - `For <scope phrase>, when sources disagree, the most recently recorded value holds. If the latest date is shared by sources with different values, no value holds.`
 
-Permission clauses follow the initial rules, in permission identifier order. Each clause names the role and lists any exceptions in lexical order by rendered phrase. Permissions alone also produce a document. Its first clause then states the first permission. A permission clause has lineage to the permission, its role and the documents source. A role without a permission has no clause.
+Permission clauses follow the initial rules, in permission identifier order. Each clause names the role and lists any exceptions in lexical order by rendered phrase. Permissions alone also produce a document. Its first clause then states the first permission. A permission clause has lineage to the permission, its role and the documents source. A role without a permission gets a separate clause stating that the organisation has that role.
 
 The manifest links all clauses to the documents source and each numbered rule clause to its rule. These entries omit `clean_record`. Only records projected from an instance appear under that instance in `raw_records`.
 
-A rule starting later gets its own document on its start day. Its clause begins with `From <start>, for <scope phrase>, when sources disagree, ...`. When a rule of the same scope ends that day, append `This replaces the earlier rule for <scope phrase>.` The clause states the new rule and witnesses both boundaries. A rule already in force on the first record day uses the undated template in the initial policy. A rule ending on or before that day has no document clause or lineage for itself or its boundaries. An end without a successor gets its own document on the end day with `From <end>, the rule for <scope phrase> no longer applies.`
+A rule starting later gets its own document on its start day. Its clause begins with `From <start>, for <scope phrase>, when sources disagree, ...`. When a rule of the same scope ends that day, append `This replaces the earlier rule for <scope phrase>.` The clause states the new rule and witnesses both boundaries. A rule already in force on the first record day states its declared start in the initial policy using the same dated prefix. The clause also witnesses its start. A rule ending on or before that day has no document clause or lineage for itself or its boundaries. An end without a successor gets its own document on the end day with `From <end>, the rule for <scope phrase> no longer applies.`
 
-A property retired on or before the first record day has no retirement announcement, field evidence or retirement probes. A later property retirement or a link retirement requires a governance documents source, even with an empty rule map. Its document is dated the end day and contains `The <field label> of <article> <owner> is retired from <end>. It is no longer recorded.` Its clause witnesses the field's end. A field start only affects record projection. Each separate announcement hashes the same ID array as the first governance document with its boundary identifier in the last position.
+A property retired on or before the first record day has no retirement announcement, field evidence or retirement probes. A later property retirement or a link retirement requires a governance documents source, even with an empty rule map. Its document is dated the end day and contains `The <field label> of <article> <owner> is retired from <end>. It is no longer recorded.` Its clause witnesses the field's end. An observable property or link start requires a governance document on its start day. Its clause says `The <field label> of <article> <owner> is recorded from <start>.` If no field or message records a property or link, its boundary announcements also witness the element itself. Each separate announcement hashes the same ID array as the first governance document with its boundary identifier in the last position.
 
 **Borea and the worked example.** The eleven CRM and ERP records reproduce the tables, including the 5 percent discount on E1's March 10 CRM record. The handbook contains the scope order, R1, R2, P1 and P2 on January 10, the discount retirement on April 1 (d-04), and R3 replacing R2 on July 1 (d-05). The first document uses the earliest record date, January 10, in place of January 1. Documents use fixed template wording and salted IDs. The initial document incorporates the confidentiality policy of d-02. Clauses 6 and 7 encode the closing procedure of d-03. The only chat message, m-01, is dated 2026-01-19 and reads `The status of the engagement named "Route study" is delivered.` It agrees with the CRM, so it adds no status question. All 35 probe IDs are preserved. The partner action on E3 uses the chat message’s first clause in place of the CRM status field. Its CRM title supplies the key for the call. The E3 role refusal and retirement probes use the chat message to identify Route study.
 
@@ -466,6 +466,43 @@ The three-source asset test ontology has one declared-authority rule. On seed 38
 Reading a document or message credits its clauses as consulted. This shows the agent opened the evidence. Whether it applied a clause is a separate question. The `read_all_apply_none` score measures how far opening everything and taking the first source goes on this suite.
 
 With `--json` the command prints `strategies`, `attempts` and `evidence`. Each strategy reports `passed`, `total`, `pass_rate`, family failure counts with family denominators, and cause counts with `total` as their denominator. `failures` maps each failed probe ID to its scorer cause. Optional `--out` saves the report as a new JSON file in either output mode. A failed reference strategy reports a suite or scorer defect with its failed probes and exits 3. An empty suite has no pass rate and also exits 3.
+
+## Built ontologies and comparison
+
+```sh
+evalogy ontology compare reference organisation built --threshold 0.5 --margin 0.05 --out report.json --json
+```
+
+Choose both numbers for each study. The example values are illustrative. The threshold must be greater than zero and at most one. The margin ranges from zero through one inclusive. All weights, comparisons and ties use exact rational arithmetic.
+
+A submission contains the same typed declarations as a reference. Its required `public_source_log.json` contains `{"public_sources":{},"modelling_choices":[]}`. The builder observes the organisation directly and supplies the origin of each declaration in a required UTF-8 `lineage.json` array. For example:
+
+```json
+[{"element":"buyer","evidence_unit":"r34#buyer_id"},{"element":"policy1","evidence_unit":"d7#2"}]
+```
+
+Use raw field and numbered clause selectors. Every declaration except a function requires evidence. A lineage entry may also cite a declared boundary. Functions have no raw expression to cite. The public log, clean-record IDs and private reference identifiers supply no alignment information. The loader accepts only the five fixed filenames, rejects symbolic links, non-regular files and duplicate JSON keys, and validates cross-references across layers. Its configurable limits are 2,097,152 total bytes, 128 declared elements, 16,384 lineage entries and 32 container levels per JSON file. A malformed submission returns a located specification error.
+
+Comparison first verifies the organisation receipt and regenerates records, messages, documents and the manifest exactly as derivation does. A field witnesses its property or link. A source and type can share key fields, a role and permission can share a disclosure clause, and an action and permission can share the authorisation clause. These are distinct kinds. Only elements of the same kind compete. An undeclared observation in the raw data cannot be inferred from its private name. A reference declaration with no materialised evidence is missed.
+
+For each pair, similarity is the number of shared units divided by the size of their union. Each actual field of an exact noise copy counts as the original field on both sides. Stale versions remain separate. Repeated citations count once. Unknown units remain in the built evidence set and increase the denominator. An unknown unit attached to a boundary stays in its owner's union and is reported under the submitted boundary ID. The threshold includes equality. The Hungarian assignment maximises the total weight of eligible pairs, allowing either side to remain unassigned. Equal-weight alternatives are recovered from alternating cycles. Names and file order never settle an outcome.
+
+| Reference outcome | Decision |
+| --- | --- |
+| `merged` | Several reference elements compete for the same unique best built partner, and the optimum has only one place for them. Every member of this group is excluded from coverage. |
+| `ambiguous` | Optimal assignments disagree on the partner (including absence), or the two best eligible scores differ by strictly less than the margin. The report lists the competing partners. A shared-best bottleneck as described above is reported as merged. |
+| `split` | No single candidate reaches the threshold, but some union of at least two same-kind submissions reaches it. The report lists a witness. The subset search prunes branches whose best possible overlap falls short. A search exceeding 100,000 visited subsets for one reference returns a specification error. |
+| `missed` | No qualifying alignment or split exists. |
+| `aligned_different` | One unambiguous partner has different typed content. The row names the differing fields. |
+| `found` | An unambiguous partner agrees on all compared fields. |
+
+Translate identifiers through the unambiguous alignment before checking content. References to unresolved declarations differ even if their names coincide. A translated partner can itself have a content error. Compare source kind, object key and naming property, property owner and type (enumeration values as a set), ordered link endpoints and cardinality, action owner and precondition property and value set, rule scope and criterion (including source order), and permission role and sets of exceptions and actions. A role requires existence. The link endpoints encode its direction. All declarations compare both period ends. A boundary inherits the outcome of its owner, including a date difference on that owner. Boundary rows belong to governance.
+
+Functions compare owner, value type and translated expression normal forms. Alignment uses the normal form alone. Duplicate normal forms are ambiguous. To diagnose a changed operation, after exact matches are accounted for, a unique remaining function on each side with the same translated owner, operand property set and link set is aligned as different in `expression`. This diagnostic gives no coverage credit. Functions with unrelated operands remain missed and unmatched.
+
+The JSON report is the same on standard output and in the optional new output file. It includes `ok`, `reference_digest`, `organisation_digest`, exact `threshold` and `margin` as rational strings, `layers` and `kinds`. Each count row gives the six outcomes over its `reference` denominator and `unmatched` over its `built` denominator. `elements` maps each reference ID or boundary to its kind, layer, outcome, reason, partner, candidates and differing fields. `unmatched` maps every built declaration or boundary without an accepted partner to its kind, layer and submitted evidence. Undecidable partners are listed here so no arbitrary tie choice affects the report. `unknown_units` lists original unknown citations by built identifier. `coverage` is the sorted array of exactly the reference IDs and boundaries marked `found`.
+
+Comparison measures the declarations in a valid submitted ontology. Reduction removes a prescribed dependency closure. Removing a key or naming property directly requires rebuilding or removing its object type. Removing a source can require another naming property, removing the governance source can remove the roles declared there, and removing a precondition property can remove its action. Editing a permission's remaining exceptions or actions keeps it declared but changes its content. These differences can reduce measured coverage beyond the reduction rule's closure. Stored organisations whose public clauses or private lineage change must be regenerated before comparison or derivation.
 
 ## Restricted suite
 

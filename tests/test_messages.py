@@ -171,6 +171,10 @@ def test_only_messages_can_identify_an_object_and_its_numeric_value(tmp_path, mo
                                                   "properties": {"ref": "a", "title": name, "price": 12.5}}}})
     org = tmp_path / "org"
     write_organisation(org, ontology, clean)
+    entries = json.loads((org / "private/manifest.json").read_bytes())["lineage"]
+    assert {e["evidence_unit"] for e in entries if e["element"] == "asset"} == {
+        e["evidence_unit"] for e in entries if e["element"] == "chat"
+    }
     suite, skipped = derive_suite(ontology, org)
     probe, = suite.probes
     assert skipped == 0 and probe.probe_id == "lookup_no_link.A.price"
