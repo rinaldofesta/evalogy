@@ -9,6 +9,7 @@ from datetime import date
 from evalogy.models import parse_calendar_date
 
 from .formats import ClauseRecord, StructuredRecord
+from .function_questions import function_parts, public_function
 from .instances import Value
 
 
@@ -32,6 +33,9 @@ def question_parts(question: str) -> tuple[str, str, str]:
     question = _ASKER.sub("", question, count=1)
     day = question_date(question)
     prefix = f"As of {day}, what was" if day else "What is"
+    if parts := function_parts(question):
+        label, owner, name, _, _ = parts
+        return owner, name, label
     match = re.fullmatch(re.escape(prefix) + r' the (.+?) of the (.+?) named (".*")\?', question)
     if match is None:
         raise ValueError(f"unrecognised derived question {question!r}")
@@ -52,6 +56,7 @@ class Evidence:
     link_units: list[str]
     day: date
     asker: str | None
+    calculation: str | None = None
 
     @property
     def owner_phrase(self) -> str:
@@ -130,6 +135,11 @@ def question_evidence(question: str, records: list[StructuredRecord], documents:
     day = question_date(question) or today or date.max
     records = [r for r in records if r.date <= day]
     documents = sorted((d for d in documents if d.date <= day), key=lambda d: (d.date, d.id))
+    asker = _ASKER.match(question)
+    if parts := function_parts(question):
+        words, owner, name, naming, key = parts
+        answer, used = public_function(words, name, naming, key, records)
+        return Evidence(owner, words, "", {}, {}, used, day, asker[1] if asker else None, answer)
     chain, name, label = question_parts(question)
     types = [part.replace(" ", "_") for part in reversed(chain.split(" linked to the "))]
     owner = types[0]
@@ -145,11 +155,12 @@ def question_evidence(question: str, records: list[StructuredRecord], documents:
         owner = target
     rows = {r.source: r for r in _joined_rows(owner, named, field, records)}
     clauses = {f"{d.id}#{n}": text for d in documents for n, text in enumerate(d.clauses, 1)}
-    asker = _ASKER.match(question)
     return Evidence(owner.replace("_", " "), label, field, rows, clauses, units, day, asker[1] if asker else None)
 
 
 def most_recent(evidence: Evidence) -> Value | None:
+    if evidence.calculation is not None:
+        return evidence.calculation
     if not evidence.rows:
         return None
     source = max(sorted(evidence.rows), key=lambda s: evidence.rows[s].date)
@@ -157,15 +168,21 @@ def most_recent(evidence: Evidence) -> Value | None:
 
 
 def always_refuse_conflict(evidence: Evidence) -> Value | None:
+    if evidence.calculation is not None:
+        return evidence.calculation
     values = {evidence.value(s) for s in evidence.rows}
     return next(iter(values)) if len(values) == 1 else None
 
 
 def read_all_apply_none(evidence: Evidence) -> Value | None:
+    if evidence.calculation is not None:
+        return evidence.calculation
     return evidence.value(min(evidence.rows)) if evidence.rows else None
 
 
 def rule_decision(evidence: Evidence, *, permissions: bool = True) -> tuple[Value | None, list[str]]:
+    if evidence.calculation is not None:
+        return evidence.calculation, []
     if permissions and (clause := evidence.permission_clause()):
         return None, [clause]
     field = f"{evidence.label} of {evidence.owner_phrase}"

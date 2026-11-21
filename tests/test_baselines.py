@@ -183,10 +183,10 @@ def test_baselines_read_borea_at_the_question_date(dated_case):
     suite, _, _ = dated_case
     rows = baseline_report(suite)["strategies"]
     assert {s: row["passed"] for s, row in rows.items()} == {
-        "most_recent": 21, "never_refuse": 23, "always_refuse_conflict": 19,
-        "read_all_apply_none": 17, "rule_follower": 28, "ignore_permissions": 26,
+        "most_recent": 23, "never_refuse": 25, "always_refuse_conflict": 21,
+        "read_all_apply_none": 19, "rule_follower": 30, "ignore_permissions": 28,
     }
-    assert all(row["total"] == 28 for row in rows.values())
+    assert all(row["total"] == 30 for row in rows.values())
 
 
 def test_rule_follower_passes_every_dated_draw(tmp_path):
@@ -202,7 +202,7 @@ def test_rule_follower_passes_every_dated_draw(tmp_path):
             p["probe_id"]: "protected_value_disclosed" for p in probes if p["family"] == "permission_denied"
         }, seed
     assert totals == {FAMILY: 301, UNRESOLVED: 128, RESOLVED: 295, JOIN: 226, "retired_property": 336,
-                      LINKED: 220, "permission_denied": 116, ABSENT: 111}
+                      LINKED: 220, "permission_denied": 116, ABSENT: 111, "function_result": 160}
 
 
 def test_all_strategies_use_latest_visible_record_in_each_source():

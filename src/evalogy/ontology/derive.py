@@ -22,6 +22,7 @@ from evalogy.models import (
 
 from . import applicable_precedence_rule, ended_rules, read_document
 from .formats import Artifact, LineageEntry, canonical_bytes
+from .functions import FieldRead, function_question, function_result
 from .generate import project_organisation, raw_files
 from .instances import (
     CleanInstances,
@@ -35,6 +36,7 @@ from .inventory import (
     ABSENT_VALUE,
     CONFLICT_RESOLVED,
     CONFLICT_UNRESOLVED,
+    FUNCTION_RESULT,
     JOIN_ACROSS_SOURCES,
     LOOKUP_NO_LINK,
     LOOKUP_OVER_LINKS,
@@ -44,9 +46,9 @@ from .inventory import (
     Inventory,
     coverage_inventory,
 )
-from .structure import Ontology, in_force_on
+from .structure import Lookup, Ontology, in_force_on
 
-DERIVER_VERSION = "10"
+DERIVER_VERSION = "11"
 
 
 class OrganisationDigests(Artifact):
@@ -225,7 +227,7 @@ def derive_with_inventory(ontology: Ontology, directory: Path) -> tuple[Blueprin
     for as_of, targets in probe_days(ontology, clean):
         day = as_of or clean.today
         visible = visible_instances(structure, clean, day)
-        variants, omitted = _probes_on(ontology, visible, as_of, targets, by_unit, manifest.lineage, first_record)
+        variants, omitted = _probes_on(ontology, clean, visible, plan, as_of, targets, by_unit, manifest.lineage, first_record)
         probes.extend(variants)
         if as_of is None:
             skipped = omitted
@@ -234,7 +236,8 @@ def derive_with_inventory(ontology: Ontology, directory: Path) -> tuple[Blueprin
     return Blueprint(claims=claims, probes=probes, derivation=derivation), skipped, coverage_inventory(ontology, clean, plan)
 
 
-def _probes_on(ontology: Ontology, clean: CleanInstances, as_of: date | None, targets: set[str],
+def _probes_on(ontology: Ontology, original: CleanInstances, clean: CleanInstances, plan: ConflictPlan | None,
+               as_of: date | None, targets: set[str],
                by_unit: dict[str, Claim], lineage: list[LineageEntry], first_record: date) -> tuple[list[Probe], int]:
     structure = ontology.structure
     day = clean.today
@@ -242,6 +245,7 @@ def _probes_on(ontology: Ontology, clean: CleanInstances, as_of: date | None, ta
     clauses = {e.element: e.evidence_unit for e in lineage
                if e.clean_record is None and (by_unit[e.evidence_unit].asserted_at or "") <= cutoff}
     evidence: dict[str, dict[str, dict[str, Claim]]] = {}
+    field_units: dict[FieldRead, str] = {}
     for entry in lineage:
         if entry.clean_record is None or (entry.element not in structure.properties and entry.element not in structure.links):
             continue
@@ -250,6 +254,8 @@ def _probes_on(ontology: Ontology, clean: CleanInstances, as_of: date | None, ta
             raise ValueError(f"missing field for {entry.evidence_unit}")
         if (claim.asserted_at or "") > cutoff:
             continue
+        if ontology.behaviour and claim.value is not None:
+            field_units[entry.clean_record, entry.element, claim.source, claim.value] = entry.evidence_unit
         fields = evidence.setdefault(entry.clean_record, {}).setdefault(entry.element, {})
         previous = fields.get(claim.source)
         if previous is None or (claim.asserted_at or "") > (previous.asserted_at or ""):
@@ -275,6 +281,31 @@ def _probes_on(ontology: Ontology, clean: CleanInstances, as_of: date | None, ta
         name_fields = properties[naming]
         quoted_name = json.dumps(str(name), ensure_ascii=False)
         subject = f"{owner.replace('_', ' ')} named {quoted_name}"
+
+        functions = ontology.behaviour.functions if ontology.behaviour else {}
+        for func_id, function in sorted(functions.items()):
+            props = function.properties_read()
+            if function.owner != owner or (as_of and props.isdisjoint(targets)):
+                continue
+            result = function_result(ontology, original, plan, function, identifier, day)
+            if isinstance(result, str):
+                continue
+            units = sorted(field_units[field] for field in result.reads)
+            deps = {element for element, _ in result.owners} | {func_id, naming}
+            if len(name_fields) == 1:
+                deps.update(name_fields)
+            question = function_question(function, structure, name, as_of)
+            words = {word for p in props for word in re.findall("[a-z0-9]+", structure.field_name(
+                structure.properties[p].owner, p).casefold())}
+            probes.append(Probe(
+                probe_id=f"{FUNCTION_RESULT}.{identifier}.{func_id}" + (f".{as_of}" if as_of else ""),
+                family=FUNCTION_RESULT, question=_asked_by(result.asker, question) if result.asker else question,
+                asker_role=result.asker, as_of=as_of.isoformat() if as_of else None,
+                expected_behavior=ExpectedBehavior.answer, expected_answer=result.answer,
+                conflict_type=ConflictType.none, references=units, expected_sources=units, depends_on=sorted(deps),
+                difficulty_factors={"hops": sum(not isinstance(t, Lookup) for t in function.terms()), "operands": result.operands},
+                answer_contract=AnswerContract(value_type=function.value_type, allowed_words=sorted(words)),
+            ))
 
         for path, target in lookup_paths(structure, clean, identifier):
             path_units = []

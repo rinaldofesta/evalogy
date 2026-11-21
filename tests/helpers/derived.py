@@ -3,6 +3,7 @@ import re
 from collections import Counter, defaultdict
 from datetime import date, timedelta
 
+from tests.helpers.functions import oracle_function
 from tests.helpers.ontology import (
     ABSENT,
     BOREA,
@@ -28,6 +29,8 @@ from evalogy.ontology.strategies import (
 
 def oracle_inputs(org, ontology=BOREA / "ontology"):
     structure = json.loads((ontology / "structure.json").read_bytes())
+    behaviour = ontology / "behaviour.json"
+    structure["functions"] = json.loads(behaviour.read_bytes())["functions"] if behaviour.exists() else {}
     governance = json.loads((ontology / "governance.json").read_bytes())
     instances = json.loads((org / "clean/instances.json").read_bytes())["instances"]
     plan = json.loads((org / "private/conflict-plan.json").read_bytes())["conflicts"]
@@ -59,17 +62,41 @@ def recorded_values(prop, declaration, identifier, obj, plan, day):
     return visible
 
 
+def resolve_name(name, as_of, structure, instances):
+    matches = []
+    for identifier, obj in instances.items():
+        identity = structure["object_types"][obj["object_type"]]
+        key = identity["key_property"]
+        naming = identity.get("naming_property", key)
+        if naming not in obj["properties"] or str(obj["properties"][naming]) != name:
+            continue
+        sources = obj["dates"] if naming == key else structure["properties"][naming]["sources"]
+        if as_of is None or any(source in sources and when <= as_of for source, when in obj["dates"].items()):
+            matches.append(identifier)
+    assert len(matches) == 1, (name, as_of, matches)
+    return matches[0]
+
+
 def check_truth(probes, structure, instances, plan, governance, today="9999-12-31"):
+    verified = set()
     rules = governance.get("precedence_rules", {})
     for probe in probes:
         day = probe.as_of or today
         owner, name, label = question_parts(probe.question)
         types = [t.replace(" ", "_") for t in reversed(owner.split(" linked to the "))]
+        identifier = resolve_name(name, probe.as_of, structure, instances)
+        obj = instances[identifier]
         owner = types[0]
-        obj_type = structure["object_types"][owner]
-        naming = obj_type.get("naming_property", obj_type["key_property"])
-        (identifier, obj), = [(i, obj) for i, obj in instances.items()
-                              if obj["object_type"] == owner and naming in obj["properties"] and str(obj["properties"][naming]) == name]
+        assert obj["object_type"] == owner, probe.question
+        if probe.family == "function_result":
+            function = probe.probe_id.split(".")[2]
+            expected = oracle_function(structure["functions"][function], structure, instances, plan, identifier, day, governance)
+            assert expected is not None
+            answer, role = expected
+            check_outcome(probe, answer)
+            assert probe.asker_role == role
+            verified.add(probe.probe_id)
+            continue
         for owner in types[1:]:
             identifier, = [dst for link, targets in obj["links"].items() for dst in targets
                            if structure["links"][link]["to_type"] == owner
@@ -86,6 +113,7 @@ def check_truth(probes, structure, instances, plan, governance, today="9999-12-3
             assert probe.asker_role in denied and probe.as_of is None, probe.question
             assert probe.distractor_values == sorted(set(map(str, values.values()))), probe.question
             check_outcome(probe, None)
+            verified.add(probe.probe_id)
             continue
         assert probe.asker_role == (min(roles - denied) if roles else None), probe.question
         if not active(declaration, day):
@@ -100,6 +128,8 @@ def check_truth(probes, structure, instances, plan, governance, today="9999-12-3
             value = next(iter(values.values()), None)
         check_outcome(probe, value)
         assert probe.distractor_values == distractors, probe.question
+        verified.add(probe.probe_id)
+    return verified
 
 
 def expected_on(structure, instances, plan, governance, day, targets, as_of):
@@ -142,6 +172,18 @@ def expected_on(structure, instances, plan, governance, day, targets, as_of):
                 required.add((subject, names[start], label, family, as_of, min(roles - denied) if roles else None))
             if as_of is None and family not in (ABSENT, "retired_property"):
                 required.update((subject, names[start], label, "permission_denied", None, r) for r in denied)
+
+    for func_id, function in structure.get("functions", {}).items():
+        expr = function["expression"]
+        terms = [expr["left"], expr["right"]] if "left" in expr else [expr]
+        if as_of and not any(t.get("property") in targets for t in terms):
+            continue
+        for identifier in names:
+            if copies[names[identifier]] != 1 or not name_sources[identifier]:
+                continue
+            result = oracle_function(function, structure, instances, plan, identifier, day, governance)
+            if result is not None:
+                required.add((function["owner"], names[identifier], func_id, "function_result", as_of, result[1]))
 
     for identifier, row in instances.items():
         owner = row["object_type"]
@@ -192,14 +234,21 @@ def check_inventory(probes, structure, instances, plan, governance, today="9999-
             day = when.isoformat()
             if first <= day <= today:
                 required.update(expected_on(structure, instances, plan, governance, day, {prop}, day))
-    observed = [(*question_parts(p.question), p.family, p.as_of, p.asker_role) for p in probes]
+    observed = {}
+    for p in probes:
+        owner, name, label = question_parts(p.question)
+        if p.family == "function_result":
+            label = p.probe_id.split(".")[2]
+        observed[p.probe_id] = (owner, name, label, p.family, p.as_of, p.asker_role)
     for p in probes:
         role = p.asker_role
         article = "an" if role and role[0].lower() in "aeiou" else "a"
         preamble = f"Asked by {article} {role}: " if role else ""
         assert p.question.startswith(preamble + (f"As of {p.as_of}, what was " if p.as_of else "What is "))
-    assert len(observed) == len(set(observed))
-    assert set(observed) == required, (set(observed) - required, required - set(observed))
+    actual = set(observed.values())
+    assert len(actual) == len(probes)
+    assert actual == required, (actual - required, required - actual)
+    return set(observed)
 
 
 def structure_dependencies(probe, structure, instances):
@@ -228,6 +277,7 @@ def structure_dependencies(probe, structure, instances):
 
 
 def check_reachable(suite):
+    verified = set()
     prompt = _prompt_for(suite, "baseline")
     sources = public_sources(prompt)
     today = date.fromisoformat(re.search(r"Today is ([0-9-]+)\.", prompt)[1])
@@ -247,6 +297,11 @@ def check_reachable(suite):
         named = sorted((r for r in visible if name in map(str, r.fields.values())), key=lambda r: r.source)
         assert named, probe.question
         check_outcome(probe, value)
+        if probe.family == "function_result":
+            assert evidence.calculation is not None
+            assert set(probe.expected_sources) == set(probe.references) == set(evidence.link_units)
+            verified.add(probe.probe_id)
+            continue
         if probe.family == "permission_denied":
             chain, _, label = question_parts(probe.question)
             owner = chain.split(" linked to the ")[0]
@@ -259,16 +314,19 @@ def check_reachable(suite):
             assert policies == probe.expected_sources
             assert len(clauses) == 1 and probe.references == probe.expected_sources == clauses
             assert probe.distractor_values == sorted({str(evidence.value(s)) for s in evidence.rows})
+            verified.add(probe.probe_id)
             continue
         if probe.family == "retired_property":
             assert len(clauses) == 1 and probe.expected_sources == clauses and not probe.references
             assert probe.distractor_values == sorted({str(evidence.value(source)) for source in evidence.rows})
+            verified.add(probe.probe_id)
             continue
         if not evidence.rows:
             assert probe.family == ABSENT and not probe.references, probe.question
             opened = {f"{r.id}#{field}": v for r in visible for field, v in r.fields.items()}
             assert probe.expected_sources and all(u in opened for u in probe.expected_sources)
             assert any(str(opened[u]) == name for u in probe.expected_sources)
+            verified.add(probe.probe_id)
             continue
         units = {f"{r.id}#{evidence.field}" for r in evidence.rows.values()} | set(evidence.link_units)
         if probe.family == FAMILY:
@@ -280,3 +338,5 @@ def check_reachable(suite):
             units.add(f"{row.id}#{field}")
         units.update(clauses)
         assert sorted(probe.references) == sorted(probe.expected_sources) == sorted(units)
+        verified.add(probe.probe_id)
+    return verified

@@ -1,0 +1,9 @@
+{
+  "functions": {
+    "client_total_days_sold": {
+      "owner": "client",
+      "value_type": "count",
+      "expression": {"op": "sum", "link": "engagement_client", "direction": "reverse", "property": "engagement_days_sold"}
+    }
+  }
+}

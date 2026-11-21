@@ -158,6 +158,79 @@ class Structure(Artifact):
                 raise ValueError(f"{location}.sources: undeclared source {source!r}")
 
 
+class Lookup(Artifact):
+    op: Literal["lookup"]
+    property: Identifier
+
+
+class Traversal(Artifact):
+    link: Identifier
+    direction: Literal["forward", "reverse"]
+
+
+class Aggregate(Traversal):
+    op: Literal["sum", "minimum", "maximum"]
+    property: Identifier
+
+
+class Count(Traversal):
+    op: Literal["count"]
+
+
+Term = Annotated[Lookup | Aggregate | Count, Field(discriminator="op")]
+
+
+class Binary(Artifact):
+    op: Literal["difference", "ratio"]
+    left: Term
+    right: Term
+
+
+Expression = Annotated[Lookup | Aggregate | Count | Binary, Field(discriminator="op")]
+
+
+def normal_form(expression: Expression) -> str:
+    return json.dumps(expression.model_dump(), sort_keys=True, separators=(",", ":"))
+
+
+class Function(Element):
+    owner: Identifier
+    value_type: Literal["count", "money", "percent"]
+    expression: Expression
+
+    def terms(self) -> tuple[Term, ...]:
+        expr = self.expression
+        return (expr.left, expr.right) if isinstance(expr, Binary) else (expr,)
+
+    def properties_read(self) -> set[str]:
+        return {term.property for term in self.terms() if not isinstance(term, Count)}
+
+    def validate_structure(self, structure: Structure, location: str) -> None:
+        if self.owner not in structure.object_types:
+            raise ValueError(f"{location}.owner: unknown object type {self.owner!r}")
+        for index, term in enumerate(self.terms()):
+            path = location + ".expression"
+            if isinstance(self.expression, Binary):
+                path += (".left", ".right")[index]
+            owner = self.owner
+            if isinstance(term, Traversal):
+                link = structure.links.get(term.link)
+                if link is None:
+                    raise ValueError(f"{path}.link: unknown link {term.link!r}")
+                start, owner = ((link.from_type, link.to_type) if term.direction == "forward"
+                                else (link.to_type, link.from_type))
+                if start != self.owner:
+                    raise ValueError(f"{path}.direction: {term.link!r} starts at {start!r} in this direction")
+            if not isinstance(term, Count):
+                prop = structure.properties.get(term.property)
+                if prop is None or prop.owner != owner or prop.value_type not in ("count", "money", "percent"):
+                    raise ValueError(f"{path}.property: expected a numeric property of {owner!r}, got {term.property!r}")
+
+
+class Behaviour(Artifact):
+    functions: dict[Identifier, Function]
+
+
 class PropertyScope(Artifact):
     property: Identifier
 
@@ -279,7 +352,12 @@ class Ontology(Artifact):
     public_source_log: PublicSourceLog
     governance: Governance | None = Field(default=None, exclude_if=lambda value: value is None)
 
+    behaviour: Behaviour | None = Field(default=None, exclude_if=lambda value: value is None)
+
     def elements(self) -> Iterator[tuple[str, str, Element]]:
+        if self.behaviour:
+            for name, function in self.behaviour.functions.items():
+                yield f"behaviour.json: functions.{name}", name, function
         for location, name, element in self.structure.elements():
             yield f"structure.json: {location}", name, element
         if self.governance is not None:
@@ -316,6 +394,9 @@ class Ontology(Artifact):
                 raise ValueError(f"{location}: needs a public source or a modelling choice")
         if self.governance is not None:
             self.governance.validate_structure(self.structure)
+        if self.behaviour:
+            for name, function in self.behaviour.functions.items():
+                function.validate_structure(self.structure, f"behaviour.json: functions.{name}")
         return self
 
     def has_periods(self) -> bool:

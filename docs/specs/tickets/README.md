@@ -17,7 +17,7 @@ Spec: [`../2026-11-20-ontology-derived-suites.md`](../2026-11-20-ontology-derive
 | 10 | [Restricted suite and the comparison of suites](10-restricted-suite-and-the-comparison-of-suites.md) | 07 | done |
 | 11 | [Existence periods, validity and the stale ontology](11-existence-periods-validity-and-the-stale-ontology.md) | 09, 10 | done |
 | 12 | [Permissions](12-permissions.md) | 07 | done |
-| 13 | [Functions](13-functions.md) | 08 | ready-for-agent |
+| 13 | [Functions](13-functions.md) | 08 | done |
 | 14 | [Actions](14-actions.md) | 07, 12 | ready-for-agent |
 | 15 | [Messages source and noise levels](15-messages-source-and-noise-levels.md) | 06 | ready-for-agent |
 | 16 | [Compare ontologies: alignment by evidence](16-compare-ontologies-alignment-by-evidence.md) | 05 | ready-for-agent |

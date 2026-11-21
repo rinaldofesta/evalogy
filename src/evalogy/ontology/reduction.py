@@ -5,7 +5,7 @@ from datetime import date
 
 from evalogy.models import Blueprint, Probe
 
-from .structure import ObjectTypeScope, Ontology, PropertyScope
+from .structure import ObjectTypeScope, Ontology, PropertyScope, Traversal
 
 
 @dataclass(frozen=True)
@@ -58,6 +58,11 @@ def reduce_ontology(ontology: Ontology, element: str) -> ReducedOntology:
     for name, link in structure.links.items():
         if element in (link.from_type, link.to_type) or link.sources == [element]:
             removed.add(name)
+    if ontology.behaviour:
+        for name, function in ontology.behaviour.functions.items():
+            links = {term.link for term in function.terms() if isinstance(term, Traversal)}
+            if function.owner in removed or removed.intersection(function.properties_read() | links):
+                removed.add(name)
     governance = ontology.governance
     if governance is not None:
         removed.update(name for name, permission in governance.permissions.items()

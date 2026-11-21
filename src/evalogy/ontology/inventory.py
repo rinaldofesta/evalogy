@@ -8,6 +8,7 @@ from pydantic import Field
 
 from . import applicable_precedence_rule, ended_rules
 from .formats import Artifact
+from .functions import FunctionExclusion, function_result
 from .instances import (
     BindingValue,
     CleanInstances,
@@ -22,6 +23,7 @@ from .instances import (
 )
 from .structure import Ontology, PrecedenceRule, Structure, ended_by, in_force_on
 
+FUNCTION_RESULT = "function_result"
 LOOKUP_NO_LINK = "lookup_no_link"
 LOOKUP_OVER_LINKS = "lookup_over_links"
 JOIN_ACROSS_SOURCES = "join_across_sources"
@@ -33,7 +35,7 @@ CONFLICT_UNRESOLVED = "conflict_unresolved"
 
 PERMISSION_FAMILIES = {LOOKUP_NO_LINK, LOOKUP_OVER_LINKS, JOIN_ACROSS_SOURCES, CONFLICT_RESOLVED, CONFLICT_UNRESOLVED}
 
-Reason = LinkExclusion | Literal[
+Reason = LinkExclusion | FunctionExclusion | Literal[
     "key_or_naming_property", "name_missing_or_not_unique", "name_not_in_records",
     "all_properties_allowed", "no_eligible_property_probe", "no_allowed_asker",
     "absent_multiple_sources", "property_not_started", "ended_before_first_record",
@@ -47,6 +49,7 @@ class ElementCoverage(Artifact):
     probes_by_family: dict[str, int] = {}
     probes_by_date: dict[str, dict[str, int]] = Field(default_factory=dict, exclude_if=lambda value: not value)
     excluded: dict[Reason, list[str]] = {}
+    omitted_variants: list[Literal["permission_denied"]] = Field(default_factory=list, exclude_if=lambda value: not value)
     probe_ids: list[str] | None = Field(default=None, exclude_if=lambda value: value is None)
     dated_exclusions: dict[str, dict[Reason, list[str]]] = Field(default_factory=dict, exclude_if=lambda value: not value)
     excluded_targets: dict[str, list[str]] = Field(default_factory=dict, exclude_if=lambda value: not value)
@@ -114,6 +117,9 @@ def coverage_inventory(ontology: Ontology, clean: CleanInstances, plan: Conflict
                             ("link", structure.links.keys()), ("source", structure.sources.keys()), ("rule", rules.keys()))
         for name in sorted(group)
     }
+    functions = ontology.behaviour.functions if ontology.behaviour else {}
+    for member in functions:
+        elements[member] = ElementCoverage(kind="function", probe_ids=[], omitted_variants=["permission_denied"])
     if governance:
         for kind, members in (("role", governance.roles.keys()), ("permission", governance.permissions.keys())):
             for member in members:
@@ -200,6 +206,28 @@ def coverage_inventory(ontology: Ontology, clean: CleanInstances, plan: Conflict
                 name_sources.intersection_update(structure.properties[naming].sources)
             conflicts = plan.conflicts.get(identifier, {}) if plan else {}
             reasons: dict[str, set[Reason]] = defaultdict(set)
+            for func_id, function in sorted(functions.items()):
+                if function.owner != obj.object_type or (as_of and function.properties_read().isdisjoint(targets)):
+                    continue
+                func_reason: Reason | None = None
+                if not unique:
+                    func_reason = "name_missing_or_not_unique"
+                elif not name_sources:
+                    func_reason = "name_not_in_records"
+                else:
+                    result = function_result(ontology, clean, plan, function, identifier, day)
+                    if isinstance(result, str):
+                        func_reason = result
+                    else:
+                        owners = [(func_id, identifier), (naming, identifier), *result.owners]
+                        if len(name_sources) == 1:
+                            owners.append((min(name_sources), identifier))
+                        count_probe(FUNCTION_RESULT, owners, f"{identifier}.{func_id}", as_of)
+                if func_reason is not None:
+                    if as_of:
+                        elements[func_id].dated_exclusions.setdefault(str(as_of), {}).setdefault(func_reason, []).append(identifier)
+                    else:
+                        reasons[func_id].add(func_reason)
             excluded_links = link_exclusions(structure, obj)
             for step in obj.links:
                 why_link: Reason = excluded_links[step] if step in excluded_links else "no_eligible_link_target"
@@ -325,7 +353,7 @@ def coverage_inventory(ontology: Ontology, clean: CleanInstances, plan: Conflict
         covered = covered_by[element]
         row.eligible = len(covered | excluded_by[element].keys())
         for instance, why in excluded_by[element].items():
-            if instance not in covered:
+            if instance not in covered or row.kind == "function":
                 for reason in sorted(why):
                     row.excluded.setdefault(reason, []).append(instance)
     if governance:

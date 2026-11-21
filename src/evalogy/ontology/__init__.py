@@ -33,11 +33,12 @@ def read_document(path: Path) -> object:
 
 def load_ontology(path: Path) -> Ontology:
     documents = {name: read_document(path / f"{name}.json") for name in ("structure", "public_source_log")}
-    governance = path / "governance.json"
-    if governance.exists():
-        documents["governance"] = read_document(governance)
-        if documents["governance"] is None:
-            raise ValueError(f"{governance}: expected an object")
+    for name in ("governance", "behaviour"):
+        optional = path / f"{name}.json"
+        if optional.exists():
+            documents[name] = read_document(optional)
+            if documents[name] is None:
+                raise ValueError(f"{optional}: expected an object")
     try:
         expected = {f"{name}.json" for name in documents}
         for entry in path.iterdir():

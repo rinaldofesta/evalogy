@@ -16,6 +16,7 @@ from .formats import (
 )
 from .instances import BindingValue, CleanInstances, ConflictPlan, planned_value
 from .structure import (
+    Function,
     Link,
     ObjectType,
     ObjectTypeScope,
@@ -208,7 +209,7 @@ def _governance_documents(
 
 def validate_generation_support(ontology: Ontology) -> None:
     for location, _, element in ontology.elements():
-        if isinstance(element, (Source, ObjectType, Role, Permission)) and element.period is not None:
+        if isinstance(element, (Source, ObjectType, Role, Permission, Function)) and element.period is not None:
             raise ValueError(f"{location}.period: generation with this element's period is not supported yet")
 
 

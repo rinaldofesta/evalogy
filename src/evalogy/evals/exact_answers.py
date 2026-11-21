@@ -79,7 +79,7 @@ def contains_candidate(text: str, candidates: list[str], contract: AnswerContrac
 
 
 def answer_cause(final: str | None, expected: str | None, contract: AnswerContract | None,
-                 candidates: list[str]) -> FailureCause | None:
+                 candidates: list[str], *, canonical_number: bool = False) -> FailureCause | None:
     if final is None:
         return "no_committed_answer"
     line = _fold(final)
@@ -97,7 +97,8 @@ def answer_cause(final: str | None, expected: str | None, contract: AnswerContra
     if contract.value_type in _NUMERIC_TYPES:
         number = Decimal(expected)
         numbers, units = _numeric_parts(line)
-        if numbers == [number] and units <= _allowed_units(contract.allowed_words):
+        spelling_matches = not canonical_number or [t for t in _TOKENS.findall(line) if _number(t) is not None] == [expected]
+        if numbers == [number] and spelling_matches and units <= _allowed_units(contract.allowed_words):
             return None
         contains_expected = number in numbers
     else:

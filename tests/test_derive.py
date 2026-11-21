@@ -60,7 +60,7 @@ def test_worked_example(derived, organisation, tmp_path):
                and "difficulty_factors" not in p.model_dump() for p in lookups)
     assert suite.derivation.organisation_digest == digests["organisation"]
     assert suite.derivation.ontology_digest == success(invoke("validate", BOREA / "ontology"))["digest"]
-    assert suite.derivation.deriver_version == "10"
+    assert suite.derivation.deriver_version == "11"
     assert suite.derivation.today == "2026-09-01"
     assert result == {"ok": True, "digest": hashlib.sha256(path.read_bytes()).hexdigest(),
                       "counts": {FAMILY: 2, RESOLVED: 3, UNRESOLVED: 1, LINKED: 3, JOIN: 3, ABSENT: 4}, "skipped_objects": 0,
@@ -136,6 +136,19 @@ def test_clean_instance_oracle_detects_wrong_answer(check_case):
     suite.probes[0].expected_answer = "incorrect"
     with pytest.raises(AssertionError):
         check_truth(suite.probes, *inputs)
+
+
+@pytest.mark.parametrize("dated_case", range(100), indirect=True)
+def test_every_borea_probe_passes_all_three_checks(dated_case, monkeypatch):
+    suite, org, _ = dated_case
+    inputs = oracle_inputs(org, DATED_BOREA / "ontology")
+    today = suite.derivation.today
+    monkeypatch.setenv("EVALOGY_OUT", str(org / "raw"))
+    expected = {probe.probe_id for probe in suite.probes}
+    assert expected
+    assert check_truth(suite.probes, *inputs, today) == expected
+    assert check_inventory(suite.probes, *inputs, today) == expected
+    assert check_reachable(suite) == expected
 
 
 def test_inventory_detects_a_missing_property(check_case):
@@ -861,7 +874,7 @@ def test_property_retired_by_first_record(tmp_path, end):
 
 
 def test_boundary_days_of_the_worked_example(dated_case):
-    """Q5/Q6 and Q9/Q8 use the days around each change; functions (Q11) and actions (Q12–Q14) follow later."""
+    """Q5/Q6 and Q9/Q8 use the days around each change."""
     suite, _, inventory = dated_case
     claims = {c.claim_id: c for c in suite.claims}
     rate, discount = "engagement_day_rate_eur", "engagement_discount_pct"

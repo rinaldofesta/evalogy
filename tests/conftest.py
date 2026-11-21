@@ -8,6 +8,7 @@ from functools import partial
 from shutil import copytree
 
 import pytest
+from tests.helpers.functions import build_function_case
 from tests.helpers.ontology import BOREA, DATED_BOREA, derive, invoke, success, write_ontology
 from tests.helpers.restricted import build_stored_run
 
@@ -106,3 +107,8 @@ def authority_ontology(tmp_path):
         "documents_source": "policy", "precedence_rules": {"R": {"scope": "all", "criterion": "declared_authority"}},
     }))
     return ontology
+
+
+@pytest.fixture
+def function_case(tmp_path):
+    return partial(build_function_case, tmp_path)

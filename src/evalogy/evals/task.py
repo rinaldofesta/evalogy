@@ -174,6 +174,9 @@ def _prompt_for(blueprint: Blueprint, scaffold: str) -> str:
             inventory += f"Today is {blueprint.derivation.today}. "
         if any(probe.asker_role is not None for probe in blueprint.probes):
             inventory += "Each question says who is asking; answer for that person. "
+        if any(probe.family == "function_result" for probe in blueprint.probes):
+            inventory += ("Write computed results in plain decimal notation without grouping, a leading plus, "
+                          "or unnecessary zeros. Round ratios to six decimal places, with ties to even. ")
         return (_system_prompt(blueprint) + inventory + _SCAFFOLD_REFUSE_BASELINE
                 + "Cite the sources you used. " + _DERIVED_CONTRACT)
     try:

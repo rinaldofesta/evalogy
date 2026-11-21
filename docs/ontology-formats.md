@@ -4,9 +4,9 @@ Validate an ontology directory with `evalogy ontology validate PATH --json`. On 
 
 ## Ontology directory
 
-Every ontology has two required UTF-8 JSON objects, `structure.json` and `public_source_log.json`. An ontology with governance also has `governance.json`. Extra files, unknown fields and repeated JSON keys are errors. The [Borea Advisory ontology](../tests/fixtures/borea/ontology/) is a complete example.
+Every ontology has two required UTF-8 JSON objects, `structure.json` and `public_source_log.json`. The optional files are `governance.json` for rules and permissions and `behaviour.json` for functions. Extra files, unknown fields and repeated JSON keys are errors. The [Borea Advisory ontology](../tests/fixtures/borea/ontology/) is a complete example.
 
-In `structure.json`, each of the four maps below is keyed by element identifier. An identifier starts with an ASCII letter or digit. The remaining characters may also include hyphens and underscores. An identifier occurs only once across these maps and the governance elements.
+In `structure.json`, each of the four maps below is keyed by element identifier. An identifier starts with an ASCII letter or digit. The remaining characters may also include hyphens and underscores. An identifier occurs only once across structure, governance and behaviour.
 
 | Map | Fields | Example |
 |---|---|---|
@@ -19,9 +19,37 @@ A property's `value_type` is `text`, `person`, `count`, `money`, `percent`, or a
 
 ### Existence periods
 
-Any source, object type, property, link, precedence rule, role or permission can declare a `period`, for example `{"start":"2026-01-01","end":"2026-07-01"}`. The start day is included and the end day is excluded. Either bound can be open. If both are set, the start must precede the end. An empty period and absent bounds are omitted from the canonical ontology.
+Any source, object type, property, link, precedence rule, role, permission or function can declare a `period`, for example `{"start":"2026-01-01","end":"2026-07-01"}`. The start day is included and the end day is excluded. Either bound can be open. If both are set, the start must precede the end. An empty period and absent bounds are omitted from the canonical ontology.
 
-Properties and outgoing links inherit the owner's lifetime unless they declare a narrower period. A key or naming property always inherits it. A rule scoped to a property or type must fit inside its effective period, including any open bounds. Generation supports periods on properties, links and precedence rules. Source, object type, role and permission periods can be validated for future use.
+Properties and outgoing links inherit the owner's lifetime unless they declare a narrower period. A key or naming property always inherits it. A rule scoped to a property or type must fit inside its effective period, including any open bounds. Generation supports periods on properties, links and precedence rules. Generation rejects periods on sources, object types, roles, permissions and functions.
+
+## Behaviour
+
+In `behaviour.json`, each entry in `functions` declares its `owner` object type, numeric result `value_type` and `expression`. Function identifiers follow the same uniqueness and public-source log rules as properties. The Borea declaration computes days sold per client.
+
+```json
+{
+  "functions": {
+    "client_total_days_sold": {
+      "owner": "client",
+      "value_type": "count",
+      "expression": {"op": "sum", "link": "engagement_client", "direction": "reverse", "property": "engagement_days_sold"}
+    }
+  }
+}
+```
+
+| Operator | Required expression fields after `op` | Value |
+| --- | --- | --- |
+| `lookup` | `property` | Read one numeric property of the owner. |
+| `sum`, `minimum`, `maximum` | `link`, `direction`, `property` | Combine the numeric property of every distinct object at the far end. |
+| `count` | `link`, `direction` | Count the distinct objects at the far end. |
+| `difference` | `left`, `right` | Subtract the right term from the left. |
+| `ratio` | `left`, `right` | Divide the left term by the right. |
+
+Both binary operands must be lookups or aggregates. Each starts on the same owner. For example, using a sum as `left` and a count as `right` gives a mean. A forward traversal starts at the link's declared `from_type`. A reverse traversal starts at its `to_type`. The property of an aggregate must belong to the other end. The numeric types are `count`, `money` and `percent`. The function's result type labels the answer contract. Arithmetic uses the recorded numeric scale, including for percentages.
+
+`evalogy.ontology.structure.normal_form(expression)` returns compact JSON with keys sorted at every level. Whitespace and field order in the input do not affect this form. The direction and the named positions `left` and `right` are preserved. The generator records no function document and draws no function values.
 
 ## Governance
 
@@ -68,11 +96,11 @@ Every element must either cite an entry in `public_source_log.json` through its 
 }
 ```
 
-All 25 elements of the dated Borea fixture are modelling choices. Its public-source log lists each identifier and leaves `public_sources` empty.
+All 26 elements of the dated Borea fixture are modelling choices. Its public-source log lists each identifier and leaves `public_sources` empty.
 
 ## Content digest
 
-The digest is the lowercase hexadecimal SHA-256 of the parsed ontology. To reproduce it, serialize one object with the keys `structure` and `public_source_log` and the corresponding parsed documents as values. Include the key `governance` only when its file is present. Preserve the order of sources in each precedence criterion. Include default values (an omitted citation becomes `null` and an omitted naming property becomes the key property) and the parsed URL spelling. Sort object keys and the unordered lists (`sources`, `one_of`, `except_properties` and `modelling_choices`). Omit empty role and permission maps and an omitted exception list. Encode with Python's `json.dumps(sort_keys=True, ensure_ascii=True, separators=(",", ":"))` and hash its UTF-8 bytes without a trailing newline.
+The digest is the lowercase hexadecimal SHA-256 of the parsed ontology. To reproduce it, serialize one object with the keys `structure` and `public_source_log` and the corresponding parsed documents as values. Include each of `governance` and `behaviour` only when its file is present. Preserve the order of sources in each precedence criterion. Include default values (an omitted citation becomes `null` and an omitted naming property becomes the key property) and the parsed URL spelling. Sort object keys and the unordered lists (`sources`, `one_of`, `except_properties` and `modelling_choices`). Omit empty role and permission maps and an omitted exception list. Encode with Python's `json.dumps(sort_keys=True, ensure_ascii=True, separators=(",", ":"))` and hash its UTF-8 bytes without a trailing newline.
 
 ## Raw record, evidence unit and lineage
 
@@ -168,7 +196,7 @@ After drawing the salt, visit private instance IDs and each object’s non-key, 
 
 Repeating the seed reproduces every byte. File-based generation uses SHA-256 of the concatenated canonical clean instances (the top-level object with `today` excluded) and conflict-plan bytes, omitting the latter when absent. This preserves evidence IDs when only today changes. Supplying the files from a seeded organisation reproduces its data with the file-derived salt and identifiers. An authored organisation with no plan projects its clean values directly.
 
-Generation also reports `non_discriminating_rules`. Each named-source rule needs a reachable conflict probe where its winning value differs from every value recorded on the latest date. A rule with no conflict or only conflicts on unnameable objects also lacks that case. The check runs after the draw and consumes no randomness. With `--require-discriminating`, a missing case names the rule and exits 3 before writing the organisation. The same check works on a replay. The discrimination check includes dated probes. Of seeds 0 through 99, 44 meet this criterion on Borea without periods and 20 on dated Borea. The absent-value family accounts for 135 of 1,420 probes (9.51%) without periods and 111 of 1,733 (6.41%) with periods.
+Generation also reports `non_discriminating_rules`. Each named-source rule needs a reachable conflict probe where its winning value differs from every value recorded on the latest date. A rule with no conflict or only conflicts on unnameable objects also lacks that case. The check runs after the draw and consumes no randomness. With `--require-discriminating`, a missing case names the rule and exits 3 before writing the organisation. The same check works on a replay. The discrimination check includes dated probes. Of seeds 0 through 99, 44 meet this criterion on Borea without periods and 20 on dated Borea. The absent-value family accounts for 135 of 1,420 probes (9.51%) without periods and 111 of 1,893 (5.86%) with periods.
 
 ### Projection and lineage
 
@@ -215,7 +243,9 @@ evalogy ontology derive "$fixture/ontology" borea-without-periods --out suites/b
 
 Use the ontology that generated the organisation and a new suite file path. Derivation requires at least one raw record and verifies the ontology, each input file and the organisation digest before it uses the file contents. The deriver regenerates public today, records, documents and lineage from the clean instances, plan, ontology and private salt. Their canonical bytes must match the stored files. Regenerate organisations that lack the private salt or public today. Deriver version 8 supports existence periods on properties, links and precedence rules.
 
-A probe with no `as_of` field asks about the declared today. For a dated probe the ID ends in `.YYYY-MM-DD` and the question begins with `As of YYYY-MM-DD, what was the`. Each property gets candidate dates on the day before and the day of its start or end. Properties with at least two declared records sources also get the boundary dates of every rule covering them. Dates are distinct, from the earliest record through today inclusive. Eligibility, links, values and clauses are evaluated on the records and documents visible by the question date. Before a property starts it has no probe.
+A probe with no `as_of` field asks about the declared today. Its starting name must be unique across all instances in the organisation and appear in a public structured record. For a dated probe the ID ends in `.YYYY-MM-DD` and the question says `As of YYYY-MM-DD, what was the` after any asker prefix. On that date, uniqueness is checked across the instances whose naming field appears in a structured record dated on or before that day. Two records naming the same instance count once.
+
+Each property gets candidate dates on the day before and the day of its start or end. Properties with at least two declared records sources also get the boundary dates of every rule covering them. Dates are distinct, from the earliest record through today inclusive. Eligibility, links, values and clauses are evaluated on the records and documents visible by the question date. Before a property starts it has no probe.
 
 After a property ends, `retired_property` asks about each uniquely named object with a visible record in a declared records source. It expects refusal, has conflict type `void`, and requires the retirement clause. Its sorted `distractor_values` contain the distinct visible leftover values as text. It carries the property’s answer contract, `validity: 1` and the end boundary in its dependencies.
 
@@ -223,9 +253,9 @@ A conflict depends on the applicable rule and its start boundary when declared. 
 
 The suite is a Blueprint. Each raw field or clause becomes a claim with its evidence unit as the ID and the record’s source, identifier and date. A clause claim uses silo `documents`, document ID as subject, clause number as text for its predicate, and exact clause text as value. Compiling into `out/` writes `out/records/records.json` and any `out/documents/documents.json` byte for byte as generated and `out/manifest.json` with claim locators only. Set `EVALOGY_OUT` to `out/` to serve the compiled records.
 
-The `lookup_no_link` family asks for a present property recorded by exactly one source, in a structured record that also names the object. It excludes the key and naming properties. Each probe ID joins the family, private instance ID and property ID with dots. The probe’s `depends_on` lists the object type, naming property, requested property and the source of the field. A missing name or a name shared by any instances across the organisation increments `skipped_objects` once per skipped instance.
+The `lookup_no_link` family asks for a present property recorded by exactly one source, in a structured record that also names the object. It excludes the key and naming properties. Each probe ID joins the family, private instance ID and property ID with dots. The probe’s `depends_on` lists the object type, naming property, requested property and the source of the field. The present-day pass increments `skipped_objects` once per instance with a missing or shared name.
 
-Deriver version 6 adds three structure families. A question starts at an object whose naming value is unique in the organisation and appears in a public record. Each probe depends on its evidence sources and on the sole records source carrying the starting name, if there is only one.
+Deriver version 6 adds three structure families. Each probe depends on its evidence sources and on the sole records source carrying the starting name, if there is only one.
 
 | Family | Question and expected outcome | Evidence and difficulty |
 | --- | --- | --- |
@@ -247,6 +277,24 @@ Both conflict families list every participating records source in `depends_on`. 
 Deriver version 4 uses these dependencies and the verified projection. The derived prompt lists the source names present in the Blueprint’s claims, grouped by kind after the tool descriptions.
 
 Deriver version 5 adds `answer_contract` to each probe about a property, including unresolved conflicts. It carries the property's `value_type` (including `one_of` for an enumeration) and the `allowed_words` from its public field name. Derive earlier suites again before running them. Hand-written suites keep scorer `det-4`.
+
+### Function results
+
+Deriver version 11 adds `function_result.<instance>.<function>` for each uniquely named object with a public naming field and a checkable result. It also tries the existing candidate dates for every property the expression reads. A count alone has only a present-day question.
+
+The question states the computation and gives the public field names needed to join the records. Borea Q11 asks the following question.
+
+> Asked by a consultant: What is the sum of "days sold" across engagement objects (key "engagement_id") pointing here through their "client" link for the client named "Alder Foods" (name field "name", key "client_id")?
+
+Alder Foods has two engagements. Their CRM `client` fields select the objects and their ERP `days_sold` fields supply 20 and 35. The answer is `55` and the four fields are its evidence. Brava Logistics has one engagement and answers `10`. Cedar Retail has none. Even for a sum or count, an empty set has no link field to cite, so it produces no probe.
+
+Each operand and link needs a visible records field, in force on both the recording date and the question date. One missing or disputed operand excludes the whole result. The same applies when a clean edge lacks a visible field. When several records sources carry an undisputed field, the alphabetically first visible source supplies the evidence. Repeated reads use the same evidence unit once. The dependencies include the function, owner, naming property, traversed types and links, operand properties, their declared start boundaries when present, the sources read, and the sole naming source when there is one. In Q11 these are `client_total_days_sold`, `client`, `client_name`, `engagement`, `engagement_client`, `engagement_days_sold`, `crm` and `erp`.
+
+The first role in identifier order allowed every operand property asks the question. When no role qualifies, the inventory records `no_allowed_asker`. Every function row declares `omitted_variants: ["permission_denied"]`. Difficulty `hops` counts one traversal per aggregate term. Difficulty `operands` counts one value per lookup and one value or counted object per member of an aggregate, across both terms. Q11 has one hop and two operands.
+
+Computed answers use plain decimal notation. Integers have no decimal point. Ratios round to six fractional digits, with ties to even, then omit trailing fractional zeros. For example, 20 divided by 35 gives `0.571429` and 1 divided by 2 gives `0.5`. Zero denominators produce no probe. The scorer requires the canonical number token. The usual unit-word rules apply using the union of the public property labels read by the expression.
+
+### Property answers and permissions
 
 Deriver version 10 carries the record’s `binding` flag on each of its field claims so compilation reproduces the marked records.
 
@@ -284,9 +332,9 @@ For `--out suites/borea.json`, derivation also writes `suites/borea.coverage`. B
 
 `elements` has one row per identifier. `eligible` counts distinct objects per row. For a non-identity property this includes each object of its type, including objects with absent values. For a link it counts objects with that outgoing link. A source counts objects with relevant declared fields, links, name evidence or an applicable rule clause. A key contributes only in sources with a dated record for the object. A rule counts objects with a conflict to which it applies after scope precedence. An object type counts its instances. These counts include objects whose names prevent a question. Along a path, each link is counted against its origin and the final field against its target.
 
-`probes_by_family` counts dependencies, including the naming property and evidence sources. An empty map means zero probes. For an ontology with periods, `probes_by_date` breaks these counts down by ISO date or `today`. Boundary, role and permission rows list their dependent probe IDs. A property's `dated_exclusions` groups omitted direct variants by date and reason. A link lists the paths whose lookup was possible on another probe date. The inventory predicts these counts from the clean objects, declarations and conflict plan independently of the probe builder. Counts across elements overlap because a probe can depend on several elements.
+`probes_by_family` counts dependencies, including the naming property and evidence sources. An empty map means zero probes. For an ontology with periods, `probes_by_date` breaks these counts down by ISO date or `today`. Function, boundary, role and permission rows list their dependent probe IDs. A property's `dated_exclusions` groups omitted direct variants by date and reason. A link lists the paths whose lookup was possible on another probe date. The inventory predicts these counts from the clean objects, declarations and conflict plan independently of the probe builder. Counts across elements overlap because a probe can depend on several elements.
 
-`excluded` groups the private IDs of eligible objects with no probe depending on this element. An object can have several reasons when several candidate questions were excluded.
+`excluded` groups the private IDs of eligible objects with no probe depending on this element. An object can have several reasons when several candidate questions were excluded. A function row records present-day exclusions even when the object has a dated probe.
 
 | Reason | Why the opportunity produced no probe |
 | --- | --- |
@@ -294,6 +342,11 @@ For `--out suites/borea.json`, derivation also writes `suites/borea.coverage`. B
 | `all_properties_allowed` | The role can receive every property, so the role or its permission has no refused variants. |
 | `no_eligible_property_probe` | The exceptions produced no eligible present-day property question. |
 | `no_allowed_asker` | Every declared role is denied the property. |
+| `value_in_conflict` | A function operand appears in the conflict plan. |
+| `value_absent` | A numeric operand lacks a clean value or a visible records field. |
+| `value_retired` | An operand property ended on or before the question date. |
+| `link_not_materialised` | A traversal is empty, the link is outside its period, or a required edge lacks visible records evidence. |
+| `division_by_zero` | The right term of a ratio is zero for this object. |
 | `property_not_started` | The question date precedes the property’s start. |
 | `key_or_naming_property` | These fields identify the object. Neither is a question target. |
 | `name_missing_or_not_unique` | The object lacks a name or shares its name. |
@@ -346,7 +399,7 @@ Use a run ID or `latest`. Each removal starts with the full reference suite. Use
 
 Use repeatable `--stale-as-of YYYY-MM-DD` for the coverage on each date. A stale row can accompany an element removal. Each row projects the same reference suite and reports the missing facts in `removed_elements`. A stale ontology holds elements that have started, their declared starts and the ends that have happened by the date. A known end leaves the element itself in coverage. For a stale row, `had_direct_probes` reports whether a probe depended on any missing fact.
 
-Coverage includes element and boundary identifiers. Removing an element takes its declared boundaries. An object type takes its properties and all incoming and outgoing links. A source takes the properties and links recorded only there, and any rule that names the source. Removing the governance documents source takes every rule and permission. Removing a role takes its permission. Removing a property excludes its refused variants as well as its ordinary probes, preserving the variants of other properties covered by the same permission. Rules scoped to a removed type or property also leave the coverage. To remove a key or naming property directly, remove its object type. A probe keeps its identifier and stays in the restricted suite exactly when all its dependencies are in the coverage.
+Coverage includes element and boundary identifiers. Removing an element takes its declared boundaries. An object type takes its properties and all incoming and outgoing links. A source takes the properties and links recorded only there, and any rule that names the source. Removing the governance documents source takes every rule and permission. Removing a role takes its permission. Removing a property excludes its refused variants as well as its ordinary probes, preserving the variants of other properties covered by the same permission. Rules scoped to a removed type or property also leave the coverage. A function leaves coverage with its owner or any property or link its expression needs. To remove a key or naming property directly, remove its object type. A probe keeps its identifier and stays in the restricted suite exactly when all its dependencies are in the coverage.
 
 The suite digest uses the same canonical Blueprint encoding as derivation. The suite, receipt and log must identify the same derivation, and the supplied ontology must match its digest. The receipt must include the SHA-256 of the stored log. If the deriver version differs from the current one, or a probe lacks a required evidence source in `depends_on`, derive the suite again and run it again.
 
