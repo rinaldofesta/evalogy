@@ -10,6 +10,8 @@
 - Unsealing is the reveal: an explicit command that needs the nonce.
 - The Meridian holdout commitment is not touched; a test keeps it verifying.
 
+**State on 2026-11-21.** Not implemented. The first attempt stopped on a finding: the web API serves a stored run (report and receipt, with probe ids, questions and model answers) and its event stream sends the stored error text, and neither path crosses the command line's output guard. The guard for sealed artifacts therefore belongs where a run is read from the store, so that the command line and the API both cross it. Next step: implement with the guard at that point, and have the API answer a sealed run with counts and digests only.
+
 **Blocked by:** 06 (Derive lookup probes and run them through the normal path)
 
 **Status:** ready-for-agent
