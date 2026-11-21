@@ -1,6 +1,5 @@
 import hashlib
 import json
-import re
 from pathlib import Path
 
 from tests.helpers.cli import cli
@@ -22,13 +21,6 @@ def success(result):
 
 def derive(ontology, organisation, suite):
     return invoke("derive", ontology, organisation, "--out", suite)
-
-
-def question_parts(question):
-    match = re.fullmatch(r'What is the (.+?) of the (.+?) named (".*")\?', question)
-    assert match, question
-    label, owner, name = match.groups()
-    return owner, json.loads(name), label
 
 
 def oracle_value(owner, prop, values, dates, rules):

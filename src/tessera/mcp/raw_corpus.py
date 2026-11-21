@@ -1,10 +1,13 @@
 """Read a fixed corpus beneath TESSERA_OUT without following symbolic links."""
 
+import json
 import os
+from collections.abc import Sequence
 from contextlib import ExitStack
 from pathlib import Path
 from typing import Literal
 
+from tessera.ontology.formats import RawRecord
 from tessera.paths import contained_target
 
 
@@ -25,3 +28,11 @@ def read_corpus(silo: Literal["records", "documents"]) -> bytes:
                 return corpus.read()
     except (OSError, RuntimeError) as exc:
         raise ValueError(f"cannot open the raw {silo}") from exc
+
+
+def list_identifiers(rows: Sequence[RawRecord], source: str) -> str:
+    return json.dumps(sorted(row.id for row in rows if row.source == source))
+
+
+def read_identifier(rows: Sequence[RawRecord], identifier: str) -> str:
+    return next((row.model_dump_json() for row in rows if row.id == identifier), "NOT_FOUND")

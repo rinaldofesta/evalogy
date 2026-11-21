@@ -446,6 +446,7 @@ def ontology_generate(
     seed: str | None = typer.Option(None, "--seed"),
     clean_instances: Path | None = typer.Option(None, "--clean-instances"),
     conflict_plan: Path | None = typer.Option(None, "--conflict-plan"),
+    require_discriminating: bool = typer.Option(False, "--require-discriminating"),
     json_output: bool = typer.Option(False, "--json"),
 ) -> None:
     """Generate a synthetic organisation and print its artifact digests."""
@@ -459,6 +460,7 @@ def ontology_generate(
         draw_conflict_plan,
         load_clean_instances,
     )
+    from tessera.ontology.inventory import non_discriminating_rules
 
     try:
         ontology = load_ontology(path)
@@ -478,12 +480,16 @@ def ontology_generate(
             salt = rng.getrandbits(256).to_bytes(32, "big").hex()
         else:
             raise SpecError("supply exactly one of --seed and --clean-instances")
+        lacking = non_discriminating_rules(ontology, clean, plan)
+        if require_discriminating and lacking:
+            raise SpecError("no discriminating probe for named-source rules: " + ", ".join(lacking))
         digests = write_organisation(out, ontology, clean, plan, salt=salt)
     except ValueError as exc:
         raise SpecError(scrub_error(str(exc))) from None
     if json_output:
-        _print_json({"ok": True, "digests": digests})
+        _print_json({"ok": True, "digests": digests, "non_discriminating_rules": lacking})
     else:
+        typer.echo("Named-source rules without a discriminating probe: " + (", ".join(lacking) or "none"))
         for name, digest in digests.items():
             typer.echo(f"{name}: {digest}")
 
@@ -502,34 +508,92 @@ def ontology_derive(
     from tempfile import TemporaryDirectory
 
     from tessera.ontology import load_ontology
-    from tessera.ontology.derive import LOOKUP_NO_LINK, derive_suite
+    from tessera.ontology.derive import derive_with_inventory
     from tessera.ontology.formats import canonical_bytes
+    from tessera.ontology.inventory import LOOKUP_NO_LINK
 
     if out.parent.resolve() == paths.suites_dir() and out.suffix == ".json":
         _validate_new_suite_name(out.stem)
         paths.ensure_home()
     try:
-        suite, skipped = derive_suite(load_ontology(path), organisation)
+        suite, skipped, inventory = derive_with_inventory(load_ontology(path), organisation)
         data = canonical_bytes(suite.model_dump(mode="json", by_alias=True))
         out.parent.mkdir(parents=True, exist_ok=True)
         with TemporaryDirectory(dir=out.parent) as stage:
             staged = Path(stage) / "suite.json"
             staged.write_bytes(data)
-            out.hardlink_to(staged)
+            coverage = out.with_suffix(".coverage")
+            staged_inventory = Path(stage) / "inventory"
+            staged_inventory.write_bytes(canonical_bytes(inventory.model_dump()))
+            coverage.hardlink_to(staged_inventory)
+            try:
+                out.hardlink_to(staged)
+            except OSError:
+                coverage.unlink()
+                raise
     except FileExistsError:
-        raise SpecError("suite output must be a new file") from None
+        raise SpecError("suite output and coverage inventory must be new files") from None
     except ValueError as exc:
         raise SpecError(scrub_error(str(exc))) from None
     digest = sha256(data).hexdigest()
     counts = Counter({LOOKUP_NO_LINK: 0})
     counts.update(p.family for p in suite.probes if p.family is not None)
     if json_output:
-        _print_json({"ok": True, "digest": digest, "counts": counts, "skipped_objects": skipped})
+        _print_json({"ok": True, "digest": digest, "counts": counts, "skipped_objects": skipped,
+                     "inventory": inventory.model_dump()})
     else:
         typer.echo(f"digest: {digest}")
         for family, count in counts.items():
             typer.echo(f"{family}: {count}")
         typer.echo(f"skipped objects: {skipped}")
+        for element, row in inventory.elements.items():
+            families = ", ".join(f"{f} {n}" for f, n in sorted(row.probes_by_family.items())) or "0 probes"
+            exclusions = "; ".join(f"{r} {', '.join(ids)}" for r, ids in sorted(row.excluded.items()))
+            typer.echo(f"{element}: {row.eligible} eligible, {families}" + (f"; {exclusions}" if exclusions else ""))
+        counts = inventory.discrimination
+        typer.echo(f"Resolved winners different from every most recent value: {counts.winner_not_most_recent}")
+        typer.echo(f"Resolved winners different from the first source: {counts.winner_not_first_source}")
+        typer.echo(f"Refusals: {counts.refusals}")
+        mixed = sorted(p for p, both in counts.answer_and_refusal.items() if both)
+        typer.echo("Properties with both an answer and a refusal: " + (", ".join(mixed) or "none"))
+        for rule, count in sorted(counts.older_wins_by_rule.items()):
+            if count == 0:
+                typer.echo(f"rule {rule} cannot be told from: always take the most recent value")
+
+
+@ontology_app.command("baselines")
+@_guard
+def ontology_baselines(
+    suite: str = typer.Argument(..., metavar="SUITE"),
+    out: Path | None = typer.Option(None, "--out"),
+    json_output: bool = typer.Option(False, "--json"),
+) -> None:
+    """Score fixed strategies on a derived suite without a model."""
+    from tessera.evals.baselines import baseline_report, render_baselines
+    from tessera.models import Blueprint
+
+    _, data, issues = _suite_data(suite, Context())
+    if issues:
+        raise SpecError(issues[0]["message"])
+    try:
+        payload = baseline_report(Blueprint.model_validate(data))
+    except ValueError as exc:
+        raise SpecError(scrub_error(str(exc))) from None
+    if not payload["ok"]:
+        failed = ", ".join(payload["strategies"]["rule_follower"]["failures"])
+        payload["error"] = _error_payload(SpecError(f"suite or scorer defect: rule_follower failed on {failed}"))["error"]
+    if out is not None:
+        try:
+            with out.open("x", encoding="utf-8") as stream:
+                stream.write(json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
+        except FileExistsError:
+            raise SpecError("baseline output must be a new file") from None
+    if json_output:
+        _print_json(payload)
+    else:
+        typer.echo(render_baselines(payload))
+    if not payload["ok"]:
+        raise typer.Exit(code=int(ExitCode.SPEC_ERROR))
 
 
 @ontology_app.command("reduce")

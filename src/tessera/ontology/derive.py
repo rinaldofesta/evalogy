@@ -23,11 +23,15 @@ from . import applicable_precedence_rule, read_document
 from .formats import Artifact, canonical_bytes
 from .generate import project_organisation, raw_files
 from .instances import CleanInstances, ConflictPlan
+from .inventory import (
+    CONFLICT_RESOLVED,
+    CONFLICT_UNRESOLVED,
+    LOOKUP_NO_LINK,
+    Inventory,
+    coverage_inventory,
+)
 from .structure import Ontology
 
-LOOKUP_NO_LINK = "lookup_no_link"
-CONFLICT_RESOLVED = "conflict_resolved"
-CONFLICT_UNRESOLVED = "conflict_unresolved"
 DERIVER_VERSION = "5"
 
 
@@ -117,7 +121,7 @@ def _conflict_probe(
     )
 
 
-def derive_suite(ontology: Ontology, directory: Path) -> tuple[Blueprint, int]:
+def derive_with_inventory(ontology: Ontology, directory: Path) -> tuple[Blueprint, int, Inventory]:
     files, digest = _verified_files(directory, ontology)
     structure = ontology.structure
     clean = CleanInstances.model_validate_json(files["clean/instances.json"])
@@ -214,4 +218,9 @@ def derive_suite(ontology: Ontology, directory: Path) -> tuple[Blueprint, int]:
             probe.depends_on = dependencies
             probes.append(probe)
     derivation = Derivation(ontology_digest=ontology.digest(), organisation_digest=digest, deriver_version=DERIVER_VERSION)
-    return Blueprint(claims=claims, probes=probes, derivation=derivation), skipped
+    return Blueprint(claims=claims, probes=probes, derivation=derivation), skipped, coverage_inventory(ontology, clean, plan)
+
+
+def derive_suite(ontology: Ontology, directory: Path) -> tuple[Blueprint, int]:
+    suite, skipped, _ = derive_with_inventory(ontology, directory)
+    return suite, skipped

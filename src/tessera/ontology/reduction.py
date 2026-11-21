@@ -13,11 +13,14 @@ class ReducedOntology:
     coverage: frozenset[str]
 
 
+def non_removable_elements(ontology: Ontology) -> dict[str, str]:
+    return {prop: f"{prop!r} is a key or naming property: remove the object type {owner!r} instead"
+            for owner, obj in ontology.structure.object_types.items()
+            for prop in (obj.key_property, obj.naming_property)}
+
+
 def removable_elements(ontology: Ontology) -> set[str]:
-    elements = {name for _, name, _ in ontology.elements()}
-    for obj in ontology.structure.object_types.values():
-        elements.difference_update((obj.key_property, obj.naming_property))
-    return elements
+    return {name for _, name, _ in ontology.elements()} - non_removable_elements(ontology).keys()
 
 
 def reduce_ontology(ontology: Ontology, element: str) -> ReducedOntology:
@@ -25,9 +28,8 @@ def reduce_ontology(ontology: Ontology, element: str) -> ReducedOntology:
     if element not in elements:
         raise ValueError(f"unknown element {element!r}")
     structure = ontology.structure
-    for owner, obj in structure.object_types.items():
-        if element in (obj.key_property, obj.naming_property):
-            raise ValueError(f"{element!r} is a key or naming property: remove the object type {owner!r} instead")
+    if reason := non_removable_elements(ontology).get(element):
+        raise ValueError(reason)
 
     removed = {element}
     for name, prop in structure.properties.items():

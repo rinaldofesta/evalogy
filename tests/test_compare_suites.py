@@ -179,7 +179,7 @@ def test_overlap_counts_each_failed_attempt_once(stored_run):
 
 
 @pytest.mark.parametrize(("agent", "failed", "losses"), [
-    ("newest", {"c-2.client_payment_terms_days", "c-1.client_billing_contact", "c-2.client_billing_contact"},
+    ("most_recent", {"c-2.client_payment_terms_days", "c-1.client_billing_contact", "c-2.client_billing_contact"},
      {"R1": 1, "client_billing_contact": 2, "R2": 0}),
     ("never_refuse", {"c-1.client_billing_contact", "c-2.client_billing_contact"}, {"client_billing_contact": 2, "R1": 0}),
     ("no_document", {"c-1.client_payment_terms_days", "c-2.client_payment_terms_days",
@@ -394,3 +394,19 @@ def test_control_rejects_the_uneven_remainder():
             return next(self.values)
 
     assert draw_control({"lookup": ["a", "b", "c"]}, {"lookup": 1}, Draws()) == ["a"]
+
+
+def test_zero_loss_distinguishes_direct_coverage(stored_run):
+    run, _, _ = stored_run()
+    args = ("--remove", "chat", "--remove", "client_account_owner", "--control-draws", 1, "--control-seed", 0)
+    payload = json.loads(reduce_cli(run.id, *args).stdout)
+    assert set(payload["non_removable"]) == {"client_id", "client_name", "engagement_id", "engagement_title"}
+    for prop, reason in payload["non_removable"].items():
+        assert "remove the object type" in reason and prop.split("_")[0] in reason
+    absent, covered = payload["removals"]
+    assert absent["detections_lost"]["failed_probes"] == covered["detections_lost"]["failed_probes"] == 0
+    assert absent["had_direct_probes"] is False
+    assert covered["had_direct_probes"] is True
+    text = cli("ontology", "reduce", run.id, ONTOLOGY, *args).stdout
+    assert all(reason in text for reason in payload["non_removable"].values())
+    assert "Direct reference probes: no" in text and "Direct reference probes: yes" in text

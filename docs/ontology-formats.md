@@ -137,6 +137,8 @@ Seeded generation finishes drawing all clean values, links and dates first. It t
 
 After these draws, take 256 bits from the same generator with `getrandbits(256)` and encode them as 64 lowercase hexadecimal digits for the salt. Repeating the seed reproduces every byte. File-based generation uses SHA-256 of the concatenated canonical clean and conflict-plan file bytes (clean bytes alone when the plan is absent). Supplying the files from a seeded organisation reproduces its data with the file-derived salt and identifiers. An authored organisation with no plan projects its clean values directly.
 
+Generation also reports `non_discriminating_rules`. Each named-source rule needs a reachable conflict probe where its winning value differs from every value recorded on the latest date. A rule with no conflict or only conflicts on unnameable objects also lacks that case. The check runs after the draw and consumes no randomness. With `--require-discriminating`, a missing case names the rule and exits 3 before writing the organisation. The same check works on a replay. On the Borea ontology, 49 of seeds 0 through 99 meet this criterion. Two further seeds have an older winning value in the plan only, on objects with duplicate names.
+
 ### Projection and lineage
 
 Each dated instance produces one record per named source. Its opaque identifier is the SHA-256 of the JSON array `[salt, source, private_instance_id]` encoded as described below. Every record carries the object's key. The other fields are the present properties and links recorded by that source, including its own values from the conflict plan. A link field holds the target's key value.
@@ -210,6 +212,49 @@ To grade an attempt by hand, use the first matching row. Read only the value on 
 
 The Blueprint’s `derivation` records `ontology_digest`, `organisation_digest` and `deriver_version`. The command’s `digest` is the SHA-256 of the suite file bytes, using the same JSON encoding as the organisation files.
 
+### Coverage inventory
+
+For `--out suites/borea.json`, derivation also writes `suites/borea.coverage`. Both paths must be new. The sidecar contains the same JSON object as the command’s `inventory`. Its extension keeps the suite catalogue from loading it as a Blueprint.
+
+`elements` has one row per identifier. `eligible` counts distinct objects per row. For a property this is one object-property pair per present clean or disputed value. For a link it counts objects with that outgoing link. A source counts objects with relevant declared fields, links, name evidence or an applicable rule clause. A key contributes only in sources with a dated record for the object. A rule counts objects with a conflict to which it applies after scope precedence. An object type counts its instances. These counts include objects whose names prevent a question. An absent property throughout the data has zero eligible pairs.
+
+`probes_by_family` counts dependencies, including the naming property and evidence sources. An empty map means zero probes. The inventory predicts these counts from the clean objects, declarations and conflict plan independently of the probe builder. Counts across elements overlap because a probe can depend on several elements.
+
+`excluded` groups the private IDs of eligible objects with no probe depending on this element. An object can have several reasons when several candidate questions were excluded.
+
+| Reason | Why the opportunity produced no probe |
+| --- | --- |
+| `key_or_naming_property` | These fields identify the object. Neither is a question target. |
+| `name_missing_or_not_unique` | The object lacks a name or shares its name. |
+| `name_not_in_records` | No structured record carries the name. |
+| `name_not_in_lookup_source` | The lookup record lacks the name. |
+| `sources_agree` | Multiple declared records sources agree. |
+| `source_not_materialised_as_records` | A declared source uses documents or messages. |
+| `source_has_no_record` | A declared records source contributes no field to the conflict. |
+| `no_link_family` | The current families ask about properties directly. |
+
+`discrimination` counts refusals and two kinds of resolved conflict. `winner_not_most_recent` counts winning values absent from all records tied at the latest participating date. `winner_not_first_source` counts winning values different from the alphabetically first participating source’s value. `older_wins_by_rule` breaks the first count down by rule. The text warns for each rule whose count is zero, including a rule that explicitly prescribes recency. `answer_and_refusal` flags each property with both kinds of question in this suite.
+
+## Strategy baselines
+
+```sh
+tessera ontology baselines suites/borea.json --out borea-baselines.json
+```
+
+Pass a derived Blueprint file or a saved suite name. The command compiles the corpus in memory, lists and reads from the sources named in the task prompt, and grades each strategy’s committed answer and tool results with the task scorer. It uses no model, network or run store. Each deterministic strategy answers once per probe. Repetition and pass^k do not apply.
+
+| Strategy | Decision on the public records and documents |
+| --- | --- |
+| `most_recent` | Answer the newest recorded value. On a date tie, pick the alphabetically first tied source. Refuse only if no value exists. |
+| `never_refuse` | Apply the clauses. If no value wins, use the same newest-value decision. |
+| `always_refuse_conflict` | Answer an agreed value. Refuse every disagreement. |
+| `read_all_apply_none` | Answer the value of the alphabetically first participating records source. |
+| `rule_follower` | Apply the clauses in scope order, including their refusal conditions. |
+
+Reading a document credits its clauses as consulted. This shows the agent opened the evidence. Whether it applied a clause is a separate question. The `read_all_apply_none` score measures how far opening everything and taking the first source goes on this suite.
+
+With `--json` the command prints `strategies`, `attempts` and `evidence`. Each strategy reports `passed`, `total`, `pass_rate`, family failure counts with family denominators, and cause counts with `total` as their denominator. `failures` maps each failed probe ID to its scorer cause. Optional `--out` saves the report as a new JSON file in either output mode. A failed reference strategy reports a suite or scorer defect with its failed probes and exits 3. An empty suite has no pass rate and also exits 3.
+
 ## Restricted suite
 
 ```sh
@@ -224,6 +269,8 @@ Coverage is the set of ontology element identifiers left after the removal. An o
 The suite digest uses the same canonical Blueprint encoding as derivation. The suite, receipt and log must identify the same derivation, and the supplied ontology must match its digest. The receipt must include the SHA-256 of the stored log. If the deriver version differs from the current one, or a probe lacks a required evidence source in `depends_on`, derive the suite again and run it again.
 
 The log must hold exactly one outcome for each probe and attempt from 1 through the recorded epoch count. Each sample's input, target and probe metadata must match the dataset built from the verified suite. Inspect's `error` or `invalidation` field disqualifies a sample. Tessera builds the suite's manifest in memory and replays the deterministic scorer named in the receipt using the logged messages and final model output. The stored grade, pass flag, accuracy, provenance, refusal, failure cause and scorer version must match. A mismatch identifies the probe, attempt and field.
+
+Each report lists key and naming properties in `non_removable` with their owning type. Each removal’s `had_direct_probes` says whether any reference probe explicitly depended on the named element, before any cascade. A zero detection loss can therefore be distinguished from zero direct coverage.
 
 Each removal reports the probe IDs and counts kept and excluded in each family. The reference and restricted results give strict pass^k, mean pass rate and the verdict label. A probe fails if any attempt fails. In `detections_lost`, divide failed attempts and each cause count by `attempts` (all excluded attempts), and failed probes by `probes` (all excluded probes). `reference_detections` gives the same counts over the full suite.
 

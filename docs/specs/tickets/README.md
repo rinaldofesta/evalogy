@@ -36,4 +36,4 @@ Spec: [`../2026-11-20-ontology-derived-suites.md`](../2026-11-20-ontology-derive
 | 29 | [An exact answer contract for derived suites](29-an-exact-answer-contract-for-derived-suites.md) | 28 | done |
 | 30 | [The reduction command verifies each attempt](30-the-reduction-command-verifies-each-attempt.md) | 10 | done |
 | 31 | [Controls that can be read without the tool](31-controls-that-can-be-read-without-the-tool.md) | 10 | done |
-| 32 | [Coverage inventory and strategy baselines](32-coverage-inventory-and-strategy-baselines.md) | 28 | ready-for-agent |
+| 32 | [Coverage inventory and strategy baselines](32-coverage-inventory-and-strategy-baselines.md) | 28 | done |

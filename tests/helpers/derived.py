@@ -1,80 +1,17 @@
 import json
-import re
 
-from tests.helpers.ontology import BOREA, FAMILY, RESOLVED, UNRESOLVED, oracle_value, question_parts
+from tests.helpers.ontology import BOREA, FAMILY, RESOLVED, UNRESOLVED, oracle_value
 
 from tessera.evals.task import _prompt_for
 from tessera.mcp.documents_server import list_documents, read_document
 from tessera.mcp.records_server import list_records, read_record
-
-
-def read_precedence(clauses, owner, label, records, field):
-    article = "an" if owner[0] in "aeiou" else "a"
-    for scope in (f"the {label} of {article} {owner}", f"every property of {article} {owner}", "every property"):
-        for unit, text in clauses.items():
-            prefix = f"For {scope}, when sources disagree, "
-            if not text.startswith(prefix):
-                continue
-            criterion = text.removeprefix(prefix)
-            if criterion == ("the most recently recorded value holds. "
-                             "If the latest date is shared by sources with different values, no value holds."):
-                day = max(r["date"] for r in records.values())
-                values = {r["fields"][field] for r in records.values() if r["date"] == day}
-                return (values.pop() if len(values) == 1 else None), unit
-            match = re.fullmatch(
-                r"take the value of the first of these sources that records one, in this order: (.+)\. "
-                r"A source that is not in this list never decides\.", criterion,
-            )
-            assert match, criterion
-            for source in match[1].split(", "):
-                if source in records:
-                    return records[source]["fields"][field], unit
-            return None, unit
-    return None, None
-
-
-def solve_from_tools(prompt, question, list_records, read_record, list_documents, read_document):
-    inventory = re.search(r"The sources are: ([^.]+)\.", prompt)
-    assert inventory, "missing source inventory"
-    groups = dict(group.split(": ") for group in inventory[1].split("; "))
-    records = [json.loads(read_record(i)) for source in groups["structured records"].split(", ")
-               for i in json.loads(list_records(source))]
-    documents = [json.loads(read_document(i)) for source in groups.get("documents", "").split(", ") if source
-                 for i in json.loads(list_documents(source))]
-    owner, name, label = question_parts(question)
-    field = label.replace(" ", "_")
-    named = [r for r in records if name in map(str, r["fields"].values())]
-    targets = [r for r in records if field in r["fields"]]
-    assert named and targets, question
-
-    # A public join column must identify at most one row per source.
-    joins = [{r["id"] for r in named if field in r["fields"]}]
-    for column in set.intersection(*(set(r["fields"]) for r in named + targets)) - {field}:
-        identities = [(r["source"], r["fields"][column]) for r in records if column in r["fields"]]
-        if len(identities) != len(set(identities)):
-            continue
-        keys = {r["fields"][column] for r in named}
-        if len(keys) == 1:
-            joins.append({r["id"] for r in targets if r["fields"][column] in keys})
-    linked = max(joins, key=len)
-    assert linked and all(rows <= linked for rows in joins), question
-    rows = {r["source"]: r for r in targets if r["id"] in linked}
-    units = {f"{r['id']}#{field}" for r in rows.values()}
-    values = {r["fields"][field] for r in rows.values()}
-    if len(values) == 1:
-        row, = rows.values()
-        assert row in named, question
-        value, = values
-        return value, units
-    clauses = {f"{doc['id']}#{n}": text for doc in documents for n, text in enumerate(doc["clauses"], 1)}
-    if clauses:
-        assert ("A rule about one property applies before a rule about every property of an object type, "
-                "which applies before a rule about every property. When no rule applies to a property, "
-                "no source decides.") in clauses.values()
-    value, clause = read_precedence(clauses, owner, label, rows, field)
-    if clause is not None:
-        units.add(clause)
-    return value, units
+from tessera.ontology.formats import ClauseRecord, StructuredRecord
+from tessera.ontology.strategies import (
+    public_sources,
+    question_evidence,
+    question_parts,
+    rule_decision,
+)
 
 
 def oracle_inputs(org, ontology=BOREA / "ontology"):
@@ -151,7 +88,24 @@ def check_inventory(probes, structure, instances, plan, rules):
 
 def check_reachable(suite):
     prompt = _prompt_for(suite, "baseline")
+    sources = public_sources(prompt)
+    records = [StructuredRecord.model_validate_json(read_record(i)) for source in sources["structured records"]
+               for i in json.loads(list_records(source))]
+    documents = [ClauseRecord.model_validate_json(read_document(i)) for source in sources.get("documents", [])
+                 for i in json.loads(list_documents(source))]
     for probe in suite.probes:
-        value, units = solve_from_tools(prompt, probe.question, list_records, read_record, list_documents, read_document)
+        try:
+            evidence = question_evidence(probe.question, records, documents)
+            value, clause = rule_decision(evidence)
+        except ValueError as exc:
+            raise AssertionError(str(exc)) from exc
+        assert evidence.rows, probe.question
+        if len({evidence.value(source) for source in evidence.rows}) == 1:
+            row, = evidence.rows.values()
+            _, name, _ = question_parts(probe.question)
+            assert name in map(str, row.fields.values()), probe.question
+        units = {f"{r.id}#{evidence.field}" for r in evidence.rows.values()}
+        if clause is not None:
+            units.add(clause)
         assert sorted(probe.references) == sorted(probe.expected_sources) == sorted(units)
         check_outcome(probe, value)

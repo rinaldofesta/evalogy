@@ -15,7 +15,7 @@ from tessera.evals.scoring import DERIVED_SCORER_VERSION
 from tessera.models import Blueprint
 from tessera.ontology.control import control_losses
 from tessera.ontology.derive import DERIVER_VERSION
-from tessera.ontology.reduction import reduce_ontology, restrict_suite
+from tessera.ontology.reduction import non_removable_elements, reduce_ontology, restrict_suite
 from tessera.ontology.structure import Ontology
 from tessera.orgs import get_blueprint
 from tessera.report.aggregate import overall_mean_rate, overall_pass_k_rate, reduce_by_probe
@@ -129,6 +129,7 @@ def compare_suites(run: RunRecord, suites_dir: Path, ontology: Ontology, element
     suite, outcomes = _reference_run(run, suites_dir, ontology)
     families: dict[str, list[str]] = defaultdict(list)
     sources = {c.claim_id: c.source for c in suite.claims}
+    direct: set[str] = set()
     all_elements = {name for _, name, _ in ontology.elements()}
     for probe in sorted(suite.probes, key=lambda p: (p.family or "", p.probe_id)):
         if not probe.family:
@@ -138,6 +139,7 @@ def compare_suites(run: RunRecord, suites_dir: Path, ontology: Ontology, element
             raise ValueError(f"probe {probe.probe_id!r} lacks evidence source dependencies. Please derive the suite again.")
         if not all_elements.issuperset(dependencies):
             raise ValueError(f"unknown dependency for probe {probe.probe_id!r}")
+        direct.update(dependencies)
         families[probe.family].append(probe.probe_id)
 
     reference = _result(outcomes)
@@ -162,14 +164,14 @@ def compare_suites(run: RunRecord, suites_dir: Path, ontology: Ontology, element
             flips["pass_bar"] = ((restricted["pass_k_rate"] >= pass_bar) != (reference["pass_k_rate"] >= pass_bar)
                                  if restricted else None)
         removals.append({
-            "element": element, "removed_elements": sorted(reduced.removed_elements), "families": inventory,
+            "element": element, "had_direct_probes": element in direct, "removed_elements": sorted(reduced.removed_elements), "families": inventory,
             "excluded_count": lost["probes"], "evaluable": bool(kept), "reference": reference, "restricted": restricted,
             "reference_detections": totals, "detections_lost": lost, "flips": flips,
             "control": control_losses(families, counts, failures, failed_attempts=lost["failed_attempts"],
                                       failed_probes=lost["failed_probes"], draws=draws, seed=seed),
         })
     report = {"ok": True, "run": run.id, "measurement": MEASUREMENT, "non_additivity": NON_ADDITIVITY,
-              "pass_bar": pass_bar, "removals": removals}
+              "pass_bar": pass_bar, "non_removable": non_removable_elements(ontology), "removals": removals}
     if len(exclusions) > 1:
         pairs = []
         for (first, left), (second, right) in combinations(exclusions, 2):
@@ -184,11 +186,13 @@ def compare_suites(run: RunRecord, suites_dir: Path, ontology: Ontology, element
 
 def render_restrictions(report: dict) -> str:
     lines = [report["measurement"], report["non_additivity"], f"Run {report['run']}"]
+    lines.extend(report["non_removable"].values())
     for row in report["removals"]:
         lines.extend(["", f"Remove {row['element']} ({', '.join(row['removed_elements'])})"])
         for family, inventory in row["families"].items():
             for group, probes in inventory.items():
                 lines.append(f"  {family} {group} {probes['count']}: {', '.join(probes['ids']) or 'none'}")
+        lines.append("Direct reference probes: " + ("yes" if row["had_direct_probes"] else "no"))
         if row["excluded_count"] == 0:
             lines.append("No probes excluded.")
         for group in ("reference", "restricted"):

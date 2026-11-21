@@ -1,5 +1,6 @@
 import hashlib
 import json
+from collections import Counter
 from copy import deepcopy
 
 import pytest
@@ -53,7 +54,8 @@ def test_worked_example(derived, organisation, tmp_path):
     assert suite.derivation.ontology_digest == success(invoke("validate", BOREA / "ontology"))["digest"]
     assert suite.derivation.deriver_version == "5"
     assert result == {"ok": True, "digest": hashlib.sha256(path.read_bytes()).hexdigest(),
-                      "counts": {FAMILY: 2, RESOLVED: 3, UNRESOLVED: 1}, "skipped_objects": 0}
+                      "counts": {FAMILY: 2, RESOLVED: 3, UNRESOLVED: 1}, "skipped_objects": 0,
+                      "inventory": json.loads(path.with_suffix(".coverage").read_bytes())}
     second = tmp_path / "second.json"
     assert success(derive(BOREA / "ontology", org, second)) == result
     assert second.read_bytes() == path.read_bytes()
@@ -534,3 +536,48 @@ def test_only_records_source_linking_the_name_is_a_dependency(tmp_path, monkeypa
         for probe in alder:
             assert (probe in kept) == second
             assert (source in probe.depends_on) != second
+
+
+def test_coverage_counts_every_dependency_independently(check_case, tmp_path):
+    suite, _ = check_case
+    inventory = json.loads((tmp_path / "suite.coverage").read_bytes())
+    elements = inventory["elements"]
+    assert set(elements) == {name for _, name, _ in load_ontology(BOREA / "ontology").elements()}
+    for element, row in elements.items():
+        assert row["probes_by_family"] == Counter(p.family for p in suite.probes if element in p.depends_on)
+    assert inventory["discrimination"]["refusals"] == sum(p.expected_behavior == "refuse" for p in suite.probes)
+
+
+def test_borea_uncovered_status_and_discrimination(derived):
+    inventory = derived[2]["inventory"]
+    assert inventory["elements"]["engagement_status"] == {
+        "kind": "property", "eligible": 3, "probes_by_family": {},
+        "excluded": {"source_not_materialised_as_records": ["E1", "E2", "E3"]},
+    }
+    assert inventory["elements"]["client_payment_terms_days"]["excluded"] == {"sources_agree": ["C2"]}
+    assert inventory["elements"]["erp"]["eligible"] == 5
+    counts = inventory["discrimination"]
+    assert counts["winner_not_most_recent"] == 0
+    assert counts["winner_not_first_source"] == 2
+    assert counts["refusals"] == 1
+    assert set(counts["answer_and_refusal"]) == set(load_ontology(BOREA / "ontology").structure.properties)
+    assert not any(counts["answer_and_refusal"].values())
+    assert counts["older_wins_by_rule"] == {"R1": 0, "R2": 0}
+
+
+def test_existing_inventory_preserved_without_publishing_suite(organisation, tmp_path):
+    out = tmp_path / "suite.json"
+    sidecar = out.with_suffix(".coverage")
+    sidecar.write_bytes(b"previous inventory")
+    result = derive(BOREA / "ontology", organisation[0], out)
+    assert result.exit_code == 3 and not out.exists()
+    assert sidecar.read_bytes() == b"previous inventory"
+
+
+def test_derive_warns_about_indistinguishable_rules(organisation, tmp_path):
+    from tests.helpers.cli import cli
+
+    result = cli("ontology", "derive", BOREA / "ontology", organisation[0], "--out", tmp_path / "suite.json")
+    assert result.exit_code == 0, result.output
+    assert "rule R1 cannot be told from: always take the most recent value" in result.stdout
+    assert "rule R2 cannot be told from: always take the most recent value" in result.stdout

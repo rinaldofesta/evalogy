@@ -405,3 +405,29 @@ def test_private_salt_prevents_id_recovery_from_public_keys(organisation):
     assert salt == hashlib.sha256(b"".join(inputs)).hexdigest()
     assert digests["private/salt.json"] == hashlib.sha256((org / "private/salt.json").read_bytes()).hexdigest()
     assert all(salt.encode() not in path.read_bytes() for path in (org / "raw").rglob("*.json"))
+
+
+def test_borea_discriminating_seed_count(tmp_path):
+    accepted = 0
+    for seed in range(100):
+        out = tmp_path / str(seed)
+        result = generate(out, "--seed", str(seed), "--require-discriminating")
+        payload = json.loads(result.stdout)
+        if result.exit_code == 3:
+            assert payload["error"]["code"] == "spec_error" and "R1" in payload["error"]["message"]
+            assert not out.exists()
+        else:
+            assert result.exit_code == 0 and payload["non_discriminating_rules"] == []
+            accepted += 1
+    assert accepted == 49
+
+
+def test_reporting_discrimination_preserves_draw(tmp_path):
+    path = tmp_path / "seed10"
+    args = ("--seed", "10")
+    reported = generate(path, *args)
+    required = generate(tmp_path / "same", *args, "--require-discriminating")
+    assert reported.exit_code == required.exit_code == 0
+    assert json.loads(reported.stdout) == json.loads(required.stdout)
+    result = generate(tmp_path / "authored", "--clean-instances", str(CLEAN), "--conflict-plan", str(PLAN))
+    assert json.loads(result.stdout)["non_discriminating_rules"] == ["R1"]
