@@ -305,6 +305,7 @@ export interface components {
         Blueprint: {
             /** Claims */
             claims: components["schemas"]["Claim"][];
+            derivation?: components["schemas"]["Derivation"] | null;
             /** Probes */
             probes?: components["schemas"]["Probe"][];
         };
@@ -447,6 +448,8 @@ export interface components {
             render: components["schemas"]["Render"];
             /** Silo */
             silo: string;
+            /** Source */
+            source?: string | null;
             /** Subject */
             subject: string;
             /** Value */
@@ -524,6 +527,15 @@ export interface components {
              * @default starter
              */
             suite: string;
+        };
+        /** Derivation */
+        Derivation: {
+            /** Deriver Version */
+            deriver_version: string;
+            /** Ontology Digest */
+            ontology_digest: string;
+            /** Organisation Digest */
+            organisation_digest: string;
         };
         /**
          * Diagnostic
@@ -615,11 +627,15 @@ export interface components {
          */
         Probe: {
             conflict_type: components["schemas"]["ConflictType"];
+            /** Depends On */
+            depends_on?: string[] | null;
             /** Expected Answer */
             expected_answer?: string | null;
             expected_behavior: components["schemas"]["ExpectedBehavior"];
             /** Expected Sources */
             expected_sources?: string[];
+            /** Family */
+            family?: string | null;
             /** Probe Id */
             probe_id: string;
             /** Question */

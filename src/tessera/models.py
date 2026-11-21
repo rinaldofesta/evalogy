@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 from enum import Enum
-from typing import Any
+from typing import Annotated, Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -69,6 +69,10 @@ class Render(BaseModel):
         return self
 
 
+def _is_none(value: object) -> bool:
+    return value is None
+
+
 class Claim(BaseModel):
     """An atomic knowledge unit that lives in exactly one silo."""
 
@@ -80,6 +84,7 @@ class Claim(BaseModel):
     asserted_at: str | None = None  # ISO-8601; required when a recency rule applies
     authority: int | None = None
     render: Render
+    source: str | None = Field(default=None, exclude_if=_is_none)
 
     @field_validator("silo")
     @classmethod
@@ -124,6 +129,8 @@ class Probe(BaseModel):
     expected_behavior: ExpectedBehavior
     expected_answer: str | None = None
     expected_sources: list[str] = Field(default_factory=list)
+    family: str | None = Field(default=None, exclude_if=_is_none)
+    depends_on: list[str] | None = Field(default=None, exclude_if=_is_none)
 
     @model_validator(mode="after")
     def _coherent(self) -> Probe:
@@ -144,11 +151,21 @@ class Probe(BaseModel):
         return self
 
 
+Digest = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+
+
+class Derivation(BaseModel):
+    ontology_digest: Digest
+    organisation_digest: Digest
+    deriver_version: str
+
+
 class Blueprint(BaseModel):
     """A fragmented organization: the claims it knows and the probes we ask it."""
 
     claims: list[Claim]
     probes: list[Probe] = Field(default_factory=list)
+    derivation: Derivation | None = Field(default=None, exclude_if=_is_none)
 
     @model_validator(mode="after")
     def _referential_integrity(self) -> Blueprint:
@@ -161,7 +178,11 @@ class Blueprint(BaseModel):
                 raise ValueError(f"duplicate claim_id: {claim.claim_id!r}")
             seen.add(claim.claim_id)
 
+        probe_ids: set[str] = set()
         for probe in self.probes:
+            if probe.probe_id in probe_ids:
+                raise ValueError(f"duplicate probe_id: {probe.probe_id!r}")
+            probe_ids.add(probe.probe_id)
             for ref in probe.references:
                 if ref not in seen:
                     raise ValueError(

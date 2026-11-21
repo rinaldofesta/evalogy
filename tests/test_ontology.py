@@ -18,6 +18,9 @@ def test_borea_round_trip_and_content_digest(tmp_path):
     assert {name: obj.key_property for name, obj in structure.object_types.items()} == {
         "client": "client_id", "engagement": "engagement_id"
     }
+    assert ontology.digest() == "2a9f78c850cb2c9f25153cd280b3ad803623e2e632bf54ebc5811af94aed1d59"
+    assert structure.object_types["client"].naming_property == "client_name"
+    assert structure.object_types["engagement"].naming_property == "engagement_title"
     assert len(structure.properties) == 11
     status = structure.properties["engagement_status"]
     assert set(status.value_type.one_of) == {"delivered", "in_progress"}
@@ -56,6 +59,8 @@ def borea(tmp_path):
     ("properties.client_id.owner", "office", "undeclared owner"),
     ("object_types.client.key_property", "absent", "missing key property"),
     ("object_types.client.key_property", "engagement_id", "owned by"),
+    ("object_types.client.naming_property", "absent", "missing naming property"),
+    ("object_types.client.naming_property", "engagement_title", "owned by"),
     ("sources.client", {"kind": "records"}, "repeated identifier"),
     ("sources.unsafe/name", {"kind": "messages"}, "unsafe identifier"),
     ("properties.client_name.sources", ["../crm"], "unsafe identifier"),

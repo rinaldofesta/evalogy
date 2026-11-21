@@ -31,6 +31,7 @@ class Source(Element):
 
 class ObjectType(Element):
     key_property: Identifier
+    naming_property: Identifier = Field(default_factory=lambda data: data["key_property"])
 
 
 class OneOf(Artifact):
@@ -79,13 +80,13 @@ class Structure(Artifact):
                     raise ValueError(f"links.{name}.{field}: missing object type {end!r}")
             self._check_sources(f"links.{name}", link.sources)
         for name, object_type in self.object_types.items():
-            key_id = object_type.key_property
-            key = self.properties.get(key_id)
-            location = f"object_types.{name}.key_property"
-            if key is None:
-                raise ValueError(f"{location}: missing key property {key_id!r}")
-            if key.owner != name:
-                raise ValueError(f"{location}: {key_id!r} is owned by {key.owner!r}")
+            for role, identifier in (("key", object_type.key_property), ("naming", object_type.naming_property)):
+                owned = self.properties.get(identifier)
+                location = f"object_types.{name}.{role}_property"
+                if owned is None:
+                    raise ValueError(f"{location}: missing {role} property {identifier!r}")
+                if owned.owner != name:
+                    raise ValueError(f"{location}: {identifier!r} is owned by {owned.owner!r}")
         return self
 
     def _check_sources(self, location: str, sources: list[str]) -> None:

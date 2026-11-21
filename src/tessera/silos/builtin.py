@@ -3,11 +3,17 @@
 from __future__ import annotations
 
 import json
-from typing import Any
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from typing import TYPE_CHECKING, Any
 
 from pydantic import ValidationError
 
 from tessera.silos.registry import SiloType, registry
+
+if TYPE_CHECKING:
+    from tessera.models import Claim
 
 
 # --- moved from tessera.evals.scoring (Task 4 deletes the original) ---
@@ -94,12 +100,53 @@ def _records_consulted(
     return {f"{record.id}#{field}" for field in record.fields}
 
 
+def _build_records(claims: list[Claim]) -> tuple[list[dict[str, Any]], dict[str, dict[str, str]]]:
+    from tessera.ontology.formats import StructuredRecord
+
+    records: dict[str, dict[str, Any]] = {}
+    entries = {}
+    for claim in claims:
+        if claim.claim_id != f"{claim.subject}#{claim.predicate}" or claim.render.as_.value != "field":
+            raise ValueError(f"records claim must represent one field: {claim.claim_id!r}")
+        record = records.setdefault(claim.subject, {
+            "id": claim.subject, "date": claim.asserted_at, "source": claim.source, "fields": {},
+        })
+        if (record["date"], record["source"]) != (claim.asserted_at, claim.source):
+            raise ValueError(f"fields of record {claim.subject!r} disagree on date or source")
+        record["fields"][claim.predicate] = claim.value
+        entries[claim.claim_id] = {
+            "silo": claim.silo, "subject": claim.subject, "predicate": claim.predicate,
+            "artifact": "records/records.json", "locator": claim.claim_id,
+        }
+    return [StructuredRecord.model_validate(r).model_dump(mode="json") for r in records.values()], entries
+
+
+def _write_records(records: list[dict[str, Any]], out: Path) -> None:
+    from tessera.ontology.formats import canonical_bytes
+
+    records_dir = out / "records"
+    target = records_dir / "records.json"
+    if records_dir.is_symlink() or target.is_symlink():
+        raise ValueError("raw records destination must not be a symbolic link")
+    records_dir.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=out) as stage:
+        staged = Path(stage) / target.name
+        staged.write_bytes(canonical_bytes(records))
+        directory = os.open(records_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            os.replace(staged, target.name, dst_dir_fd=directory)
+        finally:
+            os.close(directory)
+
+
 RECORDS = SiloType(
     name="records",
     server_module="tessera.mcp.records_server",
     tool_names=("list_records", "read_record"),
     prompt_blurb="Use list_records to list identifiers from a named source and read_record to read one by identifier. ",
     consulted=_records_consulted,
+    build=_build_records,
+    write=_write_records,
 )
 
 

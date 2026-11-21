@@ -449,14 +449,15 @@ def ontology_generate(
     from tessera.ontology.instances import draw_clean_instances, load_clean_instances
 
     try:
-        structure = load_ontology(path).structure
+        ontology = load_ontology(path)
+        structure = ontology.structure
         if clean_instances is not None and seed is None:
             clean = load_clean_instances(clean_instances, structure)
         elif seed is not None and clean_instances is None:
             clean = draw_clean_instances(structure, int(seed))
         else:
             raise SpecError("supply exactly one of --seed and --clean-instances")
-        digests = write_organisation(out, structure, clean)
+        digests = write_organisation(out, ontology, clean)
     except ValueError as exc:
         raise SpecError(scrub_error(str(exc))) from None
     if json_output:
@@ -464,6 +465,42 @@ def ontology_generate(
     else:
         for name, digest in digests.items():
             typer.echo(f"{name}: {digest}")
+
+
+@ontology_app.command("derive")
+@_guard
+def ontology_derive(
+    path: Path = typer.Argument(..., metavar="ONTOLOGY"),
+    organisation: Path = typer.Argument(..., metavar="ORGANISATION"),
+    out: Path = typer.Option(..., "--out"),
+    json_output: bool = typer.Option(False, "--json"),
+) -> None:
+    """Write the derived blueprint and print its content digest and probe counts."""
+    from hashlib import sha256
+    from tempfile import TemporaryDirectory
+
+    from tessera.ontology import load_ontology
+    from tessera.ontology.derive import LOOKUP_NO_LINK, derive_suite
+    from tessera.ontology.formats import canonical_bytes
+
+    try:
+        suite, skipped = derive_suite(load_ontology(path), organisation)
+        data = canonical_bytes(suite.model_dump(mode="json", by_alias=True))
+        out.parent.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(dir=out.parent) as stage:
+            staged = Path(stage) / "suite.json"
+            staged.write_bytes(data)
+            out.hardlink_to(staged)
+    except FileExistsError:
+        raise SpecError("suite output must be a new file") from None
+    except ValueError as exc:
+        raise SpecError(scrub_error(str(exc))) from None
+    digest = sha256(data).hexdigest()
+    counts = {LOOKUP_NO_LINK: len(suite.probes)}
+    if json_output:
+        _print_json({"ok": True, "digest": digest, "counts": counts, "skipped_objects": skipped})
+    else:
+        typer.echo(f"digest: {digest}\n{LOOKUP_NO_LINK}: {len(suite.probes)}\nskipped objects: {skipped}")
 
 
 def _leaderboard_error(message: str) -> None:

@@ -209,3 +209,24 @@ def test_blueprint_accepts_a_consistent_set():
         ],
     )
     assert len(bp.claims) == 2 and len(bp.probes) == 1
+
+
+def test_duplicate_probe_identifier_is_rejected():
+    probe = Probe(probe_id="repeated", question="?", conflict_type=ConflictType.void,
+                  expected_behavior=ExpectedBehavior.refuse)
+    with pytest.raises(ValidationError, match="duplicate probe_id.*repeated"):
+        Blueprint(claims=[], probes=[probe, probe])
+
+
+def test_derived_suite_metadata_survives_serialization():
+    data = {
+        "derivation": {"ontology_digest": "1" * 64, "organisation_digest": "2" * 64, "deriver_version": "1"},
+        "claims": [dict(_field_claim().model_dump(by_alias=True), source="crm")],
+        "probes": [{"probe_id": "p", "question": "?", "conflict_type": "none", "expected_behavior": "answer",
+                    "expected_answer": "Gold", "family": "lookup_no_link", "depends_on": ["client", "client_id", "tier"]}],
+    }
+    dump = Blueprint.model_validate(data).model_dump(mode="json")
+    assert dump["derivation"] == data["derivation"]
+    assert dump["claims"][0]["source"] == "crm"
+    assert dump["probes"][0]["family"] == "lookup_no_link"
+    assert dump["probes"][0]["depends_on"] == ["client", "client_id", "tier"]

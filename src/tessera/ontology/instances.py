@@ -25,7 +25,7 @@ def _matches(prop: Property, value: Value) -> bool:
     if isinstance(kind, OneOf):
         return value in kind.one_of
     if kind in ("text", "person"):
-        return isinstance(value, str)
+        return isinstance(value, str) and bool(value)
     if kind == "count":
         return isinstance(value, int) and value >= 0
     if kind == "percent":

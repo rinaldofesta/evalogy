@@ -2,24 +2,19 @@
 
 import errno
 import hashlib
-import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from tessera.models import SAFE_NAME
 
-from .formats import Artifact, Identifier, LineageEntry, StructuredRecord
+from .formats import Artifact, Identifier, LineageEntry, StructuredRecord, canonical_bytes
 from .instances import CleanInstances
-from .structure import Structure
+from .structure import Ontology, Structure
 
 
 class PrivateManifest(Artifact):
     raw_records: dict[Identifier, list[Identifier]]
     lineage: list[LineageEntry]
-
-
-def _bytes(value: object) -> bytes:
-    return (json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\n").encode("ascii")
 
 
 def _digest(data: bytes) -> str:
@@ -62,7 +57,7 @@ def project_records(structure: Structure, clean: CleanInstances) -> tuple[list[S
         raw_ids: list[str] = []
         manifest.raw_records[identifier] = raw_ids
         for source, day in sorted(obj.dates.items()):
-            record_id = _digest(_bytes([source, identifier]))
+            record_id = _digest(canonical_bytes([source, identifier]))
             raw_ids.append(record_id)
             record = StructuredRecord(id=record_id, source=source, date=day, fields={})
             elements: list[tuple[str, str]] = []
@@ -89,14 +84,14 @@ def project_records(structure: Structure, clean: CleanInstances) -> tuple[list[S
     return records, manifest
 
 
-def write_organisation(out: Path, structure: Structure, clean: CleanInstances) -> dict[str, str]:
+def write_organisation(out: Path, ontology: Ontology, clean: CleanInstances) -> dict[str, str]:
     out = out.absolute()
     if out.is_symlink() or (out.exists() and (not out.is_dir() or any(out.iterdir()))):
         raise ValueError("output must be an empty directory or a new path, never a symbolic link")
-    records, manifest = project_records(structure, clean)
+    records, manifest = project_records(ontology.structure, clean)
     artifacts = {
         "clean/instances.json": clean.model_dump(mode="json"),
-        "raw/records.json": [r.model_dump(mode="json") for r in records],
+        "raw/records/records.json": [r.model_dump(mode="json") for r in records],
         "private/manifest.json": manifest.model_dump(mode="json"),
     }
     digests = {}
@@ -106,15 +101,16 @@ def write_organisation(out: Path, structure: Structure, clean: CleanInstances) -
         stage.mkdir(mode=0o700)
         for name, artifact in artifacts.items():
             target = stage / name
-            target.parent.mkdir()
-            data = _bytes(artifact)
+            target.parent.mkdir(parents=True)
+            data = canonical_bytes(artifact)
             target.write_bytes(data)
             digests[name] = _digest(data)
+        digests["organisation"] = _digest(canonical_bytes(digests))
+        (stage / "private/digests.json").write_bytes(canonical_bytes({"ontology": ontology.digest(), "digests": digests}))
         try:
             stage.rename(out)
         except OSError as exc:
             if exc.errno in (errno.ENOTEMPTY, errno.EEXIST, errno.ENOTDIR):
                 raise ValueError("output must be an empty directory or a new path") from exc
             raise
-    digests["organisation"] = _digest(_bytes(digests))
     return digests

@@ -6,8 +6,8 @@
     "chat": {"kind": "messages"}
   },
   "object_types": {
-    "client": {"key_property": "client_id"},
-    "engagement": {"key_property": "engagement_id"}
+    "client": {"key_property": "client_id", "naming_property": "client_name"},
+    "engagement": {"key_property": "engagement_id", "naming_property": "engagement_title"}
   },
   "properties": {
     "client_id": {"owner": "client", "value_type": "text", "sources": ["crm", "erp"]},

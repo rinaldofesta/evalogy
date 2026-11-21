@@ -100,6 +100,16 @@
             "title": "Claims",
             "type": "array"
           },
+          "derivation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Derivation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "probes": {
             "items": {
               "$ref": "#/components/schemas/Probe"
@@ -476,6 +486,17 @@
             "title": "Silo",
             "type": "string"
           },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
           "subject": {
             "title": "Subject",
             "type": "string"
@@ -646,6 +667,31 @@
           }
         },
         "title": "Defaults",
+        "type": "object"
+      },
+      "Derivation": {
+        "properties": {
+          "deriver_version": {
+            "title": "Deriver Version",
+            "type": "string"
+          },
+          "ontology_digest": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Ontology Digest",
+            "type": "string"
+          },
+          "organisation_digest": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Organisation Digest",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ontology_digest",
+          "organisation_digest",
+          "deriver_version"
+        ],
+        "title": "Derivation",
         "type": "object"
       },
       "Diagnostic": {
@@ -888,6 +934,20 @@
           "conflict_type": {
             "$ref": "#/components/schemas/ConflictType"
           },
+          "depends_on": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Depends On"
+          },
           "expected_answer": {
             "anyOf": [
               {
@@ -908,6 +968,17 @@
             },
             "title": "Expected Sources",
             "type": "array"
+          },
+          "family": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Family"
           },
           "probe_id": {
             "title": "Probe Id",

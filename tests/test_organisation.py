@@ -14,9 +14,9 @@ BOREA = Path(__file__).parent / "fixtures" / "borea"
 CLEAN = BOREA / "clean-instances.json"
 EXPECTED_DIGESTS = {
     "clean/instances.json": "fb3a67427af8bc51ac2bd7e2dc38697a8857c0506f19c807d62a86c79c417ff1",
-    "raw/records.json": "9d924c3b2718fc3c4ab3c55c21f20529dc62f0933a7dc188731f8613062bdccd",
+    "raw/records/records.json": "9d924c3b2718fc3c4ab3c55c21f20529dc62f0933a7dc188731f8613062bdccd",
     "private/manifest.json": "da7effa7ebdf0fbec4ac3be2b9bebf42228def83306d9871e8b6e6bfd169d8dd",
-    "organisation": "53f5aa65a9752c705fd55c2319fa8c2a97f2d9827a3f2f83130867d9b4308087",
+    "organisation": "e61579ee0f46d6a5f4522a3dfee68f956223e27ff947ddb792bd61c1ab7fe04b",
 }
 
 
@@ -53,7 +53,7 @@ def test_seed_requires_evidence_for_each_records_source(tmp_path):
 def test_worked_example_records(tmp_path):
     result = generate(tmp_path, "--clean-instances", str(CLEAN))
     assert result.exit_code == 0, result.output
-    records = read(tmp_path / "raw/records.json")
+    records = read(tmp_path / "raw/records/records.json")
     observed = {(r["source"], r["fields"].get("client_id", r["fields"].get("engagement_id"))):
                 (r["date"], r["fields"]) for r in records}
 
@@ -87,6 +87,8 @@ def test_worked_example_records(tmp_path):
     ("C1", {"object_type": "ghost"}, "ghost"),
     ("C1", {"properties": {"client_id": "C2"}}, "duplicate key"),
     ("C1", {"properties": {"client_id": "C1", "ghost": 1}}, "ghost"),
+    ("C3", {"properties": {"client_id": "C3", "client_name": ""}}, "C3.client_name"),
+    ("C3", {"properties": {"client_id": "C3", "client_account_owner": ""}}, "C3.client_account_owner"),
     ("C1", {"properties": {"client_id": "C1", "client_payment_terms_days": True}}, "client_payment_terms_days"),
     ("C1", {"properties": {"client_id": "C1", "client_payment_terms_days": 1.5}}, "client_payment_terms_days"),
     ("E1", {"properties": {"engagement_id": "E1", "engagement_discount_pct": 101}}, "engagement_discount_pct"),
@@ -140,6 +142,8 @@ def test_seed_replays_from_file_and_across_processes(tmp_path):
         assert result.returncode == 0, result.stdout + result.stderr
         files = {p.relative_to(out).as_posix(): p.read_bytes() for p in out.rglob("*.json")}
         digests = json.loads(result.stdout)["digests"]
+        receipt = json.loads(files.pop("private/digests.json"))
+        assert receipt == {"ontology": "2a9f78c850cb2c9f25153cd280b3ad803623e2e632bf54ebc5811af94aed1d59", "digests": digests}
         assert {name: hashlib.sha256(data).hexdigest() for name, data in files.items()} == {
             name: digest for name, digest in digests.items() if name != "organisation"
         }
@@ -152,7 +156,7 @@ def test_seed_replays_from_file_and_across_processes(tmp_path):
 def test_seeded_lineage_covers_every_record_field_and_structure_element(tmp_path, seed):
     result = generate(tmp_path, "--seed", str(seed))
     assert result.exit_code == 0, result.output
-    records = read(tmp_path / "raw/records.json")
+    records = read(tmp_path / "raw/records/records.json")
     clean = read(tmp_path / "clean/instances.json")["instances"]
     assert len(clean) == 6
     manifest = read(tmp_path / "private/manifest.json")
@@ -200,7 +204,7 @@ def test_link_cardinality_and_enum_keys(tmp_path, cardinality):
     engagements = [obj for obj in objects.values() if obj["object_type"] == "engagement"]
     assert {obj["properties"]["engagement_id"] for obj in engagements} == {"A", "B"}
     lengths, targets = [], []
-    records = read(out / "raw/records.json")
+    records = read(out / "raw/records/records.json")
     for obj in engagements:
         linked = obj["links"]["engagement_client"]
         lengths.append(len(linked))

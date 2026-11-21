@@ -1,7 +1,8 @@
-"""Serve the raw subtree of a generated organisation over stdio."""
+"""Serve structured records under TESSERA_OUT/records over stdio."""
 
 import json
 import os
+from contextlib import ExitStack
 from pathlib import Path
 
 from mcp.server.fastmcp import FastMCP
@@ -15,19 +16,20 @@ _corpus = TypeAdapter(list[StructuredRecord])
 
 
 def _records() -> list[StructuredRecord]:
-    raw = Path(os.environ["TESSERA_OUT"])
-    root = raw.parent.resolve() / raw.name
+    out = Path(os.environ["TESSERA_OUT"])
+    root = out.parent.resolve() / out.name
     try:
-        if contained_target(root, root / "records.json") is None:
-            raise ValueError("records must be inside the raw directory")
-        # Pin the directory and refuse symlinks at open time as well as during resolution.
-        directory = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-        try:
-            fd = os.open("records.json", os.O_RDONLY | os.O_NOFOLLOW, dir_fd=directory)
+        if contained_target(root, root / "records/records.json") is None:
+            raise ValueError("raw records must be inside TESSERA_OUT")
+        flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+        with ExitStack() as stack:
+            root_fd = os.open(root, flags)
+            stack.callback(os.close, root_fd)
+            records_fd = os.open("records", flags, dir_fd=root_fd)
+            stack.callback(os.close, records_fd)
+            fd = os.open("records.json", os.O_RDONLY | os.O_NOFOLLOW, dir_fd=records_fd)
             with os.fdopen(fd, "rb") as corpus:
                 return _corpus.validate_json(corpus.read())
-        finally:
-            os.close(directory)
     except (OSError, RuntimeError) as exc:
         raise ValueError("cannot open the raw records") from exc
 

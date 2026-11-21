@@ -1,11 +1,16 @@
 """Shared types for ontology artifacts."""
 
+import json
 from datetime import date
 from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict
 
 from tessera.models import SAFE_NAME
+
+
+def canonical_bytes(value: object) -> bytes:
+    return (json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\n").encode("ascii")
 
 
 class Artifact(BaseModel):
