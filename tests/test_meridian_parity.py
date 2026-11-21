@@ -5,12 +5,12 @@ import pytest
 from inspect_ai.model import ChatMessageAssistant, ChatMessageTool
 from inspect_ai.scorer import CORRECT
 from inspect_ai.tool import ToolCall
+from tests.helpers.credential_scan import find_credential_like_values
 
 from tessera.compiler import compile_blueprint
 from tessera.evals.dataset import ProbeMeta
 from tessera.evals.scoring import score_attempt
 from tessera.orgs import get_blueprint
-from tests.helpers.credential_scan import find_credential_like_values
 
 ATTEMPTS = json.loads((Path(__file__).parent / "fixtures" / "meridian_det4.json").read_text())
 AXES = ("accuracy_ok", "provenance_ok", "refusal_ok")
