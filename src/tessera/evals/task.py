@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 import sys
 from pathlib import Path
+from tempfile import mkdtemp
 
 from inspect_ai import Epochs, Task, task
 from inspect_ai.agent import AgentSubmit, react
@@ -12,6 +14,7 @@ from inspect_ai.scorer import pass_k
 from inspect_ai.tool import mcp_server_stdio
 
 from tessera.compiler import compile_blueprint
+from tessera.contract import SuiteIdentity
 from tessera.evals.dataset import blueprint_to_dataset
 from tessera.evals.delegation import delegated_solver
 from tessera.evals.scoring import (
@@ -21,7 +24,8 @@ from tessera.evals.scoring import (
 )
 from tessera.examples.toy_org import build_toy_blueprint
 from tessera.models import Blueprint
-from tessera.orgs import get_blueprint
+from tessera.ontology.formats import canonical_bytes
+from tessera.orgs import get_blueprint, validate_derived_run
 from tessera.silos.registry import SiloType
 from tessera.silos.registry import registry as silo_registry
 
@@ -144,18 +148,31 @@ def _validated_k(k: int) -> int:
     return k
 
 
-def _compiled_org(org: str | None, seed: int = 0):
-    """Compile the named org (optionally a factory seed) and stand up one MCP server per
-    silo type its blueprint references.
+def _suite_metadata(blueprint: Blueprint) -> dict:
+    data = canonical_bytes(blueprint.model_dump(mode="json", by_alias=True))
+    identity = SuiteIdentity(blueprint_sha256=hashlib.sha256(data).hexdigest(),
+                             derivation=blueprint.derivation)
+    return {"tessera_suite": identity.model_dump()}
 
-    Org selection defaults directly to "toy". A non-zero seed
-    selects a scenario-factory variant of meridian (holdout)."""
-    org_name = org or "toy"
-    blueprint = get_blueprint(org_name, seed=seed)
+
+def _compiled_org(blueprint: Blueprint):
     out = Path(os.environ.get("TESSERA_OUT", "/tmp/tessera/run")).resolve()
+    if blueprint.derivation is not None:
+        # The caller's directory may already contain the private organisation files.
+        out.mkdir(parents=True, exist_ok=True)
+        out = Path(mkdtemp(prefix="compiled-", dir=out))
     manifest = compile_blueprint(blueprint, out)
-    servers = _mcp_servers(blueprint, out)
-    return blueprint, manifest, servers
+    return manifest, _mcp_servers(blueprint, out)
+
+
+def _prompt_for(blueprint: Blueprint, scaffold: str) -> str:
+    if blueprint.derivation is not None:
+        return _system_prompt(blueprint) + _SCAFFOLD_REFUSE_BASELINE + _SCAFFOLD_CONTRACT
+    try:
+        return _SCAFFOLDS[scaffold]
+    except KeyError:
+        raise ValueError(
+            f"unknown scaffold {scaffold!r}; choose one of {sorted(_SCAFFOLDS)}") from None
 
 
 @task
@@ -168,18 +185,17 @@ def tessera_probes(judge: str = "deterministic", org: str | None = None, k: int 
     that nudge with the explicit detect->classify->escalate procedure. The two prompts
     differ only in the refusal scaffolding, so a paired run isolates its effect."""
     k = _validated_k(k)
-    try:
-        prompt = _SCAFFOLDS[scaffold]
-    except KeyError:
-        raise ValueError(
-            f"unknown scaffold {scaffold!r}; choose one of {sorted(_SCAFFOLDS)}") from None
-    blueprint, manifest, servers = _compiled_org(org, seed=int(seed))
+    blueprint = get_blueprint(org or "toy", seed=int(seed))
+    validate_derived_run(blueprint, scaffold=scaffold, judge=judge)
+    prompt = _prompt_for(blueprint, scaffold)
+    manifest, servers = _compiled_org(blueprint)
 
     scorer = (llm_reliability_scorer(manifest) if judge == "llm"
               else deterministic_reliability_scorer(manifest))
 
     return Task(
         dataset=blueprint_to_dataset(blueprint),
+        metadata=_suite_metadata(blueprint),
         solver=react(prompt=prompt, tools=servers,
                      submit=AgentSubmit(description=_SUBMIT_DESC)),
         scorer=scorer,
@@ -201,10 +217,15 @@ def tessera_probes_delegated(org: str | None = None, k: int = 3, seed: int = 0):
     direct task's agent — same prompt, same tools, same submit contract — so a run of
     this task against the direct baseline isolates the hop (ADR-0007)."""
     k = _validated_k(k)
-    blueprint, manifest, servers = _compiled_org(org, seed=int(seed))
+    blueprint = get_blueprint(org or "toy", seed=int(seed))
+
+    if blueprint.derivation is not None:
+        raise ValueError("the delegated consumer prompt states a policy and cannot run derived suites")
+    manifest, servers = _compiled_org(blueprint)
 
     return Task(
         dataset=blueprint_to_dataset(blueprint),
+        metadata=_suite_metadata(blueprint),
         solver=delegated_solver(servers, producer_prompt=_PROMPT,
                                 submit_desc=_SUBMIT_DESC),
         scorer=delegated_reliability_scorer(manifest),

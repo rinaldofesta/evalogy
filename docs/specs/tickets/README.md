@@ -10,7 +10,7 @@ Spec: [`../2026-11-20-ontology-derived-suites.md`](../2026-11-20-ontology-derive
 | 03 | [Worked example: a miniature organisation by hand](03-worked-example-a-miniature-organisation-by-hand.md) | none | done |
 | 04 | [Ontology model, artifact digests and the validate command](04-ontology-model-artifact-digests-and-the-validate-command.md) | 00 | done |
 | 05 | [Generate an organisation: clean instances, raw records, private manifest](05-generate-an-organisation-clean-instances-raw-records-private.md) | 01, 03, 04 | done |
-| 06 | [Derive lookup probes and run them through the normal path](06-derive-lookup-probes-and-run-them-through-the-normal-path.md) | 05 | ready-for-agent |
+| 06 | [Derive lookup probes and run them through the normal path](06-derive-lookup-probes-and-run-them-through-the-normal-path.md) | 05 | done |
 | 07 | [Attempt contract: failure cause and the new scorer version](07-attempt-contract-failure-cause-and-the-new-scorer-version.md) | 02, 06 | ready-for-agent |
 | 08 | [Structure families complete](08-structure-families-complete.md) | 06 | ready-for-agent |
 | 09 | [Precedence rules and conflicts](09-precedence-rules-and-conflicts.md) | 06 | ready-for-agent |

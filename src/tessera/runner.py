@@ -159,7 +159,7 @@ def execute(
                 record.id,
                 report=report,
                 receipt=receipt,
-                markdown=render_markdown(report),
+                markdown=render_markdown(report, protocol=receipt["protocol"]),
                 log_path=location,
             )
             try:
@@ -204,14 +204,21 @@ def plan(
     )
     from tessera.evals.scoring import SCORER_VERSIONS
     from tessera.evals.task import _SCAFFOLDS
+    from tessera.orgs import DerivedRunError
 
     request = _validated_spec(spec)
     blockers = []
     diagnostics: list[str] = []
 
     try:
-        suite, suite_diagnostics = resolve_suite(request.suite, suites_dir=suites_dir, seed=request.seed)
+        suite, suite_diagnostics = resolve_suite(
+            request.suite, suites_dir=suites_dir, seed=request.seed,
+            scaffold=request.scaffold, engine=request.engine,
+        )
         diagnostics.extend(suite_diagnostics)
+    except DerivedRunError as exc:
+        suite = None
+        blockers.append({"code": "invalid_derived_run", "message": str(exc), "fix": None})
     except SpecError as exc:
         suite = None
         blockers.append({"code": "unknown_suite", "message": str(exc), "fix": None})

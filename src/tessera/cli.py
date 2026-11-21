@@ -310,6 +310,16 @@ def guide(
         typer.echo(content, nl=False)
 
 
+def _validate_new_suite_name(name: str) -> None:
+    from tessera.catalog import BUILTIN_SUITES, SUITE_ALIASES
+
+    reserved = {*BUILTIN_SUITES, *SUITE_ALIASES}
+    if not SAFE_NAME.fullmatch(name):
+        raise SpecError("NAME must start with a letter or digit and use only letters, digits, '-' and '_'")
+    if name in reserved:
+        raise SpecError(f"suite name '{name}' is reserved for a builtin suite or alias")
+
+
 @app.command("init")
 @_guard
 def init_suite(
@@ -320,15 +330,9 @@ def init_suite(
     from importlib import resources
 
     from tessera.api import blueprint_store
-    from tessera.catalog import BUILTIN_SUITES, SUITE_ALIASES
     from tessera.models import Blueprint
 
-    reserved = {*BUILTIN_SUITES, *SUITE_ALIASES}
-    if not SAFE_NAME.fullmatch(name):
-        raise SpecError("NAME must start with a letter or digit and use only letters, digits, '-' and '_'")
-    if name in reserved:
-        raise SpecError(f"suite name '{name}' is reserved for a builtin suite or alias")
-
+    _validate_new_suite_name(name)
     context = Context()
     try:
         if blueprint_store.exists(context.suites_dir, name):
@@ -483,6 +487,9 @@ def ontology_derive(
     from tessera.ontology.derive import LOOKUP_NO_LINK, derive_suite
     from tessera.ontology.formats import canonical_bytes
 
+    if out.parent.resolve() == paths.suites_dir() and out.suffix == ".json":
+        _validate_new_suite_name(out.stem)
+        paths.ensure_home()
     try:
         suite, skipped = derive_suite(load_ontology(path), organisation)
         data = canonical_bytes(suite.model_dump(mode="json", by_alias=True))
@@ -784,7 +791,7 @@ def report(
         return
     markdown = record.markdown()
     if markdown is None and (report_data := record.report()) is not None:
-        markdown = render_markdown(report_data)
+        markdown = render_markdown(report_data, protocol=(record.receipt() or {}).get("protocol"))
     if markdown is None:
         raise SpecError(f"run {record.id} has no report")
     typer.echo(markdown, nl=False)
@@ -1019,13 +1026,14 @@ def compare(
     report_b = record_b.report()
     if report_a is None or report_b is None:
         raise SpecError("both runs must have completed reports")
+    receipt_a, receipt_b = record_a.receipt(), record_b.receipt()
     try:
         result = compare_reports(
             report_a,
             report_b,
             intervention=intervention,
-            receipt_a=record_a.receipt(),
-            receipt_b=record_b.receipt(),
+            receipt_a=receipt_a,
+            receipt_b=receipt_b,
         )
     except ValueError as exc:
         # compare_reports raises a bare ValueError for a bad --intervention; without this
@@ -1034,6 +1042,9 @@ def compare(
         raise SpecError(str(exc)) from None
     payload = {"ok": True, "comparable": result["compatible"], **result}
     if json_output:
+        protocols = {"a": (receipt_a or {}).get("protocol"), "b": (receipt_b or {}).get("protocol")}
+        if any(protocol and protocol.get("derivation") for protocol in protocols.values()):
+            payload["protocols"] = protocols
         _print_json(payload)
     else:
         dimensions = (

@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from tessera import __version__
+from tessera.contract import SuiteIdentity
 
 
 def canonical_sha256(value: Any) -> str:
@@ -78,6 +79,9 @@ def receipt_from_log(log, report: Mapping[str, Any], *, requested_model: str | N
         "epochs": header.get("k"),
         "scorer_version": header.get("scorer_version"),
     }
+    if "tessera_suite" in (spec.metadata or {}):
+        identity = SuiteIdentity.model_validate(spec.metadata["tessera_suite"])
+        protocol.update(identity.model_dump())
     runtime = {
         "requested_model": requested_model or header.get("model"),
         "reported_model": header.get("model"),

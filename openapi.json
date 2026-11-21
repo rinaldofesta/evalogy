@@ -55,6 +55,7 @@
           "code": {
             "enum": [
               "unknown_suite",
+              "invalid_derived_run",
               "not_connected",
               "grader_required",
               "grader_not_allowed",
@@ -1139,6 +1140,16 @@
               }
             ],
             "title": "Blueprint Sha256"
+          },
+          "derivation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Derivation"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "engine": {
             "title": "Engine",

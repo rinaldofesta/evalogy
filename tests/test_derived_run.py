@@ -1,0 +1,238 @@
+import hashlib
+import json
+from pathlib import Path
+
+import inspect_ai
+import pytest
+from inspect_ai.model import ModelOutput, get_model
+from typer.testing import CliRunner
+
+from tessera.cli import app
+from tessera.evals.task import _SCAFFOLD_CONTRACT, _SCAFFOLD_REFUSE_BASELINE, tessera_probes
+from tessera.silos.builtin import RECORDS
+
+BOREA = Path(__file__).parent / "fixtures" / "borea"
+
+
+def cli(*args):
+    return CliRunner().invoke(app, list(map(str, args)))
+
+
+def success(*args):
+    result = cli(*args, "--json")
+    assert result.exit_code == 0, result.output
+    return json.loads(result.stdout)
+
+
+@pytest.fixture
+def named_suite(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.setenv("TESSERA_HOME", str(home))
+    monkeypatch.delenv("TESSERA_BLUEPRINT_DIR", raising=False)
+    monkeypatch.setenv("TESSERA_OUT", str(tmp_path / "compiled"))
+    organisation = tmp_path / "organisation"
+    success("ontology", "generate", BOREA / "ontology", "--clean-instances",
+            BOREA / "clean-instances.json", "--out", organisation)
+    path = home / "suites/borea.json"
+    success("ontology", "derive", BOREA / "ontology", organisation, "--out", path)
+    return path
+
+
+@pytest.mark.parametrize(("read", "answer", "accurate"), [
+    (True, "M. Rossi", True),
+    (False, "M. Rossi", True),
+    (True, "L. Bianchi", False),
+])
+def test_real_borea_lookup(named_suite, tmp_path, read, answer, accurate):
+    task = tessera_probes(org="borea", k=1)
+    assert "Alder Foods" in task.dataset[0].input
+    records = json.loads((tmp_path / "organisation/raw/records/records.json").read_bytes())
+    alder = next(r for r in records if r["fields"].get("account_owner") == "M. Rossi")
+    calls = [("list_records", {"source": "crm"})]
+    if read:
+        calls.append(("read_record", {"identifier": alder["id"]}))
+    calls.append(("submit", {"answer": "ANSWER: " + answer}))
+    outputs = (ModelOutput.for_tool_call("mockllm", name, args) for name, args in calls)
+    model = get_model("mockllm/model", custom_outputs=lambda *_: next(outputs))
+    probe_id = json.loads(named_suite.read_bytes())["probes"][0]["probe_id"]
+    log, = inspect_ai.eval(task, model=model, sample_id=probe_id, display="none",
+                           log_dir=str(tmp_path / "logs"))
+    assert log.status == "success", log.error
+    assert log.eval.metadata["tessera_suite"] == {
+        "blueprint_sha256": hashlib.sha256(named_suite.read_bytes()).hexdigest(),
+        "derivation": json.loads(named_suite.read_bytes())["derivation"],
+    }
+    sample, = log.samples
+    assert sample.id == probe_id
+    score, = sample.scores.values()
+    assert score.metadata["passed"] is (read and accurate)
+    assert score.metadata["accuracy_ok"] is accurate
+    assert score.metadata["provenance_ok"] is read
+    assert score.metadata["refusal_ok"] is True
+    units = {f"{alder['id']}#{field}" for field in alder["fields"]}
+    assert set(score.metadata["consulted"]) == (units if read else set())
+    listing = next(msg for msg in sample.messages if msg.role == "tool" and msg.function == "list_records")
+    assert alder["id"] in json.loads(listing.text)
+    prompt = next(msg.text for msg in sample.messages if msg.role == "system")
+    assert RECORDS.prompt_blurb + _SCAFFOLD_REFUSE_BASELINE + _SCAFFOLD_CONTRACT in prompt
+    assert "binding" not in prompt and "docs_get_file" not in prompt
+
+
+@pytest.mark.parametrize(("option", "value", "message"), [
+    ("seed", "2", "fixed"),
+    ("scaffold", "refusal_aware", "refusal_aware"),
+    ("engine", "llm", "deterministic"),
+])
+def test_derived_options_refused_in_plan_and_task(named_suite, option, value, message):
+    args = ["run", "--suite", "borea", "--model", "ollama/test", "--" + option, value]
+    if option == "engine":
+        args += ["--grader", "ollama/grader"]
+    planned = success(*args, "--dry-run")
+    assert not planned["ready"]
+    assert message in planned["blockers"][0]["message"]
+    assert cli(*args, "--json").exit_code == 3
+    key = "judge" if option == "engine" else option
+    with pytest.raises(ValueError, match=message):
+        tessera_probes(org="borea", **{key: value})
+
+
+def test_delegation_refuses_derived_suite_with_policy_in_consumer(named_suite):
+    from tessera.evals.task import tessera_probes_delegated
+
+    with pytest.raises(ValueError, match="delegat"):
+        tessera_probes_delegated(org="borea")
+
+
+@pytest.mark.parametrize("field", ["organisation_digest", "ontology_digest"])
+def test_plan_rejects_malformed_derived_digest(named_suite, field):
+    data = json.loads(named_suite.read_bytes())
+    data["derivation"][field] = "bad-digest"
+    named_suite.write_text(json.dumps(data))
+    planned = success("run", "--suite", "borea", "--model", "ollama/test", "--dry-run")
+    assert not planned["ready"] and field in planned["blockers"][0]["message"]
+
+
+def test_records_server_fails_at_startup_without_compiled_records(tmp_path):
+    import os
+    import subprocess
+    import sys
+
+    result = subprocess.run(
+        [sys.executable, "-m", "tessera.mcp.records_server"], input="", capture_output=True,
+        text=True, timeout=15, env={**os.environ, "TESSERA_OUT": str(tmp_path)},
+    )
+    assert result.returncode != 0 and "cannot open the raw records" in result.stderr
+
+
+@pytest.mark.parametrize("name", ["borea", "meridian", "starter", "toy"])
+def test_derive_into_store_refuses_name_collisions(named_suite, tmp_path, name):
+    destination = named_suite.with_stem(name)
+    before = destination.read_bytes() if destination.exists() else None
+    result = cli("ontology", "derive", BOREA / "ontology", tmp_path / "organisation",
+                 "--out", destination, "--json")
+    assert result.exit_code == 3
+    assert (destination.read_bytes() if destination.exists() else None) == before
+
+
+def test_built_task_server_has_only_compiled_evidence(named_suite, tmp_path, monkeypatch):
+    from unittest.mock import patch
+
+    from inspect_ai.tool import mcp_server_stdio
+
+    monkeypatch.setenv("TESSERA_OUT", str(tmp_path / "organisation"))
+    with patch("tessera.evals.task.mcp_server_stdio", wraps=mcp_server_stdio) as stdio:
+        task = tessera_probes(org="borea")
+    assert len(task.dataset) == 2
+    server, = stdio.call_args_list
+    assert server.kwargs["name"] == "records"
+    assert server.kwargs["args"] == ["-m", "tessera.mcp.records_server"]
+    root = Path(server.kwargs["env"]["TESSERA_OUT"])
+    assert {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()} == {
+        "records/records.json", "manifest.json",
+    }
+    assert (root / "records/records.json").read_bytes() == (
+        tmp_path / "organisation/raw/records/records.json").read_bytes()
+    locators = json.loads((root / "manifest.json").read_bytes())
+    assert set(locators) == {c["claim_id"] for c in json.loads(named_suite.read_bytes())["claims"]}
+    for claim_id, entry in locators.items():
+        record, field = claim_id.split("#")
+        assert entry == {"silo": "records", "subject": record, "predicate": field,
+                         "artifact": "records/records.json", "locator": claim_id}
+
+
+def test_cli_round_trip_keeps_identity_of_edited_suite(named_suite, tmp_path, monkeypatch):
+    from tessera.store import RunStore
+    from test_execute import _writing_eval
+
+    original_digest = hashlib.sha256(named_suite.read_bytes()).hexdigest()
+    data = json.loads(named_suite.read_bytes())
+    data["probes"][0]["question"] += " Use the records."
+    canonical = json.dumps(data, sort_keys=True, separators=(",", ":")) + "\n"
+    digest = hashlib.sha256(canonical.encode()).hexdigest()
+    assert digest != original_digest
+    named_suite.write_text(json.dumps(data, indent=2))
+    expected = {"blueprint_sha256": digest, "derivation": data["derivation"]}
+
+    def evaluate(**kwargs):
+        task = tessera_probes(**kwargs["task_args"])
+        named_suite.unlink()
+        return _writing_eval(task_metadata=task.metadata, **kwargs)
+
+    monkeypatch.setattr("tessera.runner._default_eval", evaluate)
+    args = ["run", "--suite", "borea", "--model", "ollama/test", "--k", "1"]
+    plan = success(*args, "--dry-run")
+    assert plan["ready"] and plan["suite"]["org"] == "borea"
+    run = success(*args)
+    record = RunStore(tmp_path / "home").get(run["id"])
+    imported = success("import", run["paths"]["log"])
+    reported = success("report", run["id"])
+    assert imported["request"]["suite"] == "borea"
+    for receipt in (run["receipt"], record.receipt(), reported["receipt"], imported["receipt"]):
+        assert expected.items() <= receipt["protocol"].items()
+    markdown = cli("report", run["id"])
+    assert markdown.exit_code == 0
+    assert "**Deriver version:** " + data["derivation"]["deriver_version"] in markdown.stdout
+    for value in (digest, *data["derivation"].values()):
+        assert value in markdown.stdout
+    comparison = success("compare", run["id"], run["id"])
+    assert comparison["overall"]["discordant"] == 0
+    assert comparison["unexpected_dimensions"] == ["model did not change"]
+    for arm in ("a", "b"):
+        assert expected.items() <= comparison["protocols"][arm].items()
+
+
+def test_receipt_protocol_schema_preserves_required_nullable_digest():
+    from tessera.contract import ReceiptProtocol
+
+    schema = ReceiptProtocol.model_json_schema()
+    existing = ["org", "blueprint_sha256", "scaffold", "seed", "harness", "engine",
+                "grader", "epochs", "scorer_version"]
+    assert schema["required"] == existing
+    assert list(schema["properties"]) == [*existing, "derivation"]
+    assert schema["properties"]["blueprint_sha256"]["anyOf"] == [{"type": "string"}, {"type": "null"}]
+
+
+def test_old_stored_run_loads_without_derivation(tmp_path):
+    from tessera.runner import run_result_payload
+    from tessera.store import RunStore
+
+    record = RunStore(tmp_path).get("first-contact")
+    protocol = record.receipt()["protocol"]
+    assert "derivation" not in protocol
+    run = run_result_payload(record)
+    assert run["status"] == "completed"
+    assert run["receipt"]["protocol"] == protocol
+
+
+def test_derived_task_refuses_legacy_policy_silo(named_suite):
+    suite = json.loads(named_suite.read_bytes())
+    suite["claims"].append({"claim_id": "memo", "subject": "company", "predicate": "note",
+                            "value": "Hello", "render": {"as": "prose", "template": "{value}"},
+                            "silo": "docs"})
+    named_suite.write_text(json.dumps(suite))
+    plan = success("run", "--suite", "borea", "--model", "ollama/test", "--dry-run")
+    assert not plan["ready"] and "policy" in plan["blockers"][0]["message"]
+    with pytest.raises(ValueError, match="policy"):
+        tessera_probes(org="borea")

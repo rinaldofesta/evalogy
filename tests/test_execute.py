@@ -42,9 +42,11 @@ def _fake_log(location: str):
     return log
 
 
-def _writing_eval(**kwargs):
+def _writing_eval(*, task_metadata=None, **kwargs):
     location = str(Path(kwargs["log_dir"]) / "inspect-output.eval")
     log = _fake_log(location)
+    log.eval.task_args.update(kwargs["task_args"])
+    log.eval.metadata = task_metadata
     write_eval_log(log, location)
     return log
 

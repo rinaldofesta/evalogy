@@ -292,7 +292,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "unknown_suite" | "not_connected" | "grader_required" | "grader_not_allowed" | "self_grading" | "unknown_scaffold" | "unknown_provider" | "empty_suite";
+            code: "unknown_suite" | "invalid_derived_run" | "not_connected" | "grader_required" | "grader_not_allowed" | "self_grading" | "unknown_scaffold" | "unknown_provider" | "empty_suite";
             /** Fix */
             fix: string | null;
             /** Message */
@@ -685,6 +685,7 @@ export interface components {
         ReceiptProtocol: {
             /** Blueprint Sha256 */
             blueprint_sha256: string | null;
+            derivation?: components["schemas"]["Derivation"] | null;
             /** Engine */
             engine: string;
             /** Epochs */

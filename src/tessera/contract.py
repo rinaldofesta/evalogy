@@ -10,6 +10,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from tessera.models import Derivation
+
 
 class ReportHeader(BaseModel):
     model: str
@@ -82,6 +84,11 @@ class Report(BaseModel):
     probes: list[ReportProbe]
 
 
+class SuiteIdentity(BaseModel):
+    blueprint_sha256: str | None = None
+    derivation: Derivation | None = Field(None, exclude_if=lambda value: value is None)
+
+
 class ReceiptProtocol(BaseModel):
     org: str | None
     blueprint_sha256: str | None
@@ -92,6 +99,7 @@ class ReceiptProtocol(BaseModel):
     grader: str | None
     epochs: int
     scorer_version: str | None
+    derivation: Derivation | None = Field(None, exclude_if=lambda value: value is None)
 
 
 class ReceiptRuntime(BaseModel):
@@ -221,6 +229,7 @@ class RunSpec(RunRequestSpec):
 class Blocker(BaseModel):
     code: Literal[
         "unknown_suite",
+        "invalid_derived_run",
         "not_connected",
         "grader_required",
         "grader_not_allowed",

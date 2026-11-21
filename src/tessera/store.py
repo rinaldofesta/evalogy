@@ -466,7 +466,7 @@ class RunStore:
                     record.id,
                     report=report,
                     receipt=receipt,
-                    markdown=render_markdown(report),
+                    markdown=render_markdown(report, protocol=receipt["protocol"]),
                     log_path=snapshot,
                 )
             except Exception as exc:

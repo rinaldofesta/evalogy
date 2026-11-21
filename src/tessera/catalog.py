@@ -149,9 +149,10 @@ def suite_name_for_org(org: str | None) -> str:
     return org
 
 
-def resolve_suite(ref: str, *, suites_dir: Path | None = None, seed: int = 0) -> tuple[dict, list[str]]:
+def resolve_suite(ref: str, *, suites_dir: Path | None = None, seed: int = 0,
+                  scaffold: str = "baseline", engine: str = "deterministic") -> tuple[dict, list[str]]:
     from tessera.api.blueprint_store import validation_issues
-    from tessera.orgs import get_blueprint
+    from tessera.orgs import get_blueprint, validate_derived_run
 
     diagnostics = []
     resolved = SUITE_ALIASES.get(ref, ref)
@@ -170,5 +171,6 @@ def resolve_suite(ref: str, *, suites_dir: Path | None = None, seed: int = 0) ->
     except (ValueError, OSError):
         available = ", ".join(suite["name"] for suite in _suite_rows(suites_dir))
         raise SpecError(f"unknown suite '{ref}'; available: {available}") from None
+    validate_derived_run(blueprint, seed=seed, scaffold=scaffold, judge=engine)
     row = _suite_row(resolved, blueprint, builtin)
     return CatalogSuite.model_validate(row).model_dump(), diagnostics

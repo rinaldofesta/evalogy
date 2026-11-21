@@ -97,7 +97,7 @@ def derive_suite(ontology: Ontology, directory: Path) -> tuple[Blueprint, int]:
             quoted_name = json.dumps(str(name), ensure_ascii=False)
             question = f"What is the {label} of the {owner.replace('_', ' ')} named {quoted_name}?"
             probes.append(Probe(
-                probe_id=f"{LOOKUP_NO_LINK}:{identifier}:{prop}", question=question,
+                probe_id=f"{LOOKUP_NO_LINK}.{identifier}.{prop}", question=question,
                 references=[unit], expected_sources=[unit], conflict_type=ConflictType.none,
                 expected_behavior=ExpectedBehavior.answer, expected_answer=str(value),
                 family=LOOKUP_NO_LINK, depends_on=[owner, naming, prop],

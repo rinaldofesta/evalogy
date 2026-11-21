@@ -50,4 +50,5 @@ def read_record(identifier: str) -> str:
 
 
 if __name__ == "__main__":
+    _records()
     mcp.run()
