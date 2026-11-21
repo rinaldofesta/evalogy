@@ -4,11 +4,11 @@ Spec: [`../2026-11-20-ontology-derived-suites.md`](../2026-11-20-ontology-derive
 
 | N | Ticket | Blocked by | Status |
 |---|---|---|---|
-| 00 | [Static type checker in the repository checks](00-static-type-checker-in-the-repository-checks.md) | none | ready-for-agent |
-| 01 | [Source names are safe identifiers, checked before any write](01-source-names-are-safe-identifiers-checked-before-any-write.md) | none | ready-for-agent |
-| 02 | [Meridian parity fixtures for the deterministic scorer](02-meridian-parity-fixtures-for-the-deterministic-scorer.md) | none | ready-for-agent |
+| 00 | [Static type checker in the repository checks](00-static-type-checker-in-the-repository-checks.md) | none | done |
+| 01 | [Source names are safe identifiers, checked before any write](01-source-names-are-safe-identifiers-checked-before-any-write.md) | none | done |
+| 02 | [Meridian parity fixtures for the deterministic scorer](02-meridian-parity-fixtures-for-the-deterministic-scorer.md) | none | done |
 | 03 | [Worked example: a miniature organisation by hand](03-worked-example-a-miniature-organisation-by-hand.md) | none | needs-owner |
-| 04 | [Ontology model, artifact digests and the validate command](04-ontology-model-artifact-digests-and-the-validate-command.md) | 00 | ready-for-agent |
+| 04 | [Ontology model, artifact digests and the validate command](04-ontology-model-artifact-digests-and-the-validate-command.md) | 00 | done |
 | 05 | [Generate an organisation: clean instances, raw records, private manifest](05-generate-an-organisation-clean-instances-raw-records-private.md) | 01, 03, 04 | ready-for-agent |
 | 06 | [Derive lookup probes and run them through the normal path](06-derive-lookup-probes-and-run-them-through-the-normal-path.md) | 05 | ready-for-agent |
 | 07 | [Attempt contract: failure cause and the new scorer version](07-attempt-contract-failure-cause-and-the-new-scorer-version.md) | 02, 06 | ready-for-agent |

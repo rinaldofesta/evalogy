@@ -10,4 +10,4 @@
 - [ ] Every evidence unit has lineage and every element has at least one evidence unit.
 - [ ] The two silo types register through the existing extension point; their descriptions state no policy.
 - [ ] The agent's tools list identifiers and read by identifier; neither returns clean instances or the manifest.
-- [ ] The generated organisation of the worked example matches it record for record.
+- [ ] Generation has two stages: clean instances (drawn from the seed, or given as a file), then raw records and manifest. Given the worked example's clean instances and conflict plan, the second stage matches its records one for one.

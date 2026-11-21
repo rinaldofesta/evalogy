@@ -4,10 +4,10 @@
 
 **Blocked by:** 00 (Static type checker in the repository checks)
 
-**Status:** ready-for-agent
+**Status:** done (local commit `927480d`, not published)
 
-- [ ] Each incoherence is rejected with its own message: a link to a missing object type, a property with an undeclared source, a repeated identifier, an unsafe identifier, a cited source missing from the log.
-- [ ] A valid ontology round-trips and its digest does not change with file order or whitespace.
-- [ ] The formats of a raw record, an evidence unit, a date and a lineage entry are documented and typed.
-- [ ] The command uses the existing error envelope and exit codes.
-- [ ] The module passes the type checker in strict mode.
+- [x] Each incoherence is rejected with its own message: a link to a missing object type, a property with an undeclared source, a repeated identifier, an unsafe identifier, a cited source missing from the log.
+- [x] A valid ontology round-trips and its digest does not change with file order or whitespace.
+- [x] The formats of a raw record, an evidence unit, a date and a lineage entry are documented and typed.
+- [x] The command uses the existing error envelope and exit codes.
+- [x] The module passes the type checker in strict mode.

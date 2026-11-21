@@ -4,9 +4,9 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done (local commit `3c0734a`, not published)
 
-- [ ] The two common checkers are both run on the current code and the choice is stated with the counts each reports.
-- [ ] One command runs the checker and CI runs the same command.
-- [ ] A deliberately mistyped call in a strict module fails the check; the same call in existing, excluded code does not.
-- [ ] The checker is a development dependency only; the built wheel does not depend on it.
+- [x] The two common checkers are both run on the current code and the choice is stated with the counts each reports.
+- [x] One command runs the checker and CI runs the same command.
+- [x] A deliberately mistyped call in a strict module fails the check; the same call in existing, excluded code does not.
+- [x] The checker is a development dependency only; the built wheel does not depend on it.

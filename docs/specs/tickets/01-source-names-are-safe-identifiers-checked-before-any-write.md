@@ -4,10 +4,10 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done (local commit `4c8ac79`, not published)
 
-- [ ] A regression test fails before the change and passes after it: a suite with a crafted source name leaves no file outside the output directory.
-- [ ] The rejection is a structured authoring error on every path that loads a suite: command line, API, direct load.
-- [ ] A source that no registered silo type provides is rejected before any file is written.
-- [ ] Document search and document read apply the same containment rule; a link pointing outside the documents directory is not followed.
-- [ ] Meridian, the toy organisation and the bundled example suites load unchanged.
+- [x] A regression test fails before the change and passes after it: a suite with a crafted source name leaves no file outside the output directory.
+- [x] The rejection is a structured authoring error on every path that loads a suite: command line, API, direct load.
+- [x] A source that no registered silo type provides is rejected before any file is written.
+- [x] Document search and document read apply the same containment rule; a link pointing outside the documents directory is not followed.
+- [x] Meridian, the toy organisation and the bundled example suites load unchanged.
