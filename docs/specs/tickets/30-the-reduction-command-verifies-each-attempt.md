@@ -1,0 +1,15 @@
+# 30: The reduction command verifies each attempt
+
+**What to build:** A stored run can today be complete by identifier and attempt and still hold an invalidated attempt, an attempt of another question, or a score whose fields disagree. The reduction command verifies every attempt against the suite and grades it again from its transcript.
+
+**Blocked by:** 10 (Restricted suite and the comparison of suites)
+
+**Status:** ready-for-agent
+
+**Origin:** review of the first experiment's method, 2026-11-21.
+
+- [ ] Each sample's question and probe metadata equal the suite's for that identifier.
+- [ ] An invalidated sample is refused.
+- [ ] Each attempt is graded again from its stored transcript by the scorer the receipt names, and the result must equal the stored grade; a difference is refused with the probe and attempt.
+- [ ] A receipt with no log digest is refused.
+- [ ] Each case the review reproduced is a test that fails before the change.
