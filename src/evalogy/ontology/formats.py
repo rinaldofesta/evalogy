@@ -1,6 +1,8 @@
 """Shared types for ontology artifacts."""
 
+import hashlib
 import json
+from collections.abc import Mapping
 from datetime import date
 from typing import Annotated
 
@@ -11,6 +13,11 @@ from evalogy.models import SAFE_NAME, parse_calendar_date
 
 def canonical_bytes(value: object) -> bytes:
     return (json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\n").encode("ascii")
+
+
+def files_digest(files: Mapping[str, bytes]) -> str:
+    hashes = {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}
+    return hashlib.sha256(canonical_bytes(hashes)).hexdigest()
 
 
 SCOPE_ORDER = ("A rule about one property applies before a rule about every property of an object type, "

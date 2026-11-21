@@ -28,6 +28,7 @@ from evalogy.evals.scoring import (
 from evalogy.examples.toy_org import build_toy_blueprint
 from evalogy.models import Blueprint
 from evalogy.ontology import load_ontology
+from evalogy.ontology.built import load_built
 from evalogy.ontology.render import render_ontology
 from evalogy.orgs import get_blueprint, validate_derived_run
 from evalogy.silos.registry import SiloType
@@ -259,7 +260,8 @@ def prepare_prompt(blueprint: Blueprint, scaffold: str, condition: Condition,
     protocol = ConditionProtocol()
     submit = _derived_contract(blueprint) if blueprint.derivation else _SUBMIT_DESC
     if ontology is not None and blueprint.derivation is not None:
-        definitions = load_ontology(Path(ontology))
+        path = Path(ontology)
+        definitions = load_built(path).ontology if os.path.lexists(path / "lineage.json") else load_ontology(path)
         block = render_ontology(definitions)
         protocol.rendered_ontology_sha256 = _sha256(block)
         protocol.ontology_sha256 = definitions.digest()

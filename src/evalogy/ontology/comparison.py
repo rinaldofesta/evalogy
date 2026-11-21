@@ -170,10 +170,14 @@ class Comparison(Artifact):
         return "\n".join(lines)
 
 
-def compare_ontologies(reference: Ontology, organisation: VerifiedOrganisation, built: BuiltOntology, *,
-                       threshold: Fraction, margin: Fraction) -> Comparison:
+def check_thresholds(threshold: Fraction, margin: Fraction) -> None:
     if not 0 < threshold <= 1 or not 0 <= margin <= 1:
         raise ValueError("threshold must be in (0, 1] and margin in [0, 1]")
+
+
+def compare_ontologies(reference: Ontology, organisation: VerifiedOrganisation, built: BuiltOntology, *,
+                       threshold: Fraction, margin: Fraction) -> Comparison:
+    check_thresholds(threshold, margin)
     original = organisation.effects.duplicates
 
     def canonical(unit: str) -> str:

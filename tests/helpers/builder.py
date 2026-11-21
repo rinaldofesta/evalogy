@@ -127,8 +127,11 @@ def comparison_report(case, threshold, margin, **options):
     return success(invoke("compare", ref, org, built, "--threshold", threshold, "--margin", margin))
 
 
-def submission(ref, org, directory):
-    PerfectBuilder(ref, org).write(directory)
+def submission(ref, org, directory, change=None):
+    builder = PerfectBuilder(ref, org)
+    if change is not None:
+        change(builder)
+    builder.write(directory)
     return {p.stem: read(p) for p in directory.iterdir()}
 
 

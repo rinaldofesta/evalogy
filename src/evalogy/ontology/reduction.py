@@ -47,18 +47,25 @@ def reduce_ontology(ontology: Ontology, element: str) -> ReducedOntology:
     elements = frozenset(name for _, name, _ in ontology.elements())
     if element not in elements:
         raise ValueError(f"unknown element {element!r}")
-    structure = ontology.structure
     if reason := non_removable_elements(ontology).get(element):
         raise ValueError(reason)
 
-    removed = {element}
+    return remove_elements(ontology, frozenset({element}))
+
+
+def remove_elements(ontology: Ontology, missing_facts: frozenset[str]) -> ReducedOntology:
+    structure = ontology.structure
+    removed = set(missing_facts)
+    for owner, obj in structure.object_types.items():
+        if obj.key_property in missing_facts or obj.naming_property in missing_facts:
+            removed.add(owner)
     for name, prop in structure.properties.items():
-        if prop.owner == element or prop.sources == [element]:
+        if prop.owner in removed or removed.issuperset(prop.sources):
             removed.add(name)
     for name, link in structure.links.items():
-        if element in (link.from_type, link.to_type) or link.sources == [element]:
+        if link.from_type in removed or link.to_type in removed or removed.issuperset(link.sources):
             removed.add(name)
-    removed.update(name for name, action in ontology.actions.items() if action.owner == element)
+    removed.update(name for name, action in ontology.actions.items() if action.owner in removed)
     if ontology.behaviour:
         for name, function in ontology.behaviour.functions.items():
             links = {term.link for term in function.terms() if isinstance(term, Traversal)}
@@ -67,18 +74,18 @@ def reduce_ontology(ontology: Ontology, element: str) -> ReducedOntology:
     governance = ontology.governance
     if governance is not None:
         removed.update(name for name, permission in governance.permissions.items()
-                       if element in (permission.role, governance.documents_source))
+                       if permission.role in removed or governance.documents_source in removed)
         for name, rule in governance.precedence_rules.items():
             scope = rule.scope
             if (
-                element == governance.documents_source
+                governance.documents_source in removed
                 or (isinstance(scope, PropertyScope) and scope.property in removed)
                 or (isinstance(scope, ObjectTypeScope) and scope.object_type in removed)
-                or (isinstance(rule.criterion, list) and element in rule.criterion)
+                or (isinstance(rule.criterion, list) and removed.intersection(rule.criterion))
             ):
                 removed.add(name)
     known = coverage_on(ontology, date.max)
-    missing = frozenset(key for key in known if key.partition("@")[0] in removed)
+    missing = frozenset(key for key in known if key in removed or key.partition("@")[0] in removed)
     return ReducedOntology(missing, known - missing)
 
 

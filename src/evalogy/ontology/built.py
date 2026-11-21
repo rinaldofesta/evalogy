@@ -11,7 +11,7 @@ from pydantic import TypeAdapter, ValidationError
 
 from . import _unique_keys
 from .alignment import Evidence
-from .formats import BuiltLineageEntry
+from .formats import BuiltLineageEntry, files_digest
 from .structure import Function, Ontology
 
 _LINEAGE = TypeAdapter(list[BuiltLineageEntry])
@@ -28,6 +28,7 @@ _FILENAMES = {f"{name}.json" for name in _DOCUMENTS}
 class BuiltOntology:
     ontology: Ontology
     evidence: Evidence
+    digest: str
 
 
 def _check_depth(value: object, remaining: int) -> None:
@@ -44,6 +45,7 @@ def _parse(names: Collection[str], read: Callable[[str, int], bytes], path: Path
     if min(max_bytes, max_elements, max_entries, max_depth) < 0:
         raise ValueError(f"{path}: loader limits must be nonnegative")
     documents: dict[str, object] = {}
+    files: dict[str, bytes] = {}
     location = str(path)
     try:
         for name in names:
@@ -59,6 +61,7 @@ def _parse(names: Collection[str], read: Callable[[str, int], bytes], path: Path
             max_bytes -= len(data)
             if max_bytes < 0:
                 raise ValueError("total byte limit exceeded")
+            files[f"{name}.json"] = data
             value = json.loads(data.decode("utf-8"), object_pairs_hook=_unique_keys)
             _check_depth(value, max_depth)
             if name != "lineage" and not isinstance(value, dict):
@@ -96,7 +99,7 @@ def _parse(names: Collection[str], read: Callable[[str, int], bytes], path: Path
         for name, units in evidence.items():
             if not units and name not in functions and "@" not in name:
                 raise ValueError(f"{name}: missing lineage")
-        return BuiltOntology(ontology, evidence)
+        return BuiltOntology(ontology, evidence, files_digest(files))
     except ValidationError as exc:
         issue = exc.errors(include_input=False, include_url=False)[0]
         where = ".".join(map(str, issue["loc"]))

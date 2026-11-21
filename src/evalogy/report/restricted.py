@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import hashlib
 from collections import Counter, defaultdict
+from dataclasses import dataclass
 from datetime import date
+from fractions import Fraction
 from io import BytesIO
 from itertools import combinations
 from pathlib import Path
@@ -13,14 +15,21 @@ from evalogy.api.receipts import suite_identity
 from evalogy.catalog import BUILTIN_SUITES
 from evalogy.contract import ReceiptProtocol
 from evalogy.evals.scoring import DERIVED_SCORER_VERSION
-from evalogy.models import Blueprint
+from evalogy.models import Blueprint, Derivation
+from evalogy.ontology.build_corpus import read_corpus_files
+from evalogy.ontology.build_outcome import BuildOutcome
+from evalogy.ontology.built import load_built
+from evalogy.ontology.comparison import check_thresholds, compare_ontologies
 from evalogy.ontology.control import control_losses
 from evalogy.ontology.derive import DERIVER_VERSION
+from evalogy.ontology.formats import files_digest
+from evalogy.ontology.organisation import verify_organisation
 from evalogy.ontology.reduction import (
     ReducedOntology,
     coverage_on,
     non_removable_elements,
     reduce_ontology,
+    remove_elements,
     restrict_suite,
     stale_ontology,
 )
@@ -36,6 +45,45 @@ MEASUREMENT = ("This measures the loss of detection over the reference suite, no
                "from the reduced ontology by other means would detect.")
 
 NON_ADDITIVITY = "Rows for different removals are not additive because one failed attempt can be lost by several removals."
+
+
+@dataclass(frozen=True)
+class BuildRestriction:
+    directory: Path
+    organisation: Path
+    threshold: Fraction
+    margin: Fraction
+
+    def project(self, ontology: Ontology, derivation: Derivation) -> tuple[dict, ReducedOntology | None]:
+        outcome = BuildOutcome.load(self.directory)
+        corpus = read_corpus_files(self.organisation / "raw")
+        org = verify_organisation(ontology, self.organisation, corpus=corpus)
+        if org.digest != derivation.organisation_digest:
+            raise ValueError(f"{self.organisation}: organisation digest differs from the derived suite")
+        if files_digest(corpus) != outcome.corpus_sha256:
+            raise ValueError(f"{self.directory / 'outcome.json'}: corpus digest differs from {self.organisation / 'raw'}")
+        all_facts = coverage_on(ontology, date.max)
+        comparison = None
+        reduced = None
+        if outcome.ok:
+            built = load_built(self.directory / "built")
+            if built.digest != outcome.built_sha256:
+                raise ValueError(f"{self.directory / 'built'}: built digest differs from outcome.json")
+            comparison = compare_ontologies(ontology, org, built, threshold=self.threshold, margin=self.margin)
+            reduced = remove_elements(ontology, all_facts.difference(comparison.coverage))
+        else:
+            check_thresholds(self.threshold, self.margin)
+        coverage = comparison.coverage if comparison else []
+        removed = reduced.removed_elements if reduced else all_facts
+        return {
+            **outcome.model_dump(include={"status", "reason", "model", "declared_quantisation", "declared_server",
+                                          "declared_context_window", "limits"}),
+            "reference_digest": derivation.ontology_digest, "organisation_digest": org.digest,
+            "corpus_digest": outcome.corpus_sha256, "built_digest": outcome.built_sha256,
+            "threshold": str(self.threshold), "margin": str(self.margin),
+            "layers": comparison.layers if comparison else None, "coverage": coverage,
+            "removed_elements": sorted(removed), "cascade": sorted(removed.intersection(coverage)),
+        }, reduced
 
 
 def _check_attempts(suite: Blueprint, records: list[ProbeEpoch], k: int) -> None:
@@ -55,7 +103,7 @@ def _check_attempts(suite: Blueprint, records: list[ProbeEpoch], k: int) -> None
             raise ValueError(f"missing outcome for {key!r}, attempt {missing}")
 
 
-def _reference_run(run: RunRecord, suites_dir: Path, ontology: Ontology) -> tuple[Blueprint, list[ProbeReliability], str]:
+def _reference_run(run: RunRecord, suites_dir: Path, ontology: Ontology) -> tuple[Blueprint, list[ProbeReliability], str, str, str]:
     status = run.data["status"]
     if status != "completed":
         raise ValueError(f"run {run.id} is {status}: a completed run is required")
@@ -79,7 +127,7 @@ def _reference_run(run: RunRecord, suites_dir: Path, ontology: Ontology) -> tupl
         if value != getattr(protocol.derivation, field):
             raise ValueError(f"{field.replace('_', ' ')} differs from the run receipt")
     if ontology.digest() != suite.derivation.ontology_digest:
-        raise ValueError("ontology digest differs from the derived suite")
+        raise ValueError(f"run {run.id}, suite {suite_name}.derivation.ontology_digest: ontology digest differs from the derived suite")
     version = DERIVED_SCORER_VERSION
     if protocol.engine != "deterministic" or protocol.scorer_version != version:
         raise ValueError(f"the receipt must record deterministic scorer version {version}")
@@ -113,7 +161,7 @@ def _reference_run(run: RunRecord, suites_dir: Path, ontology: Ontology) -> tupl
     if header.k != protocol.epochs or protocol.epochs < 1 or str(task_k) != str(header.k):
         raise ValueError("epochs in receipt and log must match and be positive")
     _check_attempts(suite, records, header.k)
-    return suite, reduce_by_probe(records), header.condition
+    return suite, reduce_by_probe(records), header.condition, identity.blueprint_sha256, digest
 
 
 def _result(probes: list[ProbeReliability]) -> dict:
@@ -135,8 +183,9 @@ def _inventory(ids: list[str]) -> dict:
 
 
 def compare_suites(run: RunRecord, suites_dir: Path, ontology: Ontology, elements: list[str],
-                   draws: int, seed: int, pass_bar: float | None, stale_dates: tuple[date, ...] = ()) -> dict:
-    suite, outcomes, condition = _reference_run(run, suites_dir, ontology)
+                   draws: int, seed: int, pass_bar: float | None, stale_dates: tuple[date, ...] = (),
+                   *, build: BuildRestriction | None = None) -> dict:
+    suite, outcomes, condition, suite_digest, log_digest = _reference_run(run, suites_dir, ontology)
     families: dict[str, list[str]] = defaultdict(list)
     sources = {c.claim_id: c.source for c in suite.claims}
     direct: set[str] = set()
@@ -157,11 +206,20 @@ def compare_suites(run: RunRecord, suites_dir: Path, ontology: Ontology, element
     failures = {p.probe_id: len(p.failures) for p in outcomes}
     removals = []
     exclusions: list[tuple[str, set[str]]] = []
-    projections: list[tuple[str, date | None, ReducedOntology]] = [
-        (name, None, reduce_ontology(ontology, name)) for name in elements
+    projections: list[tuple[str, date | None, ReducedOntology, bool]] = [
+        (name, None, reduce_ontology(ontology, name), name in direct) for name in elements
     ]
-    projections.extend((f"stale-as-of:{day}", day, stale_ontology(ontology, day)) for day in stale_dates)
-    for element, day, reduced in projections:
+    for day in stale_dates:
+        stale = stale_ontology(ontology, day)
+        projections.append((f"stale-as-of:{day}", day, stale, bool(direct & stale.removed_elements)))
+    build_section = None
+    if build is not None:
+        assert suite.derivation is not None
+        build_section, projection = build.project(ontology, suite.derivation)
+        build_section.update(run=run.id, suite_digest=suite_digest, log_digest=log_digest, reference=reference)
+        if projection is not None:
+            projections.append(("build", None, projection, bool(direct.difference(build_section["coverage"]))))
+    for element, day, reduced, had_direct_probes in projections:
         kept = {p.probe_id for p in restrict_suite(suite, reduced.coverage)}
         exclusions.append((element, failures.keys() - kept))
         restricted = _result([p for p in outcomes if p.probe_id in kept]) if kept else None
@@ -178,7 +236,7 @@ def compare_suites(run: RunRecord, suites_dir: Path, ontology: Ontology, element
                                  if restricted else None)
         removals.append({
             "element": element, **({"stale_as_of": day.isoformat()} if day else {}),
-            "had_direct_probes": bool(direct & reduced.removed_elements) if day else element in direct,
+            "had_direct_probes": had_direct_probes,
             "removed_elements": sorted(reduced.removed_elements), "families": inventory,
             "excluded_count": lost["probes"], "evaluable": bool(kept), "reference": reference, "restricted": restricted,
             "reference_detections": totals, "detections_lost": lost, "flips": flips,
@@ -187,6 +245,9 @@ def compare_suites(run: RunRecord, suites_dir: Path, ontology: Ontology, element
         })
     report = {"ok": True, "run": run.id, "condition": condition, "measurement": MEASUREMENT, "non_additivity": NON_ADDITIVITY,
               "pass_bar": pass_bar, "non_removable": non_removable_elements(ontology), "removals": removals}
+    if build_section is not None:
+        build_section["evaluable"] = bool(removals and removals[0]["evaluable"])
+        report["build"] = build_section
     if len(exclusions) > 1:
         pairs = []
         for (first, left), (second, right) in combinations(exclusions, 2):
@@ -199,12 +260,36 @@ def compare_suites(run: RunRecord, suites_dir: Path, ontology: Ontology, element
     return report
 
 
+def _verdict_line(group: str, result: dict | None) -> str:
+    if result is None:
+        return "Restricted suite is not evaluable."
+    return f"{group.capitalize()}: {result['label']}, pass^k {result['pass_k_rate']:.2%}, mean {result['mean_rate']:.2%}"
+
+
 def render_restrictions(report: dict) -> str:
     lines = [report["measurement"], report["non_additivity"], f"Run {report['run']} (condition: {report['condition']})"]
+    if build := report.get("build"):
+        state = "evaluable" if build["evaluable"] else "not evaluable"
+        lines.extend([f"Build {build['model']} ({state}): {build['status']}, {build['reason']}",
+                      f"Quantisation: {build['declared_quantisation']}, server: {build['declared_server']}, "
+                      f"context window: {build['declared_context_window']}",
+                      "Limits: " + ", ".join(f"{k}={v}" for k, v in build["limits"].items()),
+                      f"Evidence threshold {build['threshold']}, ambiguity margin {build['margin']}"])
+        for key in ("reference_digest", "organisation_digest", "corpus_digest", "built_digest", "suite_digest", "log_digest"):
+            lines.append(f"{key.replace('_', ' ').capitalize()}: {build[key] or 'unavailable'}")
+        for layer, counts in (build["layers"] or {}).items():
+            lines.append(f"{layer}: " + ", ".join(f"{k}={v}" for k, v in counts.items()))
+        for field in ("coverage", "removed_elements", "cascade"):
+            lines.append(f"{field.replace('_', ' ').capitalize()} ({len(build[field])}): {', '.join(build[field]) or 'none'}")
+        if not report["removals"]:
+            lines.append(_verdict_line("reference", build["reference"]))
     lines.extend(report["non_removable"].values())
     for row in report["removals"]:
-        label = f"Stale as of {row['stale_as_of']}" if "stale_as_of" in row else f"Remove {row['element']}"
-        lines.extend(["", f"{label} ({', '.join(row['removed_elements'])})"])
+        if build:
+            lines.extend(["", "Build restriction"])
+        else:
+            label = f"Stale as of {row['stale_as_of']}" if "stale_as_of" in row else f"Remove {row['element']}"
+            lines.extend(["", f"{label} ({', '.join(row['removed_elements'])})"])
         for family, inventory in row["families"].items():
             for group, probes in inventory.items():
                 lines.append(f"  {family} {group} {probes['count']}: {', '.join(probes['ids']) or 'none'}")
@@ -212,12 +297,7 @@ def render_restrictions(report: dict) -> str:
         if row["excluded_count"] == 0:
             lines.append("No probes excluded.")
         for group in ("reference", "restricted"):
-            result = row[group]
-            if result is None:
-                lines.append("Restricted suite is not evaluable.")
-            else:
-                lines.append(f"{group.capitalize()}: {result['label']}, pass^k {result['pass_k_rate']:.2%}, "
-                             f"mean {result['mean_rate']:.2%}")
+            lines.append(_verdict_line(group, row[group]))
         for key in ("reference_detections", "detections_lost"):
             d = row[key]
             causes = ", ".join(f"{c} {n}" for c, n in sorted(d["by_cause"].items()))

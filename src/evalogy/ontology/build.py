@@ -27,9 +27,10 @@ from evalogy.api.scrub import scrub_error
 from evalogy.evals.task import check_context_window
 from evalogy.store import _write_atomic
 
-from .build_corpus import SILOS, Corpus, files_digest, load_corpus
+from .build_corpus import SILOS, Corpus, load_corpus
+from .build_outcome import BuildOutcome
 from .built import MAX_BYTES, MAX_DEPTH, MAX_ELEMENTS, MAX_ENTRIES, submission_files
-from .formats import BuiltLineageEntry, canonical_bytes
+from .formats import BuiltLineageEntry, canonical_bytes, files_digest
 from .structure import Ontology
 
 _PROMPT = (
@@ -180,5 +181,6 @@ def build(raw: Path, out: Path, *, model: str, quantisation: str | None, server:
                     outcome.update(status="void", reason=f"cannot publish built files: {exc.strerror}")
                 else:
                     outcome.update(ok=True, built_sha256=files_digest(files))
-        _write_atomic(out / "outcome.json", canonical_bytes(outcome))
-    return outcome
+        stored = BuildOutcome.model_validate(outcome).model_dump()
+        _write_atomic(out / "outcome.json", canonical_bytes(stored))
+    return stored

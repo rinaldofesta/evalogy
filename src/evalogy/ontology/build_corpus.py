@@ -1,6 +1,5 @@
 """The public snapshot exposed to a builder."""
 
-import hashlib
 import json
 import os
 from collections import defaultdict
@@ -16,7 +15,15 @@ from evalogy.mcp.raw_corpus import read_raw_file
 
 from . import _unique_keys
 from .built import MAX_BYTES
-from .formats import Artifact, ClauseRecord, Date, RawRecord, StructuredRecord, canonical_bytes
+from .formats import (
+    Artifact,
+    ClauseRecord,
+    Date,
+    RawRecord,
+    StructuredRecord,
+    canonical_bytes,
+    files_digest,
+)
 
 PublicSilo = Literal["records", "documents", "messages"]
 SILOS: tuple[PublicSilo, ...] = ("records", "documents", "messages")
@@ -25,11 +32,6 @@ _PAGE_BYTES = 8192
 
 class _Today(Artifact):
     today: Date
-
-
-def files_digest(files: Mapping[str, bytes]) -> str:
-    hashes = {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}
-    return hashlib.sha256(canonical_bytes(hashes)).hexdigest()
 
 
 @dataclass(frozen=True)
@@ -61,7 +63,7 @@ class Corpus:
                            "next": offset if offset < len(listing) else None})
 
 
-def load_corpus(raw: Path) -> Corpus:
+def read_corpus_files(raw: Path) -> dict[str, bytes]:
     directory = os.open(raw, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     files = {}
     try:
@@ -81,7 +83,11 @@ def load_corpus(raw: Path) -> Corpus:
             remaining -= len(data)
     finally:
         os.close(directory)
+    return files
 
+
+def load_corpus(raw: Path) -> Corpus:
+    files = read_corpus_files(raw)
     today = _Today.model_validate(json.loads(files["today.json"], object_pairs_hook=_unique_keys)).today
     rows: dict[str, str] = {}
     selectors: dict[str, frozenset[str]] = {}

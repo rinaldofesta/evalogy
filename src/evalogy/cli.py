@@ -682,6 +682,10 @@ def ontology_reduce(
     path: Path = typer.Argument(..., metavar="ONTOLOGY"),
     remove: list[str] = typer.Option([], "--remove", metavar="ELEMENT"),
     stale_as_of: list[str] = typer.Option([], "--stale-as-of", metavar="DATE"),
+    build: Path | None = typer.Option(None, "--build", metavar="DIR"),
+    organisation: Path | None = typer.Option(None, "--organisation", metavar="ORG"),
+    threshold: str | None = typer.Option(None, "--threshold"),
+    margin: str | None = typer.Option(None, "--margin"),
     each_element: bool = typer.Option(False, "--each-element"),
     control_draws: str | None = typer.Option(None, "--control-draws", metavar="N"),
     control_seed: str | None = typer.Option(None, "--control-seed", metavar="S"),
@@ -689,14 +693,28 @@ def ontology_reduce(
     json_output: bool = typer.Option(False, "--json"),
 ) -> None:
     """Measure detections lost when a removal restricts the reference suite."""
+    from fractions import Fraction
+
     from evalogy.ontology import load_ontology
     from evalogy.ontology.reduction import removable_elements
-    from evalogy.report.restricted import compare_suites, render_restrictions
+    from evalogy.report.restricted import BuildRestriction, compare_suites, render_restrictions
 
+    restriction = None
+    if build is not None:
+        if remove or each_element or stale_as_of:
+            raise SpecError("--build excludes --remove, --each-element and --stale-as-of")
+        if organisation is None or threshold is None or margin is None:
+            raise SpecError("--build requires --organisation, --threshold and --margin")
+        try:
+            restriction = BuildRestriction(build, organisation, Fraction(threshold), Fraction(margin))
+        except (ValueError, ZeroDivisionError):
+            raise SpecError("--threshold and --margin must be rational numbers") from None
+    elif any(option is not None for option in (organisation, threshold, margin)):
+        raise SpecError("--organisation, --threshold and --margin require --build")
     if remove and each_element:
         raise SpecError("supply exactly one of --remove ELEMENT (repeatable) and --each-element")
-    if not (remove or each_element or stale_as_of):
-        raise SpecError("supply --remove ELEMENT, --each-element or --stale-as-of DATE")
+    if not (remove or each_element or stale_as_of or restriction):
+        raise SpecError("supply --remove ELEMENT, --each-element, --stale-as-of DATE or --build DIR")
     try:
         stale_dates = tuple(parse_calendar_date(value) for value in stale_as_of)
     except ValueError as exc:
@@ -720,8 +738,8 @@ def ontology_reduce(
     try:
         ontology = load_ontology(path)
         elements = sorted(removable_elements(ontology)) if each_element else remove
-        payload = compare_suites(run, context.suites_dir, ontology, elements, draws, seed, bar, stale_dates)
-    except (ValueError, ReportError) as exc:
+        payload = compare_suites(run, context.suites_dir, ontology, elements, draws, seed, bar, stale_dates, build=restriction)
+    except (ValueError, OSError, ReportError) as exc:
         raise SpecError(scrub_error(str(exc))) from None
     if json_output:
         _print_json(payload)

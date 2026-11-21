@@ -7,6 +7,7 @@ import inspect_ai
 import pytest
 from inspect_ai.log import write_eval_log
 from inspect_ai.model import ModelOutput, get_model
+from tests.helpers.builder import PerfectBuilder
 from tests.helpers.cli import cli, success
 from tests.helpers.ontology import BOREA, DATED_BOREA
 from tests.helpers.restricted import reduce_cli
@@ -288,3 +289,17 @@ def test_foreign_length_limited_log_is_not_an_evalogy_run(tmp_path):
     with pytest.raises(ReportError, match="reliability log"):
         store.import_log(path)
     assert store.list() == []
+
+
+def test_run_renders_only_built_definitions(condition_suite, tmp_path):
+    from evalogy.ontology.built import load_built
+
+    built = tmp_path / "built"
+    PerfectBuilder(DATED_BOREA / "ontology", tmp_path / "org").write(built, rename=True)
+    args = ["run", "--model", "ollama/test", "--suite", "suite", "--condition", "ontology", "--ontology", built]
+    assert success(*args, "--dry-run")["ready"]
+    task = evalogy_probes(org="suite", condition="ontology", ontology=str(built))
+    definitions = load_built(built).ontology
+    protocol = task.metadata["evalogy_condition"]
+    assert protocol["rendered_ontology_sha256"] == hashlib.sha256(render_ontology(definitions).encode()).hexdigest()
+    assert protocol["ontology_sha256"] == definitions.digest() and protocol["reference_ontology"] is False

@@ -574,6 +574,25 @@ A verdict-label flip and a pass-bar crossing are separate results. A rate equal 
 
 This measures the loss of detection over the reference suite, not what a suite written from the reduced ontology by other means would detect.
 
+### Restrict by a stored build
+
+```sh
+evalogy ontology reduce latest reference --build experiment --organisation borea \
+  --threshold 0.5 --margin 0.05 --control-draws 100 --control-seed 42 --json
+```
+
+Pass the build directory containing `outcome.json`. Supply all three comparison options with `--build`. It replaces `--remove`, `--each-element` and `--stale-as-of`. Reduction reads the stored run and prints the report without writing files or calling a model.
+
+The command checks the reference and organisation digests against the suite's verified derivation. It hashes the same public file bytes the builder used, including whitespace, and checks the corpus hash in the outcome. For a successful build it checks the hash of the files loaded from `built/` and runs the ontology comparison again. A missing or malformed outcome, a digest mismatch, or a missing corpus digest exits 3. A void outcome recorded before a corpus could be read has no digest linking it to an organisation.
+
+JSON adds a `build` object. Its `reference_digest`, `organisation_digest`, `corpus_digest`, `built_digest`, `suite_digest`, `run` and `log_digest` identify the inputs. It records `model`, `declared_quantisation`, `declared_server`, `declared_context_window`, `limits`, `status` and `reason` from the outcome. The exact `threshold` and `margin`, the comparison counts in `layers`, and the sorted list of found facts in `coverage` use the comparison format. `reference` holds the full-suite verdict recomputed from every verified attempt.
+
+A successful build produces one row in `removals` for the combined set. Each missing boundary removes that date fact. A missing element also takes its boundaries and dependants under the reduction rules. If comparison misses a key or naming property, reduction removes its owning type. The top-level `non_removable` names those properties and owners. A property or link also leaves when all its sources are removed together. Both the build and the row list the final `removed_elements`. The build's `cascade` lists exactly those removed facts that comparison found. For example, a wrong type for Borea's `engagement_days_sold` can leave the expression of `client_total_days_sold` matched, but removing the operand also removes the function. A build row's `had_direct_probes` refers to the facts missing before this closure.
+
+Read the row's `restricted`, `detections_lost`, `flips` and controls as for a manual removal. When few probes remain, a control statistic is informative only if some allowed choice of the remaining probes changes its loss. Removing all probes forces a single exclusion in each control and gives a null restricted verdict. `build.evaluable` is true when the build produced a restricted verdict.
+
+A verified failed build, including a void build with a matching corpus digest, produces a completed report with `ok: true` and `build.evaluable: false`. Count it once for its model. It has the full-suite verdict, zero covered facts, all reference facts in `removed_elements`, an empty `cascade`, and null `built_digest` and `layers`. The empty `removals` array carries no restricted verdict, detection loss, flips or controls.
+
 ## Run conditions
 
 `evalogy run --suite borea --model ollama/test --condition ontology --ontology PATH`

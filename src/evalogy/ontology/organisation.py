@@ -19,11 +19,11 @@ class OrganisationDigests(Artifact):
     digests: dict[str, str]
 
 
-def _verified_files(directory: Path, ontology: Ontology) -> tuple[dict[str, bytes], str]:
+def _verified_files(directory: Path, ontology: Ontology, corpus: dict[str, bytes] | None) -> tuple[dict[str, bytes], str]:
     receipt = OrganisationDigests.model_validate(read_document(directory / "private/digests.json"))
     if receipt.ontology != ontology.digest():
-        raise ValueError("ontology digest differs from the generated organisation")
-    files = {}
+        raise ValueError(f"{directory / 'private/digests.json'}: ontology digest differs from the generated organisation")
+    files = {f"raw/{name}": data for name, data in (corpus or {}).items()}
     digests = {}
     names = ["clean/instances.json", "raw/records/records.json", "private/manifest.json"]
     for name in ("private/salt.json", "raw/today.json"):
@@ -33,11 +33,14 @@ def _verified_files(directory: Path, ontology: Ontology) -> tuple[dict[str, byte
     documents = "raw/documents/documents.json"
     for name in (documents, "raw/messages/messages.json", "private/conflict-plan.json", "private/noise.json"):
         path = directory / name
-        if name in receipt.digests or path.exists() or path.is_symlink():
+        if name in receipt.digests or name in files or path.exists() or path.is_symlink():
             names.append(name)
     for name in names:
         try:
-            files[name] = (directory / name).read_bytes()
+            if name not in files:
+                if corpus is not None and name.startswith("raw/"):
+                    raise ValueError(f"missing {name} in public corpus")
+                files[name] = (directory / name).read_bytes()
         except OSError as exc:
             raise ValueError(f"cannot read {directory / name}: {exc.strerror}") from exc
         digests[name] = hashlib.sha256(files[name]).hexdigest()
@@ -63,8 +66,8 @@ class VerifiedOrganisation:
     noise_level: int
 
 
-def verify_organisation(ontology: Ontology, directory: Path) -> VerifiedOrganisation:
-    files, digest = _verified_files(directory, ontology)
+def verify_organisation(ontology: Ontology, directory: Path, *, corpus: dict[str, bytes] | None = None) -> VerifiedOrganisation:
+    files, digest = _verified_files(directory, ontology, corpus)
     clean = CleanInstances.model_validate_json(files["clean/instances.json"])
     plan_data = files.get("private/conflict-plan.json")
     plan = ConflictPlan.model_validate_json(plan_data) if plan_data is not None else None

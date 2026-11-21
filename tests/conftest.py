@@ -8,7 +8,7 @@ from functools import partial
 from shutil import copytree
 
 import pytest
-from tests.helpers.builder import PerfectBuilder
+from tests.helpers.builder import PerfectBuilder, build_command, call, submission
 from tests.helpers.functions import build_function_case
 from tests.helpers.noise import borea_inputs
 from tests.helpers.ontology import BOREA, DATED_BOREA, derive, invoke, success, write_ontology
@@ -147,3 +147,21 @@ def comparison_case(tmp_path, request):
     org = tmp_path / "org"
     success(invoke("generate", ref, *borea_inputs(seed), "--noise", level, "--out", org))
     return ref, org, PerfectBuilder(ref, org), tmp_path / "built"
+
+
+@pytest.fixture
+def build_experiment(tmp_path, stored_run, monkeypatch):
+    ref = DATED_BOREA / "ontology"
+    org = tmp_path / "organisation"
+    run, _, _ = stored_run("most_recent", fixture=DATED_BOREA)
+
+    def execute(change=None, *, script=None, options=(), corpus_org=None):
+        source = corpus_org or org
+        if script is None:
+            files = submission(ref, source, tmp_path / "submission", change)
+            script = [call("submit", submission=files)]
+        with monkeypatch.context() as patch:
+            outcome = build_command(patch, tmp_path, source, script, *options)
+        return outcome
+
+    return run, ref, org, tmp_path / "output", execute
