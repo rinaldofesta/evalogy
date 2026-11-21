@@ -1,6 +1,6 @@
 # Mapping to OWL, SHACL and PROV-O
 
-Evalogy stores an ontology as plain typed JSON ([formats](ontology-formats.md)). The W3C standards are not the storage format, and there is no exporter. This page says how each kind of element relates to OWL 2 (structure), SHACL (constraints) and PROV-O (lineage), and which parts have no direct counterpart. Every example comes from the Borea Advisory [worked example](specs/worked-example.md). The prefix `ex:` stands for the organisation's namespace. Record identifiers are shortened: the real ones are salted digests.
+Evalogy stores an ontology as plain typed JSON ([formats](ontology-formats.md)). The W3C standards are not the storage format, and there is no exporter. This page says how each kind of element relates to OWL 2 (structure), SHACL (constraints) and PROV-O (lineage), and which parts have no direct counterpart. Every example comes from the Borea Advisory [worked example](specs/worked-example.md). The prefix `ex:` stands for the organisation's namespace. Record identifiers are those of the worked example (`r-01` is the CRM record of Alder Foods, `r-11` its ERP record): generated ones are salted digests.
 
 ## Summary
 
@@ -88,12 +88,12 @@ GROUP BY ?client
 A raw record, a field of it and a clause of a document are entities. A source is an agent that the record is attributed to. The date of a record is the time the entity was generated. An evidence unit `record#field` is the field as a specialization of its record.
 
 ```turtle
-ex:r-crm-C1 a prov:Entity ;
+ex:r-01 a prov:Entity ;
     prov:wasAttributedTo ex:crm ;
     prov:generatedAtTime "2026-01-10T00:00:00Z"^^xsd:dateTime .
 
-ex:r-crm-C1_payment_terms_days a prov:Entity ;
-    prov:specializationOf ex:r-crm-C1 .
+ex:r-01_payment_terms_days a prov:Entity ;
+    prov:specializationOf ex:r-01 .
 
 ex:crm a prov:Agent , prov:SoftwareAgent .
 ```
@@ -101,8 +101,8 @@ ex:crm a prov:Agent , prov:SoftwareAgent .
 A lineage entry says that an element of the ontology was built from an evidence unit. PROV-O has one generic relation for this, and no narrower term for "this schema element is evidenced by this datum":
 
 ```turtle
-ex:client_payment_terms_days prov:wasDerivedFrom ex:r-crm-C1_payment_terms_days ,
-                                                 ex:r-erp-C1_payment_terms_days .
+ex:client_payment_terms_days prov:wasDerivedFrom ex:r-01_payment_terms_days ,
+                                                 ex:r-11_payment_terms_days .
 ```
 
 An exact copy added by noise is a quotation of the record it copies (`prov:wasQuotedFrom`), which is why comparison counts its fields as the original's. A stale copy and an earlier record of a value history are separate entities with their own generation time: `prov:wasRevisionOf` links a later record to the earlier one where the history is declared.

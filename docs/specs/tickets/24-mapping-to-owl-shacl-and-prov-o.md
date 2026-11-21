@@ -4,8 +4,8 @@
 
 **Blocked by:** 11 (Existence periods, validity and the stale ontology); 14 (Actions)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Structure maps to OWL, constraints to SHACL, lineage to PROV-O, each with one example from the worked example.
-- [ ] Precedence and permissions are named as the parts the standards do not express directly, with the reason.
-- [ ] The documents index lists it.
+- [x] Structure maps to OWL, constraints to SHACL, lineage to PROV-O, each with one example from the worked example.
+- [x] Precedence and permissions are named as the parts the standards do not express directly, with the reason.
+- [x] The documents index lists it.

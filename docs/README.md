@@ -13,6 +13,7 @@ Start with the field guide, then go as deep as the question needs.
 | [`roadmap.md`](roadmap.md) | What shipped, in order, with evidence, and what is next. |
 | [`related-work.md`](related-work.md) | Where Evalogy sits among the MCP benchmarks. |
 | [`ontology-formats.md`](ontology-formats.md) | How to write and validate an ontology, reproduce its digest and record lineage for a field or clause. |
+| [`mapping-to-standards.md`](mapping-to-standards.md) | How the ontology format relates to OWL, SHACL and PROV-O, and what those standards do not express. |
 | [`extending-silos.md`](extending-silos.md) | Adding a silo type from your own package through the entry-point group. |
 | [`adr/`](adr/) | The project decisions, one per file. |
 | [`specs/`](specs/) | Feature specs. The first: suites derived from an ontology (ADR-0015). |
