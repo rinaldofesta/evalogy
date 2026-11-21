@@ -2,6 +2,13 @@
 
 **What to build:** A command hands the raw data of an organisation to a builder agent and stores one outcome: a validated built ontology with lineage, or a failure.
 
+**Decisions.**
+- The command takes the raw directory of an organisation, never the organisation directory: the clean instances and the private files are not reachable from what the builder is given.
+- The builder reads through two tools, list and read by identifier, over the cleaned corpus held in memory. It ends by submitting the ontology files and the lineage as one structured value. Nothing the builder writes is used as a path, a tool name, a template or a part of a command.
+- The submission is checked by the loader of built ontologies with its limits, and every lineage unit must exist in the corpus. A submission that fails is a failed build with its reason; it is not repaired.
+- One outcome file per build directory, written once, for success and for failure. The built ontology files are written only on success, under fixed names.
+- Model, limits, retries and operator declarations follow the run command. The stand-in for tests is a scripted model; no test calls a network.
+
 **Blocked by:** 05 (Generate an organisation: clean instances, raw records, private manifest)
 
 **Status:** ready-for-agent
