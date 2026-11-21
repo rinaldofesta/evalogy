@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -48,9 +48,8 @@ def _duration_seconds(started: str | None, completed: str | None) -> float | Non
         return None
 
 
-def _usage(log) -> dict[str, int | float | None]:
-    usages = getattr(getattr(log, "stats", None), "model_usage", None) or {}
-    values = list(usages.values())
+def usage_totals(usages: Iterable[object]) -> dict[str, int | float | None]:
+    values = list(usages)
     return {
         "input_tokens": sum(int(getattr(item, "input_tokens", 0) or 0) for item in values),
         "output_tokens": sum(int(getattr(item, "output_tokens", 0) or 0) for item in values),
@@ -70,8 +69,8 @@ def receipt_from_log(log, report: Mapping[str, Any], *, requested_model: str | N
     header = report["header"]
     spec = log.eval
     stats = getattr(log, "stats", None)
-    usage = _usage(log)
     model_usage = getattr(stats, "model_usage", None) or {}
+    usage = usage_totals(model_usage.values())
     effective_models = sorted(str(model) for model in model_usage)
     revision = getattr(spec, "revision", None)
 

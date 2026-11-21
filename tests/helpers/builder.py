@@ -1,9 +1,11 @@
 """Build test submissions from an organisation's private answer key."""
 
 import json
+import socket
 from collections import defaultdict
 from copy import deepcopy
 
+import pytest
 from tests.helpers.ontology import invoke, read, success
 
 
@@ -123,3 +125,55 @@ def comparison_report(case, threshold, margin, **options):
     ref, org, builder, built = case
     builder.write(built, **options)
     return success(invoke("compare", ref, org, built, "--threshold", threshold, "--margin", margin))
+
+
+def submission(ref, org, directory):
+    PerfectBuilder(ref, org).write(directory)
+    return {p.stem: read(p) for p in directory.iterdir()}
+
+
+def build_command(monkeypatch, tmp_path, org, script, *options, raw=None):
+    from inspect_ai.model import get_model
+
+    def no_network(*args, **kwargs):
+        pytest.fail("the scripted build tried to use the network")
+
+    monkeypatch.setattr(socket, "getaddrinfo", no_network)
+    monkeypatch.setattr(socket.socket, "connect", no_network)
+    for variable in ("EVALOGY_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME"):
+        monkeypatch.setenv(variable, str(tmp_path / variable.lower()))
+    model = get_model("mockllm/model", custom_outputs=script)
+    monkeypatch.setattr("evalogy.ontology.build.get_model", lambda name: model)
+    out = tmp_path / "output"
+    before = {p.relative_to(tmp_path): p.read_bytes() if p.is_file() else None
+              for p in tmp_path.rglob("*") if not p.is_relative_to(out)}
+    result = invoke("build", raw or org / "raw", "--model", "mockllm/model", "--out", out,
+                    "--quantisation", "Q4", "--server", "local", *options)
+    assert before == {p.relative_to(tmp_path): p.read_bytes() if p.is_file() else None
+                      for p in tmp_path.rglob("*") if not p.is_relative_to(out)}
+    if "--dry-run" in options:
+        assert not out.exists()
+        return success(result)
+    outcome = read(out / "outcome.json")
+    assert sorted(p.name for p in out.iterdir()) == (
+        ["built", "outcome.json"] if outcome["status"] == "built" else ["outcome.json"])
+    assert outcome.keys() >= {"status", "reason", "model", "declared_quantisation", "declared_server",
+                              "declared_context_window", "limits", "usage", "attempts", "prompt_sha256",
+                              "corpus_sha256", "built_sha256", "evalogy_version"}
+    assert outcome["model"] == "mockllm/model" and outcome["declared_quantisation"] == "Q4"
+    assert outcome["declared_server"] == "local" and len(outcome["prompt_sha256"]) == 64
+    assert outcome["usage"].keys() == {"input_tokens", "output_tokens", "total_tokens", "billed_cost"}
+    if outcome["status"] == "built":
+        assert outcome == success(result)
+    else:
+        assert result.exit_code in (3, 4) and outcome["reason"] in json.loads(result.output)["error"]["message"]
+        assert outcome["built_sha256"] is None
+    return outcome
+
+
+def call(name, **args):
+    from inspect_ai.model import ModelOutput, ModelUsage
+
+    output = ModelOutput.for_tool_call("mockllm", name, args)
+    output.usage = ModelUsage(input_tokens=7, output_tokens=5, total_tokens=12, total_cost=0.01)
+    return output

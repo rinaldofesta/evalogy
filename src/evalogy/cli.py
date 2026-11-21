@@ -496,6 +496,41 @@ def ontology_generate(
             typer.echo(f"{name}: {digest}")
 
 
+@ontology_app.command("build")
+@_guard
+def ontology_build(
+    raw: Path = typer.Argument(..., metavar="RAW"),
+    model: str = typer.Option(..., "--model"),
+    out: Path = typer.Option(..., "--out", metavar="DIR"),
+    quantisation: str | None = typer.Option(None, "--quantisation"),
+    server: str | None = typer.Option(None, "--server"),
+    context_window: int | None = typer.Option(None, "--context-window", metavar="TOKENS"),
+    message_limit: int = typer.Option(40, "--message-limit"),
+    token_limit: int = typer.Option(100_000, "--token-limit"),
+    time_limit: int = typer.Option(600, "--time-limit", metavar="SECONDS"),
+    dry_run: bool = typer.Option(False, "--dry-run"),
+    json_output: bool = typer.Option(False, "--json"),
+) -> None:
+    """Build an ontology with lineage from an organisation's raw directory."""
+    from evalogy.ontology.build import build
+
+    if not dry_run:
+        load_dotenv(paths.env_file(), interpolate=False, override=False)
+    try:
+        result = build(raw, out, model=model, quantisation=quantisation, server=server,
+                       context_window=context_window, messages=message_limit, tokens=token_limit,
+                       seconds=time_limit, dry_run=dry_run)
+    except (ValueError, OSError) as exc:
+        raise SpecError(scrub_error(str(exc))) from None
+    if not dry_run and not result["ok"]:
+        error = EvalogyError if result["status"] in ("transport_error", "no_submission", "limit_reached") else SpecError
+        raise error(result["reason"])
+    if json_output:
+        _print_json(result)
+    else:
+        typer.echo(json.dumps(result, indent=2))
+
+
 @ontology_app.command("compare")
 @_guard
 def ontology_compare(

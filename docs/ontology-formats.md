@@ -467,6 +467,39 @@ Reading a document or message credits its clauses as consulted. This shows the a
 
 With `--json` the command prints `strategies`, `attempts` and `evidence`. Each strategy reports `passed`, `total`, `pass_rate`, family failure counts with family denominators, and cause counts with `total` as their denominator. `failures` maps each failed probe ID to its scorer cause. Optional `--out` saves the report as a new JSON file in either output mode. A failed reference strategy reports a suite or scorer defect with its failed probes and exits 3. An empty suite has no pass rate and also exits 3.
 
+## Build
+
+Plan a build against the public directory of a generated organisation, then remove `--dry-run` to run it.
+
+```sh
+evalogy ontology build borea/raw --model ollama/local --out experiment \
+  --quantisation Q4 --server ollama --context-window 32768 \
+  --message-limit 40 --token-limit 100000 --time-limit 600 --dry-run --json
+```
+
+The plan shows readiness, blockers, raw identifier counts by silo, declared settings and both input hashes. Planning reads the corpus without creating output or contacting a model. The output directory must be new or empty, outside RAW, with an existing parent. The local server and quantisation are operator declarations. The model and its configured provider determine the connection.
+
+RAW accepts only `today.json`, the required records silo and the optional documents and messages silos, in the layout under [Generated organisation](#generated-organisation). The reader accepts regular files, rejects symbolic links, repeated JSON keys and repeated record IDs, and reads at most 2,097,152 bytes in total. It parses the typed rows once. Within each silo, rows with identical parsed content after removing only `id` share one representative, the lexicographically smallest raw ID. Object key order is immaterial. Dates, sources, binding status, scalar types and clause order participate in equality. A stale copy with a different date remains distinct.
+
+The model has three tools. `list(silo, offset)` returns the public day, representatives with their copy IDs, and the next offset or null. Each page covers at most 32 raw identifiers. Long alias lists can span pages. `read(identifier)` returns the original typed row for any identifier, including a copy. Every copy retains its own field or clause evidence units. Both tools use the same immutable snapshot. `submit(submission)` accepts the documents as one JSON object, keyed by filenames without the `.json` suffix. Submit it in a separate tool call. The first submission is final, including when it fails validation.
+
+The fixed prompt includes JSON Schemas generated directly from the loader's `Ontology` and `BuiltLineageEntry` models and the loader's limits. Its SHA-256 covers the UTF-8 text of the initial message. The [built ontology format](#built-ontologies-and-comparison) applies. Each lineage unit must also exist in the snapshot. On success, use `experiment/built` as the built directory for `ontology compare`.
+
+The default budget is 40 messages, 100,000 tokens and 600 seconds. Inspect applies a single budget to the conversation. Each provider request uses Inspect's backoff with at most two retries and a timeout of at most 60 seconds per attempt. Time spent waiting counts. Inspect checks token usage after a provider response, so the response that crosses the budget is charged in full. Tool calls require reported token usage. The context-window preflight uses the run estimate of one token per three characters, rounded up, plus 2,048 tokens for conversation.
+
+Every executed build publishes `outcome.json` by atomic rename. It records the status, reason, declared settings, limits, Evalogy version, prompt and corpus hashes, provider attempts including retries, and run-receipt usage (`input_tokens`, `output_tokens`, `total_tokens`, `billed_cost`). Cost is null when unavailable. For the corpus and built hashes, hash each file's original bytes with SHA-256, then hash the canonical JSON map of relative filename to lowercase hex digest, including its trailing newline. The corpus hash is null if the input snapshot could not be loaded. The built hash is present only on success.
+
+| Status | Meaning |
+|---|---|
+| `built` | The validated files are available under `built/`. |
+| `invalid_submission` | The single submission failed a format, size or evidence check. |
+| `no_submission` | The model finished without submitting or requested an unavailable tool. |
+| `limit_reached` | The conversation exhausted its message, token or time budget. |
+| `transport_error` | Model setup or generation failed, or usage was unavailable for a tool call. |
+| `void` | The input or declared context prevented execution, Inspect reported `model_length` or `max_tokens`, or the built files could not be published. |
+
+A successful command prints the outcome with `--json`. Failure prints the CLI error envelope. An invalid submission or void build exits 3. A missing submission, exhausted budget or transport error exits 4. A destination that cannot accept a build is refused before model execution.
+
 ## Built ontologies and comparison
 
 ```sh

@@ -3,6 +3,7 @@
 import json
 import os
 import stat
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -14,8 +15,13 @@ from .formats import BuiltLineageEntry
 from .structure import Function, Ontology
 
 _LINEAGE = TypeAdapter(list[BuiltLineageEntry])
-_REQUIRED = {"structure.json", "public_source_log.json", "lineage.json"}
-_ALLOWED = _REQUIRED | {"governance.json", "behaviour.json"}
+MAX_BYTES = 2_097_152
+MAX_ELEMENTS = 128
+MAX_ENTRIES = 16_384
+MAX_DEPTH = 32
+_REQUIRED = ("structure", "public_source_log", "lineage")
+_DOCUMENTS = (*_REQUIRED, "governance", "behaviour")
+_FILENAMES = {f"{name}.json" for name in _DOCUMENTS}
 
 
 @dataclass
@@ -32,41 +38,32 @@ def _check_depth(value: object, remaining: int) -> None:
             _check_depth(child, remaining - 1)
 
 
-def load_built(path: Path, *, max_bytes: int = 2_097_152, max_elements: int = 128,
-               max_entries: int = 16_384, max_depth: int = 32) -> BuiltOntology:
+def _parse(names: Collection[str], read: Callable[[str, int], bytes], path: Path, *,
+           max_bytes: int, max_elements: int, max_entries: int, max_depth: int,
+           known_unit: Callable[[str], bool] | None = None) -> BuiltOntology:
     if min(max_bytes, max_elements, max_entries, max_depth) < 0:
         raise ValueError(f"{path}: loader limits must be nonnegative")
     documents: dict[str, object] = {}
     location = str(path)
     try:
-        directory = os.open(path, os.O_DIRECTORY | os.O_RDONLY | os.O_NOFOLLOW)
-        try:
-            with os.scandir(directory) as files:
-                for child in files:
-                    if child.name not in _ALLOWED:
-                        raise ValueError(f"unexpected file {child.name!r}")
-            for name in sorted(_ALLOWED):
-                location = str(path / name)
-                try:
-                    fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
-                except FileNotFoundError:
-                    if name in _REQUIRED:
-                        raise
-                    continue
-                with os.fdopen(fd, "rb") as stream:
-                    if not stat.S_ISREG(os.fstat(fd).st_mode):
-                        raise ValueError("expected a regular file")
-                    data = stream.read(max_bytes + 1)
-                max_bytes -= len(data)
-                if max_bytes < 0:
-                    raise ValueError("total byte limit exceeded")
-                value = json.loads(data.decode("utf-8"), object_pairs_hook=_unique_keys)
-                _check_depth(value, max_depth)
-                if name != "lineage.json" and not isinstance(value, dict):
-                    raise ValueError("expected an object")
-                documents[name[:-5]] = value
-        finally:
-            os.close(directory)
+        for name in names:
+            if name not in _DOCUMENTS:
+                raise ValueError(f"unexpected document {name!r}")
+        for name in _DOCUMENTS:
+            location = str(path / f"{name}.json")
+            if name not in names:
+                if name in _REQUIRED:
+                    raise ValueError("missing required document")
+                continue
+            data = read(name, max_bytes)
+            max_bytes -= len(data)
+            if max_bytes < 0:
+                raise ValueError("total byte limit exceeded")
+            value = json.loads(data.decode("utf-8"), object_pairs_hook=_unique_keys)
+            _check_depth(value, max_depth)
+            if name != "lineage" and not isinstance(value, dict):
+                raise ValueError("expected an object")
+            documents[name] = value
         location = str(path / "lineage.json")
         raw = documents.pop("lineage")
         if not isinstance(raw, list):
@@ -93,6 +90,8 @@ def load_built(path: Path, *, max_bytes: int = 2_097_152, max_elements: int = 12
         for i, entry in enumerate(entries):
             if entry.element not in evidence or entry.element in functions:
                 raise ValueError(f"entry {i}.element: undeclared or content-only element {entry.element!r}")
+            if known_unit is not None and not known_unit(entry.evidence_unit):
+                raise ValueError(f"entry {i}.evidence_unit: unknown unit {entry.evidence_unit!r}")
             evidence[entry.element].add(entry.evidence_unit)
         for name, units in evidence.items():
             if not units and name not in functions and "@" not in name:
@@ -104,3 +103,52 @@ def load_built(path: Path, *, max_bytes: int = 2_097_152, max_elements: int = 12
         raise ValueError(f"{location}: {where}: {issue['msg']}") from None
     except (OSError, ValueError, RecursionError, KeyError) as exc:
         raise ValueError(f"{location}: {exc}") from None
+
+
+def load_built(path: Path, *, max_bytes: int = MAX_BYTES, max_elements: int = MAX_ELEMENTS,
+               max_entries: int = MAX_ENTRIES, max_depth: int = MAX_DEPTH) -> BuiltOntology:
+    try:
+        directory = os.open(path, os.O_DIRECTORY | os.O_RDONLY | os.O_NOFOLLOW)
+        try:
+            with os.scandir(directory) as children:
+                names = set()
+                for child in children:
+                    if child.name not in _FILENAMES:
+                        raise ValueError(f"{path}: unexpected file {child.name!r}")
+                    names.add(child.name[:-5])
+
+            def read(name: str, remaining: int) -> bytes:
+                fd = os.open(f"{name}.json", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+                with os.fdopen(fd, "rb") as stream:
+                    if not stat.S_ISREG(os.fstat(fd).st_mode):
+                        raise ValueError("expected a regular file")
+                    return stream.read(remaining + 1)
+
+            return _parse(names, read, path, max_bytes=max_bytes, max_elements=max_elements,
+                          max_entries=max_entries, max_depth=max_depth)
+        finally:
+            os.close(directory)
+    except OSError as exc:
+        raise ValueError(f"{path}: {exc}") from None
+
+
+def submission_files(value: object, known_unit: Callable[[str], bool]) -> dict[str, bytes]:
+    if not isinstance(value, dict):
+        raise ValueError("submission: expected an object")
+    files = {}
+
+    def encode(name: str, remaining: int) -> bytes:
+        encoder = json.JSONEncoder(sort_keys=True, separators=(",", ":"), allow_nan=False)
+        buffer = bytearray()
+        for chunk in encoder.iterencode(value[name]):
+            if len(chunk) + len(buffer) >= remaining:
+                raise ValueError("total byte limit exceeded")
+            buffer.extend(chunk.encode("ascii"))
+        buffer.append(10)
+        data = bytes(buffer)
+        files[f"{name}.json"] = data
+        return data
+
+    _parse(value.keys(), encode, Path("submission"), max_bytes=MAX_BYTES, max_elements=MAX_ELEMENTS,
+           max_entries=MAX_ENTRIES, max_depth=MAX_DEPTH, known_unit=known_unit)
+    return files

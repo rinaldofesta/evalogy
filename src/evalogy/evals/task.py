@@ -235,6 +235,15 @@ def _tool_characters(blueprint: Blueprint) -> int:
         return worker.submit(asyncio.run, asyncio.wait_for(measure(out), timeout=60)).result()
 
 
+def check_context_window(characters: int, context_window: int) -> None:
+    estimate = (characters + 2) // 3 + CONVERSATION_RESERVE
+    if estimate > context_window:
+        raise ValueError(
+            f"estimated {estimate} tokens exceed declared context window {context_window}: "
+            f"characters divided by 3, rounded up, plus {CONVERSATION_RESERVE} conversation tokens"
+        )
+
+
 def prepare_prompt(blueprint: Blueprint, scaffold: str, condition: Condition,
                    ontology: str | None, context_window: int | None) -> tuple[AgentPrompt | str, str, ConditionProtocol]:
     if condition not in ("none", "scaffold", "ontology"):
@@ -264,12 +273,7 @@ def prepare_prompt(blueprint: Blueprint, scaffold: str, condition: Condition,
     if context_window is not None:
         characters = (len(prompt) + len(submit) + _tool_characters(blueprint)
                       + max((len(p.question) for p in blueprint.probes), default=0))
-        estimate = (characters + 2) // 3 + CONVERSATION_RESERVE
-        if estimate > context_window:
-            raise ValueError(
-                f"estimated {estimate} tokens exceed declared context window {context_window}: "
-                f"characters divided by 3, rounded up, plus {CONVERSATION_RESERVE} conversation tokens"
-            )
+        check_context_window(characters, context_window)
     solver_prompt = AgentPrompt(prompt, assistant_prompt=None) if blueprint.derivation else instructions
     return solver_prompt, submit, protocol
 

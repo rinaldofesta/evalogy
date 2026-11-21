@@ -22,7 +22,7 @@ Spec: [`../2026-11-20-ontology-derived-suites.md`](../2026-11-20-ontology-derive
 | 15 | [Messages source and noise levels](15-messages-source-and-noise-levels.md) | 06 | done |
 | 16 | [Compare ontologies: alignment by evidence](16-compare-ontologies-alignment-by-evidence.md) | 05 | done |
 | 17 | [Compare ontologies: typed content](17-compare-ontologies-typed-content.md) | 16, 09, 11, 12, 13, 14 | done |
-| 18 | [Build step](18-build-step.md) | 05 | ready-for-agent |
+| 18 | [Build step](18-build-step.md) | 05 | done |
 | 19 | [From a built ontology to a restricted verdict](19-from-a-built-ontology-to-a-restricted-verdict.md) | 10, 17, 18 | ready-for-agent |
 | 20 | [Run conditions](20-run-conditions.md) | 07, 09 | done |
 | 21 | [Protocol commitment and sealed organisations](21-protocol-commitment-and-sealed-organisations.md) | 06 | ready-for-agent |
