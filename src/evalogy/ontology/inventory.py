@@ -7,6 +7,7 @@ from typing import Literal
 from pydantic import Field
 
 from . import applicable_precedence_rule, ended_rules
+from .actions import ACTION_PERFORMED, ACTION_REFUSED_ROLE, action_roles
 from .formats import Artifact
 from .functions import FunctionExclusion, function_result
 from .instances import (
@@ -118,6 +119,8 @@ def coverage_inventory(ontology: Ontology, clean: CleanInstances, plan: Conflict
         for name in sorted(group)
     }
     functions = ontology.behaviour.functions if ontology.behaviour else {}
+    for member in ontology.actions:
+        elements[member] = ElementCoverage(kind="action", probe_ids=[])
     for member in functions:
         elements[member] = ElementCoverage(kind="function", probe_ids=[], omitted_variants=["permission_denied"])
     if governance:
@@ -243,6 +246,35 @@ def coverage_inventory(ontology: Ontology, clean: CleanInstances, plan: Conflict
                 values = {s: planned_value(v) for s, v in all_values.items() if s in present}
                 conflict = len(set(values.values())) > 1
                 absent = not present or (prop not in obj.properties and not values)
+                if as_of is None and governance:
+                    for action_id, action in sorted(ontology.actions.items()):
+                        if action.precondition.property != prop:
+                            continue
+                        if not unique:
+                            reasons[action_id].add("name_missing_or_not_unique")
+                        elif not name_sources:
+                            reasons[action_id].add("name_not_in_records")
+                        elif not in_force_on(declaration.period, day):
+                            reasons[action_id].add("value_retired" if ended_by(declaration.period, day) else "property_not_started")
+                        elif absent:
+                            reasons[action_id].add("value_absent")
+                        elif conflict:
+                            reasons[action_id].add("value_in_conflict")
+                        else:
+                            source = min(values or present)
+                            value = values[source] if values else obj.properties[prop]
+                            variants = list(action_roles(governance, action_id, value in action.precondition.values))
+                            if not variants:
+                                reasons[action_id].add("no_allowed_asker")
+                            for action_family, role, role_deps in variants:
+                                deps = {action_id, obj.object_type, naming, governance.documents_source, *role_deps}
+                                if action_family != ACTION_REFUSED_ROLE:
+                                    deps.update([source, prop])
+                                    if len(name_sources) == 1:
+                                        deps.update(name_sources)
+                                counts.refusals += action_family != ACTION_PERFORMED
+                                count_probe(action_family, [(dep, identifier) for dep in deps],
+                                            f"{role}.{identifier}.{action_id}", None)
                 if absent and prop in (naming, owner.key_property):
                     continue
                 dependencies = {obj.object_type, prop}

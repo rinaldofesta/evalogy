@@ -10,12 +10,13 @@ from tests.helpers.ontology import BOREA
 
 from evalogy.api.receipts import suite_identity
 from evalogy.compiler import build_artifacts
-from evalogy.evals.baselines import public_reads
+from evalogy.evals.baselines import public_reads, read_actions, strategy_attempt
 from evalogy.evals.dataset import ProbeMeta, blueprint_to_dataset
 from evalogy.evals.scoring import score_attempt
 from evalogy.evals.task import _prompt_for
 from evalogy.models import Blueprint
-from evalogy.ontology.strategies import question_evidence, strategy_submission
+from evalogy.ontology.actions import ActionTargets
+from evalogy.ontology.strategies import question_evidence
 from evalogy.store import RunStore
 
 ONTOLOGY = BOREA / "ontology"
@@ -36,7 +37,9 @@ def build_stored_run(tmp_path, home, agent="intermittent", seed=None, handwritte
     success("ontology", "derive", fixture / "ontology", org, "--out", suite_file)
     suite = Blueprint.model_validate_json(suite_file.read_bytes())
     artifacts = build_artifacts(suite)
+    actions = [ActionTargets.model_validate(row) for row in artifacts["plugins"].get("actions", [])]
     records, documents, messages = public_reads(_prompt_for(suite, "baseline"), artifacts["plugins"])
+    catalogue = read_actions(actions, messages)
     if agent == "no_document":
         for index, message in enumerate(messages):
             if isinstance(message, ChatMessageAssistant) and message.tool_calls[0].function == "list_documents":
@@ -59,17 +62,18 @@ def build_stored_run(tmp_path, home, agent="intermittent", seed=None, handwritte
     samples = []
     for sample in blueprint_to_dataset(suite):
         meta = ProbeMeta(**sample.metadata)
-        submission = strategy_submission(strategy, question_evidence(sample.input, records, documents))
+        evidence = question_evidence(sample.input, records, documents, catalogue=catalogue)
+        submission, attempt = strategy_attempt(strategy, evidence, messages, actions)
         for epoch in (1, 2):
             answer = submission
             if agent == "intermittent" and sample.id == PAYMENT and epoch == 1:
                 answer = "ANSWER: 30"
-            score = score_attempt(messages=messages, completion=answer, meta=meta, manifest=manifest)
+            score = score_attempt(messages=attempt, completion=answer, meta=meta, manifest=manifest)
             if old_causes:
                 score.metadata.pop("failure_cause", None)
             samples.append(EvalSample(
                 id=sample.id, input=sample.input, target=sample.target, epoch=epoch, metadata=sample.metadata,
-                output=ModelOutput.from_content("scripted", answer), messages=messages,
+                output=ModelOutput.from_content("scripted", answer), messages=attempt,
                 scores={"deterministic_reliability_scorer": score},
             ))
     path = tmp_path / "scripted.eval"

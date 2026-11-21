@@ -195,8 +195,34 @@ DOCUMENTS = SiloType(
 )
 
 
+def _build_actions(claims: list[Claim]) -> tuple[list[dict[str, Any]], dict[str, dict[str, str]]]:
+    from evalogy.ontology.actions import ActionTargets
+
+    rows = []
+    entries = {}
+    for claim in claims:
+        row = ActionTargets.model_validate(claim.value)
+        if claim.subject != row.action or claim.predicate != row.object_type:
+            raise ValueError(f"inconsistent action catalogue claim {claim.claim_id!r}")
+        rows.append(row.model_dump())
+        entries[claim.claim_id] = {"silo": "actions", "subject": claim.subject, "predicate": claim.predicate,
+                                   "artifact": "actions/actions.json", "locator": claim.claim_id}
+    return rows, entries
+
+
+ACTIONS = SiloType(
+    name="actions",
+    server_module="evalogy.mcp.actions_server",
+    tool_names=("list_actions", "perform_action"),
+    prompt_blurb="Use list_actions to list actions and their object types and perform_action to record a call on an object key. ",
+    consulted=lambda name, args, result, manifest: set(),
+    build=_build_actions,
+    write=partial(_write_corpus, "actions"),
+)
+
+
 def register_builtins() -> None:
-    for st in (CRM, DOCS, RECORDS, DOCUMENTS):
+    for st in (CRM, DOCS, RECORDS, DOCUMENTS, ACTIONS):
         if not registry.is_registered(st.name):
             registry.register(st)
 

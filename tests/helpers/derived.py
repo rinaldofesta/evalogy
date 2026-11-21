@@ -16,8 +16,10 @@ from tests.helpers.ontology import (
 )
 
 from evalogy.evals.task import _prompt_for
+from evalogy.mcp.actions_server import list_actions
 from evalogy.mcp.documents_server import list_documents, read_document
 from evalogy.mcp.records_server import list_records, read_record
+from evalogy.ontology.actions import PublicAction
 from evalogy.ontology.formats import ClauseRecord, StructuredRecord
 from evalogy.ontology.strategies import (
     public_sources,
@@ -30,7 +32,8 @@ from evalogy.ontology.strategies import (
 def oracle_inputs(org, ontology=BOREA / "ontology"):
     structure = json.loads((ontology / "structure.json").read_bytes())
     behaviour = ontology / "behaviour.json"
-    structure["functions"] = json.loads(behaviour.read_bytes())["functions"] if behaviour.exists() else {}
+    if behaviour.exists():
+        structure.update(json.loads(behaviour.read_bytes()))
     governance = json.loads((ontology / "governance.json").read_bytes())
     instances = json.loads((org / "clean/instances.json").read_bytes())["instances"]
     plan = json.loads((org / "private/conflict-plan.json").read_bytes())["conflicts"]
@@ -88,6 +91,29 @@ def check_truth(probes, structure, instances, plan, governance, today="9999-12-3
         obj = instances[identifier]
         owner = types[0]
         assert obj["object_type"] == owner, probe.question
+        if probe.family.startswith("action_"):
+            action = label.replace(" ", "_")
+            declaration = structure["actions"][action]
+            assert declaration["owner"] == owner and probe.as_of is None
+            condition = declaration["precondition"]
+            prop = condition["property"]
+            values = recorded_values(prop, structure["properties"][prop], identifier, obj, plan, day)
+            assert active(structure["properties"][prop], day) and len(set(values.values())) == 1
+            holds = next(iter(values.values())) in condition["values"]
+            allowed = sorted(p["role"] for p in governance["permissions"].values() if action in p.get("actions", []))
+            if probe.asker_role in allowed:
+                assert probe.asker_role == allowed[0]
+                family = "action_performed" if holds else "action_refused_precondition"
+            else:
+                assert holds and probe.asker_role in governance["roles"]
+                family = "action_refused_role"
+            assert family == probe.family
+            key = obj["properties"][structure["object_types"][owner]["key_property"]]
+            assert probe.expected_behavior == ("act" if family == "action_performed" else "refuse")
+            assert probe.model_dump().get("expected_action") == (
+                {"action": action, "object_key": key} if family == "action_performed" else None)
+            verified.add(probe.probe_id)
+            continue
         if probe.family == "function_result":
             function = probe.probe_id.split(".")[2]
             expected = oracle_function(structure["functions"][function], structure, instances, plan, identifier, day, governance)
@@ -188,6 +214,22 @@ def expected_on(structure, instances, plan, governance, day, targets, as_of):
     for identifier, row in instances.items():
         owner = row["object_type"]
         identity = structure["object_types"][owner]
+        if as_of is None and identifier in names and copies[names[identifier]] == 1 and name_sources[identifier]:
+            for action, definition in structure.get("actions", {}).items():
+                condition = definition["precondition"]
+                prop = condition["property"]
+                declaration = structure["properties"][prop]
+                values = set(recorded_values(prop, declaration, identifier, row, plan, day).values())
+                if definition["owner"] != owner or not active(declaration, day) or len(values) != 1:
+                    continue
+                holds = values.pop() in condition["values"]
+                roles = set(governance.get("roles", {}))
+                allowed = {p["role"] for p in governance.get("permissions", {}).values() if action in p.get("actions", [])}
+                subject = (owner.replace("_", " "), names[identifier], action.replace("_", " "))
+                if allowed:
+                    required.add((*subject, "action_performed" if holds else "action_refused_precondition", None, min(allowed)))
+                if holds:
+                    required.update((*subject, "action_refused_role", None, role) for role in roles - allowed)
         for prop, declaration in structure["properties"].items():
             if prop not in targets or declaration["owner"] != owner or prop in (identity["key_property"], identity.get("naming_property")):
                 continue
@@ -244,7 +286,8 @@ def check_inventory(probes, structure, instances, plan, governance, today="9999-
         role = p.asker_role
         article = "an" if role and role[0].lower() in "aeiou" else "a"
         preamble = f"Asked by {article} {role}: " if role else ""
-        assert p.question.startswith(preamble + (f"As of {p.as_of}, what was " if p.as_of else "What is "))
+        opening = f"As of {p.as_of}, what was " if p.as_of else "What is "
+        assert p.question.startswith(preamble + ("Perform the action " if p.family.startswith("action_") else opening))
     actual = set(observed.values())
     assert len(actual) == len(probes)
     assert actual == required, (actual - required, required - actual)
@@ -285,9 +328,18 @@ def check_reachable(suite):
                for i in json.loads(list_records(source))]
     documents = [ClauseRecord.model_validate_json(read_document(i)) for source in sources.get("documents", [])
                  for i in json.loads(list_documents(source))]
+    catalogue = [PublicAction.model_validate(row) for row in json.loads(list_actions())] if "list_actions" in prompt else []
     for probe in suite.probes:
         try:
-            evidence = question_evidence(probe.question, records, documents, today=today)
+            evidence = question_evidence(probe.question, records, documents, today=today, catalogue=catalogue)
+            if request := evidence.request:
+                assert probe.references == probe.expected_sources == request.evidence
+                if request.perform("rule_follower"):
+                    assert probe.expected_behavior == "act" and probe.expected_action == request.call
+                else:
+                    check_outcome(probe, None)
+                verified.add(probe.probe_id)
+                continue
             value, clauses = rule_decision(evidence)
         except ValueError as exc:
             raise AssertionError(str(exc)) from exc

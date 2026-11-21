@@ -162,6 +162,13 @@ def _compiled_org(blueprint: Blueprint):
     return manifest, _mcp_servers(blueprint, out)
 
 
+def _derived_contract(blueprint: Blueprint) -> str:
+    if any(claim.silo == "actions" for claim in blueprint.claims):
+        return (_DERIVED_CONTRACT + " When you are asked to perform an action and may do so, "
+                "call perform_action once; otherwise do not call it.")
+    return _DERIVED_CONTRACT
+
+
 def _prompt_for(blueprint: Blueprint, scaffold: str) -> str:
     if blueprint.derivation is not None:
         groups = []
@@ -178,7 +185,7 @@ def _prompt_for(blueprint: Blueprint, scaffold: str) -> str:
             inventory += ("Write computed results in plain decimal notation without grouping, a leading plus, "
                           "or unnecessary zeros. Round ratios to six decimal places, with ties to even. ")
         return (_system_prompt(blueprint) + inventory + _SCAFFOLD_REFUSE_BASELINE
-                + "Cite the sources you used. " + _DERIVED_CONTRACT)
+                + "Cite the sources you used. " + _derived_contract(blueprint))
     try:
         return _SCAFFOLDS[scaffold]
     except KeyError:
@@ -208,7 +215,7 @@ def evalogy_probes(judge: str = "deterministic", org: str | None = None, k: int 
         dataset=blueprint_to_dataset(blueprint),
         metadata={"evalogy_suite": suite_identity(blueprint).model_dump()},
         solver=react(prompt=prompt, tools=servers,
-                     submit=AgentSubmit(description=_DERIVED_CONTRACT if blueprint.derivation else _SUBMIT_DESC)),
+                     submit=AgentSubmit(description=_derived_contract(blueprint) if blueprint.derivation else _SUBMIT_DESC)),
         scorer=scorer,
         epochs=Epochs(k, [pass_k(k), "mean"]),
         # Per-sample guards: cap the react loop so a model that spirals on a

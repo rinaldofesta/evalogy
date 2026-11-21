@@ -5,7 +5,7 @@ from __future__ import annotations
 from inspect_ai.dataset import MemoryDataset, Sample
 from pydantic import BaseModel, Field
 
-from evalogy.models import AnswerContract, Blueprint, Probe
+from evalogy.models import ActionCall, AnswerContract, Blueprint, Probe
 
 
 class ProbeMeta(BaseModel, frozen=True):
@@ -23,6 +23,7 @@ class ProbeMeta(BaseModel, frozen=True):
     distractor_values: list[str] = []
     family: str | None = Field(None, exclude_if=lambda value: value is None)
     derived: bool = Field(False, exclude_if=lambda value: not value)
+    expected_action: ActionCall | None = Field(None, exclude_if=lambda value: value is None)
     answer_contract: AnswerContract | None = Field(None, exclude_if=lambda value: value is None)
 
 
@@ -60,6 +61,7 @@ def blueprint_to_dataset(blueprint: Blueprint) -> MemoryDataset:
             distractor_values=_distractor_values(blueprint, probe),
             family=probe.family if blueprint.derivation else None,
             derived=blueprint.derivation is not None,
+            expected_action=probe.expected_action,
             answer_contract=probe.answer_contract,
         )
         samples.append(

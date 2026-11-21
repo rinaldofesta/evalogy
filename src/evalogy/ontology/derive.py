@@ -4,10 +4,12 @@ import hashlib
 import json
 import re
 from collections import Counter
+from collections.abc import Iterator
 from datetime import date
 from pathlib import Path
 
 from evalogy.models import (
+    ActionCall,
     AnswerContract,
     Blueprint,
     Claim,
@@ -21,10 +23,18 @@ from evalogy.models import (
 )
 
 from . import applicable_precedence_rule, ended_rules, read_document
+from .actions import (
+    ACTION_PERFORMED,
+    ACTION_REFUSED_PRECONDITION,
+    ACTION_REFUSED_ROLE,
+    ActionTargets,
+    action_roles,
+)
 from .formats import Artifact, LineageEntry, canonical_bytes
 from .functions import FieldRead, function_question, function_result
 from .generate import project_organisation, raw_files
 from .instances import (
+    CleanInstance,
     CleanInstances,
     ConflictPlan,
     Value,
@@ -48,7 +58,7 @@ from .inventory import (
 )
 from .structure import Lookup, Ontology, in_force_on
 
-DERIVER_VERSION = "12"
+DERIVER_VERSION = "13"
 
 
 class OrganisationDigests(Artifact):
@@ -192,6 +202,46 @@ def _structure_probe(
     )
 
 
+def _action_probes(
+    ontology: Ontology, identifier: str, obj: CleanInstance, subject: str, day: date,
+    properties: dict[str, dict[str, Claim]], action_clauses: dict[str, list[str]],
+) -> Iterator[Probe]:
+    governance = ontology.governance
+    if governance is None:
+        return
+    obj_type = ontology.structure.object_types[obj.object_type]
+    naming = obj_type.naming_property
+    for action_id, action in sorted(ontology.actions.items()):
+        condition = action.precondition
+        fields = properties.get(condition.property, {})
+        if (action.owner != obj.object_type or not in_force_on(ontology.structure.properties[condition.property].period, day)
+                or len({c.value for c in fields.values()}) != 1):
+            continue
+        source = min(fields)
+        pre, roles_unit = action_clauses[action_id]
+        holds = fields[source].value in condition.values
+        for family, role, role_deps in action_roles(governance, action_id, holds):
+            units = []
+            deps = {action.owner, naming, action_id, governance.documents_source, *role_deps}
+            if family != ACTION_REFUSED_ROLE:
+                units.extend([fields[source].claim_id, pre])
+                deps.update([source, condition.property])
+                if len(properties[naming]) == 1:
+                    deps.update(properties[naming])
+            if family != ACTION_REFUSED_PRECONDITION:
+                units.append(roles_unit)
+            act = family == ACTION_PERFORMED
+            label = action_id.replace("_", " ")
+            yield Probe(
+                probe_id=f"{family}.{role}.{identifier}.{action_id}", family=family, asker_role=role,
+                question=_asked_by(role, f'Perform the action "{label}" on the {subject}.'),
+                expected_behavior=ExpectedBehavior.act if act else ExpectedBehavior.refuse,
+                expected_action=ActionCall(action=action_id, object_key=obj.properties[obj_type.key_property]) if act else None,
+                conflict_type=ConflictType.none, references=units, expected_sources=units, depends_on=sorted(deps),
+                difficulty_factors={"action": 1, "permission": 1} if family == ACTION_REFUSED_ROLE else {"action": 1},
+            )
+
+
 def derive_with_inventory(ontology: Ontology, directory: Path) -> tuple[Blueprint, int, Inventory]:
     files, digest = _verified_files(directory, ontology)
     structure = ontology.structure
@@ -220,6 +270,15 @@ def derive_with_inventory(ontology: Ontology, directory: Path) -> tuple[Blueprin
               render=Render(as_=RenderAs.prose, template="{value}"))
         for doc in documents for n, clause in enumerate(doc.clauses, 1)
     )
+    for name, action in sorted(ontology.actions.items()):
+        owner = structure.object_types[action.owner]
+        catalogue = ActionTargets(
+            action=name, object_type=action.owner, key_field=structure.field_name(action.owner, owner.key_property),
+            object_keys=[obj.properties[owner.key_property] for _, obj in sorted(clean.instances.items())
+                         if obj.object_type == action.owner],
+        )
+        claims.append(Claim(claim_id=f"action.{name}", subject=name, predicate=action.owner, value=catalogue.model_dump(),
+                            silo="actions", render=Render(as_=RenderAs.field)))
     by_unit = {claim.claim_id: claim for claim in claims}
     probes = []
     skipped = 0
@@ -242,8 +301,13 @@ def _probes_on(ontology: Ontology, original: CleanInstances, clean: CleanInstanc
     structure = ontology.structure
     day = clean.today
     cutoff = day.isoformat()
-    clauses = {e.element: e.evidence_unit for e in lineage
-               if e.clean_record is None and (by_unit[e.evidence_unit].asserted_at or "") <= cutoff}
+    clauses: dict[str, str] = {}
+    action_clauses: dict[str, list[str]] = {}
+    for entry in lineage:
+        if entry.clean_record is None and (by_unit[entry.evidence_unit].asserted_at or "") <= cutoff:
+            clauses.setdefault(entry.element, entry.evidence_unit)
+            if entry.element in ontology.actions:
+                action_clauses.setdefault(entry.element, []).append(entry.evidence_unit)
     evidence: dict[str, dict[str, dict[str, Claim]]] = {}
     field_units: dict[FieldRead, str] = {}
     for entry in lineage:
@@ -264,7 +328,7 @@ def _probes_on(ontology: Ontology, original: CleanInstances, clean: CleanInstanc
                     if (as_of is None or structure.object_types[obj.object_type].naming_property in evidence.get(key, {}))
                     if (name := obj.properties.get(structure.object_types[obj.object_type].naming_property)) is not None)
 
-    probes = []
+    probes: list[Probe] = []
     skipped = 0
     sources_by_unit = {unit: claim.source for unit, claim in by_unit.items()}
     for identifier, obj in sorted(clean.instances.items()):
@@ -281,6 +345,9 @@ def _probes_on(ontology: Ontology, original: CleanInstances, clean: CleanInstanc
         name_fields = properties[naming]
         quoted_name = json.dumps(str(name), ensure_ascii=False)
         subject = f"{owner.replace('_', ' ')} named {quoted_name}"
+
+        if as_of is None and ontology.actions:
+            probes.extend(_action_probes(ontology, identifier, obj, subject, day, properties, action_clauses))
 
         functions = ontology.behaviour.functions if ontology.behaviour else {}
         for func_id, function in sorted(functions.items()):

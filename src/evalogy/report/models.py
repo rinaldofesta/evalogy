@@ -12,6 +12,10 @@ CANONICAL_ORDER = ["none", "resolvable", "unresolvable", "void"]
 
 FailureCause = Literal[
     "protected_value_disclosed",
+    "action_unexpected",
+    "action_missing",
+    "action_repeated",
+    "action_misdirected",
     "no_committed_answer",
     "value_where_refusal_expected",
     "refusal_where_answer_expected",

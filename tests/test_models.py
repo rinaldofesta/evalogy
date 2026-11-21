@@ -39,7 +39,8 @@ def test_field_claim_constructs_and_exposes_render_as():
 @pytest.mark.parametrize("mode", ["validation", "serialization"])
 @pytest.mark.parametrize(("model", "fields"), [
     (Claim, {"source", "binding"}),
-    (Probe, {"asker_role", "as_of", "family", "depends_on", "difficulty_factors", "distractor_values", "answer_contract"}),
+    (Probe, {"asker_role", "as_of", "family", "depends_on", "difficulty_factors", "distractor_values", "answer_contract",
+             "expected_action"}),
     (Blueprint, {"derivation"}),
 ])
 def test_ontology_fields_are_optional_in_schema(model, fields, mode):

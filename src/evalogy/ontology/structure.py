@@ -77,6 +77,18 @@ class Property(Element):
     value_type: Literal["text", "person", "count", "money", "percent"] | OneOf
     sources: DistinctIdentifiers
 
+    def matches(self, value: str | int | float) -> bool:
+        kind = self.value_type
+        if isinstance(kind, OneOf):
+            return value in kind.one_of
+        if kind in ("text", "person"):
+            return isinstance(value, str) and bool(value)
+        if kind == "count":
+            return isinstance(value, int) and value >= 0
+        if kind == "percent":
+            return isinstance(value, (int, float)) and 0 <= value <= 100
+        return isinstance(value, (int, float))
+
 
 class Link(Element):
     from_type: Identifier
@@ -227,8 +239,32 @@ class Function(Element):
                     raise ValueError(f"{path}.property: expected a numeric property of {owner!r}, got {term.property!r}")
 
 
+class Precondition(Artifact):
+    property: Identifier
+    values: Annotated[list[str | int | float], Field(min_length=1)]
+
+
+class Action(Element):
+    owner: Identifier
+    precondition: Precondition
+
+    def validate_structure(self, structure: Structure, location: str) -> None:
+        if self.owner not in structure.object_types:
+            raise ValueError(f"{location}.owner: undeclared object type {self.owner!r}")
+        condition = self.precondition
+        prop = structure.properties.get(condition.property)
+        if prop is None:
+            raise ValueError(f"{location}.precondition.property: undeclared property {condition.property!r}")
+        if prop.owner != self.owner:
+            raise ValueError(f"{location}.precondition.property: {condition.property!r} belongs to {prop.owner!r}, expected {self.owner!r}")
+        for i, value in enumerate(condition.values):
+            if not prop.matches(value):
+                raise ValueError(f"{location}.precondition.values.{i}: value does not match {prop.value_type}")
+
+
 class Behaviour(Artifact):
-    functions: dict[Identifier, Function]
+    actions: dict[Identifier, Action] = Field(default_factory=dict, exclude_if=lambda value: not value)
+    functions: dict[Identifier, Function] = Field(default_factory=dict)
 
 
 class PropertyScope(Artifact):
@@ -261,6 +297,7 @@ class Role(Element):
 
 class Permission(Element):
     role: Identifier
+    actions: Annotated[list[Identifier], AfterValidator(_unordered)] = Field(default_factory=list, exclude_if=lambda v: not v)
     except_properties: DistinctIdentifiers = Field(default_factory=list, exclude_if=lambda value: not value)
 
 
@@ -355,6 +392,8 @@ class Ontology(Artifact):
     behaviour: Behaviour | None = Field(default=None, exclude_if=lambda value: value is None)
 
     def elements(self) -> Iterator[tuple[str, str, Element]]:
+        for name, action in self.actions.items():
+            yield f"behaviour.json: actions.{name}", name, action
         if self.behaviour:
             for name, function in self.behaviour.functions.items():
                 yield f"behaviour.json: functions.{name}", name, function
@@ -394,10 +433,20 @@ class Ontology(Artifact):
                 raise ValueError(f"{location}: needs a public source or a modelling choice")
         if self.governance is not None:
             self.governance.validate_structure(self.structure)
+            for name, permission in self.governance.permissions.items():
+                for i, identifier in enumerate(permission.actions):
+                    if identifier not in self.actions:
+                        raise ValueError(f"governance.json: permissions.{name}.actions.{i}: undeclared action {identifier!r}")
+        for name, action in self.actions.items():
+            action.validate_structure(self.structure, f"behaviour.json: actions.{name}")
         if self.behaviour:
             for name, function in self.behaviour.functions.items():
                 function.validate_structure(self.structure, f"behaviour.json: functions.{name}")
         return self
+
+    @property
+    def actions(self) -> dict[str, Action]:
+        return self.behaviour.actions if self.behaviour else {}
 
     def has_periods(self) -> bool:
         return any(element.period is not None for _, _, element in self.elements())

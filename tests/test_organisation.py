@@ -89,12 +89,16 @@ def test_worked_example_records(tmp_path):
             "If the latest date is shared by sources with different values, no value holds.",
             "A partner may be told every property.",
             "A consultant may be told every property except: the day rate eur of an engagement.",
+            'The action "close engagement" may be performed on an engagement only when its status is delivered.',
+            'The action "close engagement" may be performed only by: partner.',
         ],
     }
     assert document["id"] not in {r["id"] for r in records}
     lineage = read(tmp_path / "private/manifest.json")["lineage"]
     for n, rule in enumerate(["R1", "R2", "P1", "P2"], 2):
         assert {"element": rule, "evidence_unit": f"{document['id']}#{n}"} in lineage
+    for n, elements in [(6, {"close_engagement", "handbook"}), (7, {"close_engagement", "P1", "handbook"})]:
+        assert {e["element"] for e in lineage if e["evidence_unit"] == f"{document['id']}#{n}"} == elements
     assert (retired["source"], retired["date"], retired["clauses"]) == ("handbook", "2026-04-01", [
         "The discount pct of an engagement is retired from 2026-04-01. It is no longer recorded."
     ])
@@ -646,7 +650,7 @@ def test_refusal_phrase_cannot_be_a_recorded_text_value(tmp_path, in_plan):
 
 @pytest.mark.parametrize(("fixture", "digest"), [
     (BOREA, "dab4951fa21872259f81f2fd250f52f604bf57161e7911c0639fec95d5a90500"),
-    (DATED_BOREA, "be43b506050a74c4b04ad2d7c1c46dc2e50459eeff9cf6838f68cdbe8829c5c0"),
+    (DATED_BOREA, "475868faf52b0227f372754b5b420b6b50bbfbde949cb250b817a492c3612caa"),
 ])
 def test_authored_borea_preserves_organisation_bytes(fixture, digest, tmp_path):
     result = generate(tmp_path / "org", "--clean-instances", fixture / "clean-instances.json",

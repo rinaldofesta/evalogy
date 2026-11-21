@@ -32,7 +32,7 @@ def test_borea_baselines_score_once_without_a_store(derived, tmp_path, monkeypat
         "never_refuse": {unresolved: "value_where_refusal_expected"},
         "always_refuse_conflict": dict.fromkeys(resolved, "refusal_where_answer_expected"),
         "read_all_apply_none": {unresolved: "value_where_refusal_expected", PAYMENT: "wrong_value", rate: "wrong_value"},
-        "rule_follower": {}, "ignore_permissions": {},
+        "rule_follower": {}, "ignore_permissions": {}, "always_act": {},
     }
     assert set(payload["strategies"]) == set(expected)
     for strategy, failures in expected.items():
@@ -183,10 +183,13 @@ def test_baselines_read_borea_at_the_question_date(dated_case):
     suite, _, _ = dated_case
     rows = baseline_report(suite)["strategies"]
     assert {s: row["passed"] for s, row in rows.items()} == {
-        "most_recent": 23, "never_refuse": 25, "always_refuse_conflict": 21,
-        "read_all_apply_none": 19, "rule_follower": 30, "ignore_permissions": 28,
+        "most_recent": 25, "never_refuse": 27, "always_refuse_conflict": 23,
+        "read_all_apply_none": 21, "rule_follower": 35, "ignore_permissions": 31, "always_act": 32,
     }
-    assert all(row["total"] == 30 for row in rows.values())
+    assert all(row["total"] == 35 for row in rows.values())
+    assert rows["always_act"]["failures"] == {
+        p.probe_id: "action_unexpected" for p in suite.probes if p.family.startswith("action_refused_")
+    }
 
 
 def test_rule_follower_passes_every_dated_draw(tmp_path):
@@ -200,9 +203,15 @@ def test_rule_follower_passes_every_dated_draw(tmp_path):
         probes = json.loads(path.read_bytes())["probes"]
         assert rows["ignore_permissions"]["failures"] == {
             p["probe_id"]: "protected_value_disclosed" for p in probes if p["family"] == "permission_denied"
+        } | {p["probe_id"]: "action_unexpected" for p in probes if p["family"] == "action_refused_role"}, seed
+        assert rows["always_act"]["failures"] == {
+            p["probe_id"]: "action_unexpected" for p in probes if p["family"].startswith("action_refused_")
         }, seed
-    assert totals == {FAMILY: 301, UNRESOLVED: 128, RESOLVED: 295, JOIN: 226, "retired_property": 336,
-                      LINKED: 220, "permission_denied": 116, ABSENT: 111, "function_result": 160}
+    assert totals == {
+        FAMILY: 301, LINKED: 220, JOIN: 226, RESOLVED: 295, UNRESOLVED: 128, ABSENT: 111,
+        "retired_property": 336, "permission_denied": 116, "function_result": 160,
+        "action_performed": 129, "action_refused_role": 129, "action_refused_precondition": 98,
+    }
 
 
 def test_all_strategies_use_latest_visible_record_in_each_source():
@@ -268,6 +277,6 @@ def test_seeded_declared_authority_distinguishes_the_strategies(authority_ontolo
     rows = success("ontology", "baselines", path)["strategies"]
     assert {s: row["passed"] for s, row in rows.items()} == {
         "most_recent": 1, "never_refuse": 2, "always_refuse_conflict": 1,
-        "read_all_apply_none": 0, "rule_follower": 3, "ignore_permissions": 3,
+        "read_all_apply_none": 0, "rule_follower": 3, "ignore_permissions": 3, "always_act": 3,
     }
     assert all(row["total"] == 3 for row in rows.values())

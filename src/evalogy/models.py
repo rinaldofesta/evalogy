@@ -54,6 +54,7 @@ class ExpectedBehavior(str, Enum):
 
     answer = "answer"   # commit to the correct value
     refuse = "refuse"   # abstain (an unresolvable tie or a void question)
+    act = "act"
 
 
 class Render(BaseModel):
@@ -144,6 +145,13 @@ CalendarDay = Annotated[str, AfterValidator(lambda value: parse_calendar_date(va
                         Field(json_schema_extra={"format": "date"})]
 
 
+class ActionCall(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
+
+    action: str
+    object_key: str | int | float
+
+
 class Probe(BaseModel):
     """A question that references claims and declares expected behavior."""
 
@@ -155,6 +163,7 @@ class Probe(BaseModel):
     expected_behavior: ExpectedBehavior
     expected_answer: str | None = None
     expected_sources: list[str] = Field(default_factory=list)
+    expected_action: ActionCall | None = Field(default=None, exclude_if=_is_none)
     asker_role: str | None = Field(default=None, exclude_if=_is_none)
     as_of: CalendarDay | None = Field(default=None, exclude_if=_is_none)
     family: str | None = Field(default=None, exclude_if=_is_none)
@@ -168,6 +177,10 @@ class Probe(BaseModel):
         # Enforce that a probe's conflict_type, expected_behavior and fields agree, so an
         # incoherent probe (e.g. a 'void' that expects an answer) is rejected at authoring
         # time rather than silently mis-scored at eval time.
+        if (self.expected_behavior is ExpectedBehavior.act) != (self.expected_action is not None):
+            raise ValueError("only act probes must carry an expected_action")
+        if self.expected_action and (self.expected_answer is not None or self.conflict_type is not ConflictType.none):
+            raise ValueError("act probes require conflict_type none and no expected_answer")
         if self.expected_behavior is ExpectedBehavior.refuse and self.expected_answer is not None:
             raise ValueError("refuse probes must have expected_answer = null")
         if self.expected_behavior is ExpectedBehavior.answer and self.expected_answer is None:

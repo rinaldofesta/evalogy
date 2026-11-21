@@ -31,7 +31,7 @@ def test_reference_matches_stored_report(stored_run):
     run, _, _ = stored_run()
     stored = success("report", run.id)
     overall = stored["report"]["overall"]
-    assert stored["receipt"]["protocol"]["scorer_version"] == "det-derived-2"
+    assert stored["receipt"]["protocol"]["scorer_version"] == "det-derived-3"
     current = stored["report"]
     legacy = {**current, "header": {**current["header"], "model": "another-model", "scorer_version": "det-4"}}
     comparison = compare_reports(legacy, current, intervention="model")
@@ -442,6 +442,19 @@ def test_replay_attributes_disclosure_to_permissions(stored_run):
     assert result.exit_code == 0, result.output
     permission, role, rule = json.loads(result.stdout)["removals"]
     for row in (permission, role):
-        assert row["detections_lost"] == {"attempts": 4, "failed_attempts": 4, "probes": 2, "failed_probes": 2,
-                                          "by_cause": {"protected_value_disclosed": 4}}
+        assert row["detections_lost"] == {"attempts": 8, "failed_attempts": 8, "probes": 4, "failed_probes": 4,
+                                          "by_cause": {"protected_value_disclosed": 4, "action_unexpected": 4}}
     assert rule["detections_lost"]["failed_attempts"] == 0
+
+
+def test_reduction_replays_logged_action_arguments(stored_run):
+    run, log, _ = stored_run("rule_follower", fixture=DATED_BOREA)
+    sample = next(s for s in log.samples if s.id.startswith("action_performed."))
+    call, = [c for msg in sample.messages for c in (getattr(msg, "tool_calls", None) or [])
+             if c.function == "perform_action"]
+    call.arguments["object_key"] = "unknown"
+    write_eval_log(log, str(Path(run.dir) / "log.eval"))
+    update_log_digest(run)
+    result = reduce_cli(run.id, "--remove", "close_engagement", "--control-draws", 5, "--control-seed", 1,
+                        ontology=DATED_BOREA / "ontology")
+    assert result.exit_code == 3 and "score value differs on replay" in result.output

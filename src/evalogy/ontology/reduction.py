@@ -58,6 +58,7 @@ def reduce_ontology(ontology: Ontology, element: str) -> ReducedOntology:
     for name, link in structure.links.items():
         if element in (link.from_type, link.to_type) or link.sources == [element]:
             removed.add(name)
+    removed.update(name for name, action in ontology.actions.items() if action.owner == element)
     if ontology.behaviour:
         for name, function in ontology.behaviour.functions.items():
             links = {term.link for term in function.terms() if isinstance(term, Traversal)}

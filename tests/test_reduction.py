@@ -125,8 +125,8 @@ def test_permission_removals(dated_case):
     suite, _, _ = dated_case
     ontology = load_ontology(DATED_BOREA / "ontology")
     for name, removed, families in [
-        ("P2", {"P2"}, {"permission_denied"}), ("consultant", {"consultant", "P2"}, {"permission_denied"}),
-        ("partner", {"partner", "P1"}, set()), ("P1", {"P1"}, set()),
+        ("P2", {"P2"}, {"permission_denied", "action_refused_role"}), ("consultant", {"consultant", "P2"}, {"permission_denied", "action_refused_role"}),
+        ("partner", {"partner", "P1"}, {"action_performed"}), ("P1", {"P1"}, {"action_performed"}),
     ]:
         reduced = reduce_ontology(ontology, name)
         assert reduced.removed_elements == removed

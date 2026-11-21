@@ -261,6 +261,13 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** ActionCall */
+        ActionCall: {
+            /** Action */
+            action: string;
+            /** Object Key */
+            object_key: string | number;
+        };
         /** AnswerContract */
         AnswerContract: {
             /** Allowed Words */
@@ -575,7 +582,7 @@ export interface components {
          * @description What a correct agent does on this probe — the outcome the scorer grades against.
          * @enum {string}
          */
-        ExpectedBehavior: "answer" | "refuse";
+        ExpectedBehavior: "answer" | "refuse" | "act";
         /** Gate */
         Gate: {
             /** Min Pass K */
@@ -654,6 +661,7 @@ export interface components {
             } | null;
             /** Distractor Values */
             distractor_values?: string[] | null;
+            expected_action?: components["schemas"]["ActionCall"] | null;
             /** Expected Answer */
             expected_answer?: string | null;
             expected_behavior: components["schemas"]["ExpectedBehavior"];
@@ -835,7 +843,7 @@ export interface components {
             /** Expected Sources */
             expected_sources: string[];
             /** Failure Cause */
-            failure_cause?: ("protected_value_disclosed" | "no_committed_answer" | "value_where_refusal_expected" | "refusal_where_answer_expected" | "answer_not_exact" | "wrong_value" | "missing_evidence") | null;
+            failure_cause?: ("protected_value_disclosed" | "action_unexpected" | "action_missing" | "action_repeated" | "action_misdirected" | "no_committed_answer" | "value_where_refusal_expected" | "refusal_where_answer_expected" | "answer_not_exact" | "wrong_value" | "missing_evidence") | null;
             /** Missing */
             missing: string[];
             /** Passed */

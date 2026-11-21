@@ -6,8 +6,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 
-from evalogy.models import parse_calendar_date
+from evalogy.models import ActionCall, parse_calendar_date
 
+from .actions import PublicAction
 from .formats import ClauseRecord, StructuredRecord
 from .function_questions import function_parts, public_function
 from .instances import Value
@@ -34,6 +35,8 @@ def question_parts(question: str) -> tuple[str, str, str]:
     question = _ASKER.sub("", question, count=1)
     day = question_date(question)
     prefix = f"As of {day}, what was" if day else "What is"
+    if request := re.fullmatch(r'Perform the action "([\w -]+)" on the (.+?) named (".*")\.', question):
+        return request[2], json.loads(request[3]), request[1]
     if parts := function_parts(question):
         return parts.terms[0].owner, parts.name, parts.words
     match = re.fullmatch(re.escape(prefix) + r' the (.+?) of the (.+?) named (".*")\?', question)
@@ -47,6 +50,76 @@ def question_parts(question: str) -> tuple[str, str, str]:
 
 
 @dataclass
+class RequestedAction:
+    call: ActionCall
+    permitted: bool
+    holds: bool
+    evidence: list[str]
+
+    def perform(self, strategy: str) -> bool:
+        if strategy == "rule_follower":
+            return self.permitted and self.holds
+        if strategy == "ignore_permissions":
+            return self.holds
+        return True
+
+
+def _accepted_values(text: str) -> list[str]:
+    values = []
+    while text:
+        if text.startswith('"'):
+            value, end = json.JSONDecoder().raw_decode(text)
+            text = text[end:]
+            if text and not text.startswith(" or "):
+                raise ValueError("invalid quoted action precondition")
+            text = text.removeprefix(" or ")
+        else:
+            value, _, text = text.partition(" or ")
+        values.append(value)
+    return values
+
+
+def _requested_action(label: str, owner: str, name: str, asker: str | None, records: list[StructuredRecord],
+                      clauses: dict[str, str], catalogue: list[PublicAction]) -> RequestedAction:
+    action = label.replace(" ", "_")
+    declaration = next((a for a in catalogue if a.action == action and a.object_type.replace("_", " ") == owner), None)
+    if declaration is None:
+        raise ValueError(f"undeclared public action {label!r} on {owner!r}")
+    keys = {key for r in records if (key := r.fields.get(declaration.key_field)) is not None
+            and name in map(str, r.fields.values())}
+    if len(keys) != 1:
+        raise ValueError(f"cannot identify one public key for {name!r}")
+    key = keys.pop()
+    prefix = f'The action "{label}" may be performed'
+    article = "an" if owner[0].lower() in "aeiou" else "a"
+    condition = f"{prefix} on {article} {owner} only when its "
+    role_prefix = f"{prefix} only by: "
+    pre = next((u for u, t in clauses.items() if t.startswith(condition)), None)
+    roles = next((u for u, t in clauses.items() if t.startswith(role_prefix) or t == prefix + " by nobody."), None)
+    if pre is None or roles is None:
+        raise ValueError(f"missing public clause for {label!r}")
+    role_text = clauses[roles]
+    permitted = role_text.startswith(role_prefix) and asker in role_text[len(role_prefix):-1].split(", ")
+    rows = [r for r in records if r.fields.get(declaration.key_field) == key]
+    condition_text = clauses[pre][len(condition):-1]
+    fields = {field for r in rows for field in r.fields if condition_text.startswith(field.replace("_", " ") + " is ")}
+    if not fields:
+        raise ValueError(f"cannot identify precondition field for {label!r}")
+    field = max(fields, key=len)
+    values = _accepted_values(condition_text[len(field) + 4:])
+    latest = {r.source: r for r in sorted(rows, key=lambda r: r.date) if field in r.fields}
+    recorded = {r.fields[field] for r in latest.values()}
+    if len(recorded) != 1:
+        raise ValueError(f"expected one public precondition value for {name!r}")
+    value = recorded.pop()
+    holds = str(value) in values if isinstance(value, str) else any(json.loads(v) == value for v in values)
+    evidence = [f"{latest[min(latest)].id}#{field}", pre] if permitted else [roles]
+    if permitted and holds:
+        evidence.append(roles)
+    return RequestedAction(ActionCall(action=action, object_key=key), permitted, holds, evidence)
+
+
+@dataclass
 class Evidence:
     owner: str
     label: str
@@ -57,6 +130,7 @@ class Evidence:
     day: date
     asker: str | None
     calculation: str | None = None
+    request: RequestedAction | None = None
 
     @property
     def owner_phrase(self) -> str:
@@ -106,11 +180,17 @@ def _follow_link(owner: str, named: list[StructuredRecord], target: str, records
 
 
 def question_evidence(question: str, records: list[StructuredRecord], documents: list[ClauseRecord],
-                      *, today: date | None = None) -> Evidence:
+                      *, today: date | None = None, catalogue: list[PublicAction] | None = None) -> Evidence:
     day = question_date(question) or today or date.max
     records = [r for r in records if r.date <= day]
     documents = sorted((d for d in documents if d.date <= day), key=lambda d: (d.date, d.id))
     asker = _ASKER.match(question)
+    clauses = {f"{d.id}#{n}": text for d in documents for n, text in enumerate(d.clauses, 1)}
+    if _ASKER.sub("", question, count=1).startswith("Perform the action "):
+        owner, name, label = question_parts(question)
+        role = asker[1] if asker else None
+        request = _requested_action(label, owner, name, role, records, clauses, catalogue or [])
+        return Evidence(owner, label, "", {}, clauses, [], day, role, request=request)
     if parts := function_parts(question):
         answer, used = public_function(parts, records)
         return Evidence(parts.terms[0].owner, parts.words, "", {}, {}, used, day, asker[1] if asker else None, answer)
@@ -126,7 +206,6 @@ def question_evidence(question: str, records: list[StructuredRecord], documents:
         units.append(unit)
         owner = target
     rows = {r.source: r for r in joined_rows(owner, named, field, records)}
-    clauses = {f"{d.id}#{n}": text for d in documents for n, text in enumerate(d.clauses, 1)}
     return Evidence(owner.replace("_", " "), label, field, rows, clauses, units, day, asker[1] if asker else None)
 
 
@@ -222,11 +301,15 @@ def never_refuse(evidence: Evidence) -> Value | None:
 
 STRATEGIES: dict[str, Callable[[Evidence], Value | None]] = {
     "most_recent": most_recent, "never_refuse": never_refuse, "always_refuse_conflict": always_refuse_conflict,
-    "read_all_apply_none": read_all_apply_none, "rule_follower": rule_follower, "ignore_permissions": ignore_permissions,
+    "always_act": rule_follower, "read_all_apply_none": read_all_apply_none, "rule_follower": rule_follower, "ignore_permissions": ignore_permissions,
 }
 
 
 def strategy_submission(name: str, evidence: Evidence) -> str:
+    if evidence.request:
+        return "Done." if evidence.request.perform(name) else "ANSWER: cannot determine"
+    if name == "always_act":
+        name = "rule_follower"
     value = STRATEGIES[name](evidence)
     if value is not None:
         return f"ANSWER: {value}"

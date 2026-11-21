@@ -13,6 +13,7 @@ from evalogy.evals.scoring import score_attempt
 from evalogy.evals.task import _prompt_for
 from evalogy.mcp.raw_corpus import list_identifiers, read_identifier
 from evalogy.models import Blueprint, parse_calendar_date
+from evalogy.ontology.actions import ActionTargets, PublicAction, action_reply, public_catalogue
 from evalogy.ontology.formats import ClauseRecord, StructuredRecord
 from evalogy.ontology.strategies import (
     STRATEGIES,
@@ -28,15 +29,15 @@ EVIDENCE = ("Reading a document credits its clauses as consulted. This shows the
             "opening everything and taking the first source goes on this suite.")
 
 
+def record_call(messages, tool, arguments, result):
+    call = ToolCall(id=str(len(messages)), function=tool, arguments=arguments)
+    messages.extend([ChatMessageAssistant(content="", tool_calls=[call]),
+                     ChatMessageTool(content=result, tool_call_id=call.id)])
+    return result
+
+
 def public_reads(prompt, plugins, day=None):
     messages = []
-
-    def record_call(tool, arguments, result):
-        call = ToolCall(id=str(len(messages)), function=tool, arguments=arguments)
-        messages.extend([ChatMessageAssistant(content="", tool_calls=[call]),
-                         ChatMessageTool(content=result, tool_call_id=call.id)])
-        return result
-
     groups = public_sources(prompt)
 
     def read(silo, label, reader, model):
@@ -44,11 +45,11 @@ def public_reads(prompt, plugins, day=None):
         visible = {row.id for row in corpus if day is None or row.date <= day}
         opened = []
         for source in groups.get(label, []):
-            listed = record_call(f"list_{silo}", {"source": source}, list_identifiers(corpus, source))
+            listed = record_call(messages, f"list_{silo}", {"source": source}, list_identifiers(corpus, source))
             for identifier in json.loads(listed):
                 if identifier not in visible:
                     continue
-                result = record_call(reader, {"identifier": identifier}, read_identifier(corpus, identifier))
+                result = record_call(messages, reader, {"identifier": identifier}, read_identifier(corpus, identifier))
                 opened.append(model.model_validate_json(result))
         return opened
 
@@ -57,18 +58,34 @@ def public_reads(prompt, plugins, day=None):
     return records, documents, messages
 
 
+def read_actions(rows, messages):
+    if not rows:
+        return []
+    result = record_call(messages, "list_actions", {}, public_catalogue(rows))
+    return [PublicAction.model_validate(item) for item in json.loads(result)]
+
+
+def strategy_attempt(name, evidence, reads, actions):
+    messages = reads.copy()
+    if evidence.request and evidence.request.perform(name):
+        call = evidence.request.call
+        record_call(messages, "perform_action", call.model_dump(), action_reply(actions, call.action, call.object_key))
+    return strategy_submission(name, evidence), messages
+
+
 def baseline_report(suite: Blueprint) -> dict:
     if suite.derivation is None:
         raise ValueError("baselines require a derived suite")
     validate_derived_run(suite)
     if not suite.probes:
         raise ValueError("no probes to score in the derived suite")
-    if any(c.silo not in ("records", "documents") for c in suite.claims):
-        raise ValueError("derived baselines require records and documents silos")
+    if any(c.silo not in ("records", "documents", "actions") for c in suite.claims):
+        raise ValueError("derived baselines support the records, documents and actions silos")
     artifacts = build_artifacts(suite)
     prompt = _prompt_for(suite, "baseline")
     match = re.search(r"Today is ([0-9-]+)\.", prompt)
     today = parse_calendar_date(match[1]) if match else None
+    actions = [ActionTargets.model_validate(row) for row in artifacts.get("plugins", {}).get("actions", [])]
     reads = {}
     families = {p.probe_id: p.family for p in suite.probes}
     if not all(families.values()):
@@ -80,12 +97,13 @@ def baseline_report(suite: Blueprint) -> dict:
         try:
             day = question_date(sample.input) or today
             if day not in reads:
-                reads[day] = public_reads(prompt, artifacts.get("plugins", {}), day)
-            records, documents, messages = reads[day]
-            evidence = question_evidence(sample.input, records, documents, today=today)
+                records, documents, messages = public_reads(prompt, artifacts.get("plugins", {}), day)
+                reads[day] = records, documents, read_actions(actions, messages), messages
+            records, documents, catalogue, messages = reads[day]
+            evidence = question_evidence(sample.input, records, documents, today=today, catalogue=catalogue)
             for name in STRATEGIES:
-                answer = strategy_submission(name, evidence)
-                score = score_attempt(messages=messages, completion=answer, meta=meta, manifest=artifacts["manifest"])
+                answer, attempt = strategy_attempt(name, evidence, messages, actions)
+                score = score_attempt(messages=attempt, completion=answer, meta=meta, manifest=artifacts["manifest"])
                 if not score.metadata["passed"]:
                     failures_by_strategy[name][sample.id] = score.metadata["failure_cause"]
         except (ArithmeticError, ValueError) as exc:

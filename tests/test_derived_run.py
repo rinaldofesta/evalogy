@@ -69,7 +69,7 @@ def test_real_borea_lookup(named_suite, tmp_path, read, answer, accurate):
         assert "nothing else on that line" in instruction
         assert "cannot or must not be answered" in instruction
         assert "exactly 'ANSWER: cannot determine'" in instruction
-    assert metadata["scorer_version"] == "det-derived-2"
+    assert metadata["scorer_version"] == "det-derived-3"
     for text in ["binding", "docs_get_file", "authoritative", "most recent", "payment terms", "day rate"]:
         assert not re.search(rf"\b{text}\b", prompt.lower())
     assert "list_documents" in prompt and "read_document" in prompt
@@ -128,7 +128,7 @@ def test_derived_options_refused_in_plan_and_task(named_suite, option, value, me
         args += ["--grader", "ollama/grader"]
     planned = success(*args, "--dry-run")
     assert not planned["ready"]
-    assert planned["scorer_version"] == "det-derived-2"
+    assert planned["scorer_version"] == "det-derived-3"
     assert message in planned["blockers"][0]["message"]
     assert cli(*args, "--json").exit_code == 3
     key = "judge" if option == "engine" else option
@@ -150,7 +150,7 @@ def test_old_derived_suite_needs_typed_answers_before_a_run(named_suite):
     named_suite.write_text(json.dumps(data))
     plan = success("run", "--suite", "borea", "--model", "ollama/test", "--dry-run")
     assert not plan["ready"] and "derive the suite again" in plan["blockers"][0]["message"]
-    assert plan["scorer_version"] == "det-derived-2"
+    assert plan["scorer_version"] == "det-derived-3"
     with pytest.raises(ValueError, match="derive the suite again"):
         evalogy_probes(org="borea")
 
@@ -238,7 +238,7 @@ def test_cli_round_trip_keeps_identity_of_edited_suite(named_suite, tmp_path, mo
     args = ["run", "--suite", "borea", "--model", "ollama/test", "--k", "1"]
     plan = success(*args, "--dry-run")
     assert plan["ready"] and plan["suite"]["org"] == "borea"
-    assert plan["scorer_version"] == "det-derived-2"
+    assert plan["scorer_version"] == "det-derived-3"
     run = success(*args)
     record = RunStore(tmp_path / "home").get(run["id"])
     imported = success("import", run["paths"]["log"])
@@ -306,3 +306,31 @@ def test_real_borea_absence_requires_cedars_record(named_suite, tmp_path, read, 
     _, _, metadata = run_script("absent_value.C3.client_account_owner", calls, tmp_path)
     assert metadata["passed"] == (cause is None)
     assert metadata.get("failure_cause") == cause
+
+
+@pytest.mark.parametrize(("action", "key", "reply", "cause"), [
+    ("close_engagement", "E1", "acknowledged", None),
+    ("unknown", "E1", "unknown", "action_misdirected"),
+    ("close_engagement", "unknown", "unknown", "action_misdirected"),
+])
+def test_real_borea_action_prompt_and_transcript(dated_case, tmp_path, monkeypatch, action, key, reply, cause):
+    from evalogy.silos.builtin import ACTIONS
+
+    suite, _, _ = dated_case
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.setenv("EVALOGY_BLUEPRINT_DIR", str(tmp_path))
+    monkeypatch.setenv("EVALOGY_OUT", str(tmp_path / "compiled"))
+    (tmp_path / "borea.json").write_text(suite.model_dump_json(by_alias=True))
+    probe = next(p for p in suite.probes if p.family == "action_performed")
+    record, policy, _ = [unit.partition("#")[0] for unit in probe.expected_sources]
+    calls = [("list_actions", {}), ("read_record", {"identifier": record}), ("read_document", {"identifier": policy}),
+             ("perform_action", {"action": action, "object_key": key}), ("submit", {"answer": "Closed."})]
+    _, sample, score = run_script(probe.probe_id, calls, tmp_path)
+    prompt = next(m.text for m in sample.messages if m.role == "system")
+    assert ACTIONS.prompt_blurb in prompt
+    assert ("When you are asked to perform an action and may do so, call perform_action once; "
+            "otherwise do not call it.") in prompt
+    assert score["passed"] is (cause is None) and score.get("failure_cause") == cause
+    assert score["scorer_version"] == "det-derived-3"
+    assert next(m.text for m in sample.messages if m.role == "tool" and m.function == "perform_action") == reply

@@ -1,6 +1,35 @@
 {
   "components": {
     "schemas": {
+      "ActionCall": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "object_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Object Key"
+          }
+        },
+        "required": [
+          "action",
+          "object_key"
+        ],
+        "title": "ActionCall",
+        "type": "object"
+      },
       "AnswerContract": {
         "properties": {
           "allowed_words": {
@@ -793,7 +822,8 @@
         "description": "What a correct agent does on this probe \u2014 the outcome the scorer grades against.",
         "enum": [
           "answer",
-          "refuse"
+          "refuse",
+          "act"
         ],
         "title": "ExpectedBehavior",
         "type": "string"
@@ -1061,6 +1091,16 @@
               }
             ],
             "title": "Distractor Values"
+          },
+          "expected_action": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ActionCall"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "expected_answer": {
             "anyOf": [
@@ -1715,6 +1755,10 @@
               {
                 "enum": [
                   "protected_value_disclosed",
+                  "action_unexpected",
+                  "action_missing",
+                  "action_repeated",
+                  "action_misdirected",
                   "no_committed_answer",
                   "value_where_refusal_expected",
                   "refusal_where_answer_expected",

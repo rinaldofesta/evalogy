@@ -99,6 +99,8 @@ def build_function_case(tmp_path, functions, *, change=None):
     log = read(ontology / "public_source_log.json")
     clean = read(DATED_BOREA / "clean-instances.json")
     plan = read(DATED_BOREA / "conflict-plan.json")
+    governance["permissions"]["P1"].pop("actions")
+    log["modelling_choices"].remove("close_engagement")
     log["modelling_choices"].remove("client_total_days_sold")
     log["modelling_choices"].extend(functions)
     if change:

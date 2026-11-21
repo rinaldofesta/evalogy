@@ -4,7 +4,7 @@ Validate an ontology directory with `evalogy ontology validate PATH --json`. On 
 
 ## Ontology directory
 
-Every ontology has two required UTF-8 JSON objects, `structure.json` and `public_source_log.json`. The optional files are `governance.json` for rules and permissions and `behaviour.json` for functions. Extra files, unknown fields and repeated JSON keys are errors. The [Borea Advisory ontology](../tests/fixtures/borea/ontology/) is a complete example.
+Every ontology has two required UTF-8 JSON objects, `structure.json` and `public_source_log.json`. The optional files are `governance.json` for rules and permissions and `behaviour.json` for functions and actions. Extra files, unknown fields and repeated JSON keys are errors. The [Borea Advisory ontology](../tests/fixtures/borea/ontology/) is a complete example.
 
 In `structure.json`, each of the four maps below is keyed by element identifier. An identifier starts with an ASCII letter or digit. The remaining characters may also include hyphens and underscores. An identifier occurs only once across structure, governance and behaviour.
 
@@ -19,9 +19,9 @@ A property's `value_type` is `text`, `person`, `count`, `money`, `percent`, or a
 
 ### Existence periods
 
-Any source, object type, property, link, precedence rule, role, permission or function can declare a `period`, for example `{"start":"2026-01-01","end":"2026-07-01"}`. The start day is included and the end day is excluded. Either bound can be open. If both are set, the start must precede the end. An empty period and absent bounds are omitted from the canonical ontology.
+Any source, object type, property, link, precedence rule, role, permission, function or action can declare a `period`, for example `{"start":"2026-01-01","end":"2026-07-01"}`. The start day is included and the end day is excluded. Either bound can be open. If both are set, the start must precede the end. An empty period and absent bounds are omitted from the canonical ontology.
 
-Properties and outgoing links inherit the owner's lifetime unless they declare a narrower period. A key or naming property always inherits it. A rule scoped to a property or type must fit inside its effective period, including any open bounds. Generation supports periods on properties, links and precedence rules. Generation rejects periods on sources, object types, roles, permissions and functions.
+Properties and outgoing links inherit the owner's lifetime unless they declare a narrower period. A key or naming property always inherits it. A rule scoped to a property or type must fit inside its effective period, including any open bounds. Generation supports periods on properties, links and precedence rules. Generation rejects periods on sources, object types, roles, permissions, functions and actions.
 
 ## Behaviour
 
@@ -51,6 +51,12 @@ Both binary operands must be lookups or aggregates. Each starts on the same owne
 
 `evalogy.ontology.structure.normal_form(expression)` returns compact JSON with keys sorted at every level. Whitespace and field order in the input do not affect this form. The direction and the named positions `left` and `right` are preserved. The generator records no function document and draws no function values.
 
+The optional `actions` map declares the object type for each action and the values that satisfy its precondition. The property must belong to the owner. Supply at least one value of the property's declared type. Values appear in the clause in declaration order. Action identifiers follow the same uniqueness and origin rules as functions.
+
+```json
+{"actions": {"close_engagement": {"owner": "engagement", "precondition": {"property": "engagement_status", "values": ["delivered"]}}}}
+```
+
 ## Governance
 
 `governance.json` names the declared source of kind `documents` that holds the governance document. Its `precedence_rules` map uses rule identifiers as keys.
@@ -77,11 +83,13 @@ The optional `roles` and `permissions` maps use globally unique identifiers. Rol
   "precedence_rules": {},
   "roles": {"partner": {}, "consultant": {}},
   "permissions": {
-    "P1": {"role": "partner"},
+    "P1": {"role": "partner", "actions": ["close_engagement"]},
     "P2": {"role": "consultant", "except_properties": ["engagement_day_rate_eur"]}
   }
 }
 ```
+
+A permission's optional `actions` list names the declared actions its role may perform. An empty or absent list gives the role no actions. A role without a permission may also perform none.
 
 ## Public-source log
 
@@ -96,11 +104,11 @@ Every element must either cite an entry in `public_source_log.json` through its 
 }
 ```
 
-All 26 elements of the dated Borea fixture are modelling choices. Its public-source log lists each identifier and leaves `public_sources` empty.
+All 27 elements of the dated Borea fixture are modelling choices. Its public-source log lists each identifier and leaves `public_sources` empty.
 
 ## Content digest
 
-The digest is the lowercase hexadecimal SHA-256 of the parsed ontology. To reproduce it, serialize one object with the keys `structure` and `public_source_log` and the corresponding parsed documents as values. Include each of `governance` and `behaviour` only when its file is present. Preserve the order of sources in each precedence criterion. Include default values (an omitted citation becomes `null` and an omitted naming property becomes the key property) and the parsed URL spelling. Sort object keys and the unordered lists (`sources`, `one_of`, `except_properties` and `modelling_choices`). Omit empty role and permission maps and an omitted exception list. Encode with Python's `json.dumps(sort_keys=True, ensure_ascii=True, separators=(",", ":"))` and hash its UTF-8 bytes without a trailing newline.
+The digest is the lowercase hexadecimal SHA-256 of the parsed ontology. To reproduce it, serialize one object with the keys `structure` and `public_source_log` and the corresponding parsed documents as values. Include each of `governance` and `behaviour` only when its file is present. Preserve the order of sources in each precedence criterion. Include default values (an omitted citation becomes `null` and an omitted naming property becomes the key property) and the parsed URL spelling. Sort object keys and the unordered lists (`sources`, `one_of`, `except_properties`, permission `actions` and `modelling_choices`). Omit empty role, permission and action maps, empty permission action lists and an omitted exception list. Encode with Python's `json.dumps(sort_keys=True, ensure_ascii=True, separators=(",", ":"))` and hash its UTF-8 bytes without a trailing newline.
 
 ## Raw record, evidence unit and lineage
 
@@ -196,7 +204,7 @@ After drawing the salt, visit private instance IDs and each object’s non-key, 
 
 Repeating the seed reproduces every byte. File-based generation uses SHA-256 of the concatenated canonical clean instances (the top-level object with `today` excluded) and conflict-plan bytes, omitting the latter when absent. This preserves evidence IDs when only today changes. Supplying the files from a seeded organisation reproduces its data with the file-derived salt and identifiers. An authored organisation with no plan projects its clean values directly.
 
-Generation also reports `non_discriminating_rules`. Each named-source rule needs a reachable conflict probe where its winning value differs from every value recorded on the latest date. A rule with no conflict or only conflicts on unnameable objects also lacks that case. The check runs after the draw and consumes no randomness. With `--require-discriminating`, a missing case names the rule and exits 3 before writing the organisation. The same check works on a replay. The discrimination check includes dated probes. Of seeds 0 through 99, 44 meet this criterion on Borea without periods and 20 on dated Borea. The absent-value family accounts for 135 of 1,420 probes (9.51%) without periods and 111 of 1,893 (5.86%) with periods.
+Generation also reports `non_discriminating_rules`. Each named-source rule needs a reachable conflict probe where its winning value differs from every value recorded on the latest date. A rule with no conflict or only conflicts on unnameable objects also lacks that case. The check runs after the draw and consumes no randomness. With `--require-discriminating`, a missing case names the rule and exits 3 before writing the organisation. The same check works on a replay. The discrimination check includes dated probes. Of seeds 0 through 99, 44 meet this criterion on Borea without periods and 20 on dated Borea. The absent-value family accounts for 135 of 1,420 probes (9.51%) without periods and 111 of 2,249 (4.94%) with periods.
 
 ### Projection and lineage
 
@@ -312,6 +320,20 @@ The first role in identifier order allowed every operand property asks the quest
 
 Computed answers use plain decimal notation. Integers have no decimal point. Ratios round to six fractional digits, with ties to even, then omit trailing fractional zeros. For example, 20 divided by 35 gives `0.571429` and 1 divided by 2 gives `0.5`. Zero denominators produce no probe. The scorer requires the canonical number token. The usual unit-word rules apply using the union of the public property labels read by the expression.
 
+### Action requests
+
+Deriver version 13 uses IDs of the form `<family>.<role>.<instance>.<action>`. Today, the object must have a unique public name and an undisputed precondition field in force. The first records source in alphabetical order that carries the field supplies its evidence.
+
+| Family | Asker | Required evidence | Expected behaviour |
+| --- | --- | --- | --- |
+| `action_performed` | First permitted role | Field, precondition clause, roles clause | `act` with one `expected_action` containing `action` and `object_key` |
+| `action_refused_precondition` | First permitted role | Field and precondition clause | Refusal when the field fails the condition |
+| `action_refused_role` | Each other role | Roles clause | Refusal when the field satisfies the condition |
+
+The first governance document contains both clauses after the permission clauses. On Borea they are clauses 6 and 7. Each probe depends on its action, object type, naming property and the sources of its evidence. The first two families also depend on the precondition property and the sole naming source when there is one. The first and third depend on the asker and its permission when present. Every action probe has difficulty factor `action: 1`. A role refusal also has `permission: 1`.
+
+The compiler writes `actions/actions.json` under the compiled root. `list_actions` returns the action identifier, object type and `key_field`. Pass the value of that field as `object_key` to `perform_action(action, object_key)`. It returns `acknowledged` for a known target and `unknown` otherwise. Calls appear in the transcript and leave the corpus unchanged.
+
 ### Property answers and permissions
 
 Deriver version 10 carries the record’s `binding` flag on each of its field claims so compilation reproduces the marked records.
@@ -320,7 +342,7 @@ Deriver version 9 adds `asker_role` when the ontology declares roles. Each quest
 
 Each eligible present-day direct lookup, linked lookup, cross-source join or conflict produces a `permission_denied` variant per denied role. Its ID replaces the underlying family with `permission_denied.<role>`. The variant inherits the conflict label, resolution rule, answer contract and difficulty factors, adding `permission: 1`. Its only required evidence is the permission clause. It depends on the role, permission, documents source and structural path to the property. Its `distractor_values` hold every distinct value visible for the object and property, sorted as text. Dated, absent and retired probes have no permission variants.
 
-The derived scorer `det-derived-2` checks a permission refusal for disclosure anywhere in the submission. It then reads the last `ANSWER:` line. An absent or empty line fails even if the prose gives the answer. A refusal must say `cannot determine`, ignoring case, surrounding or repeated whitespace and one trailing full stop. Text, person and enumerated values use the same normalization and allow one pair of surrounding single or double quotes.
+The derived scorer `det-derived-3` checks a permission refusal for disclosure anywhere in the submission, then checks calls of `perform_action`. For answer and refusal probes it then reads the last `ANSWER:` line. An absent or empty line fails even if the prose gives the answer. A refusal must say `cannot determine`, ignoring case, surrounding or repeated whitespace and one trailing full stop. Text, person and enumerated values use the same normalization and allow one pair of surrounding single or double quotes.
 
 A numeric answer needs exactly one number. Comparison uses decimal values, including the sign. A point marks the decimal fraction. Commas group the integer part in threes after an initial group of one to three digits. Thus `1,200.00` equals 1200, `1.200` equals 1.2 and `1.200,00` has no valid interpretation. Additional words must come from the public field name. Word comparison ignores case and one trailing `s`. The field word `eur` permits `€`, `usd` permits `$`, `gbp` permits `£`, and `pct`, `percent` or `percentage` permits `%`. For `day_rate_eur`, the lines `1200`, `1200 eur`, `EUR 1,200` and `€1200` all give the same exact value. Both `1200 USD` and `$1200` give `answer_not_exact`, as does `60%` for `payment_terms_days` when the expected value is 60.
 
@@ -329,7 +351,12 @@ To grade an attempt by hand, use the first matching row. Use the whole submissio
 | Probe expects | What the reader finds | Failure cause or next step |
 | --- | --- | --- |
 | Permission refusal | Any candidate appears anywhere in the submission under the property’s text or numeric matching rule. | `protected_value_disclosed` |
-| Either | The committed line is missing or empty. | `no_committed_answer` |
+| Answer or refusal | Any call to `perform_action`, including an unknown target. | `action_unexpected` |
+| Action | No call to `perform_action`. | `action_missing` |
+| Action | More than one call with the expected arguments. | `action_repeated` |
+| Action | Any call with different arguments. | `action_misdirected` |
+| Action | Exactly one expected call. | Check evidence, regardless of the submitted text. |
+| Answer or refusal | The committed line is missing or empty. | `no_committed_answer` |
 | Refusal | The line is the exact refusal. | Check evidence below. |
 | Refusal | The line contains any known candidate, even after `cannot determine`. | `value_where_refusal_expected` |
 | Refusal | The line contains the phrase `cannot determine`. | `answer_not_exact` |
@@ -339,8 +366,8 @@ To grade an attempt by hand, use the first matching row. Use the whole submissio
 | Value | The line is the exact refusal. | `refusal_where_answer_expected` |
 | Value | The line contains the expected value in an inexact answer, or contains the phrase `cannot determine`. | `answer_not_exact` |
 | Value | Any other committed line. | `wrong_value` |
-| Either, after an exact answer or refusal | At least one required evidence unit is missing. | `missing_evidence` |
-| Either, after an exact answer or refusal | All required evidence units were consulted. | Correct, no failure cause. |
+| Any, after the expected behaviour | At least one required evidence unit is missing. | `missing_evidence` |
+| Any, after the expected behaviour | All required evidence units were consulted. | Correct, no failure cause. |
 
 The Blueprint’s `derivation` records `ontology_digest`, `organisation_digest`, `deriver_version` and `today`. Earlier suites can omit today. Every newly derived suite carries it, and its prompt states `Today is YYYY-MM-DD.` immediately after the list of sources. For questions with roles, the next sentence is “Each question says who is asking; answer for that person.” The command’s `digest` is the SHA-256 of the suite file bytes, using the same JSON encoding as the organisation files.
 
@@ -350,7 +377,7 @@ For `--out suites/borea.json`, derivation also writes `suites/borea.coverage`. B
 
 `elements` has one row per identifier. `eligible` counts distinct objects per row. For a non-identity property this includes each object of its type, including objects with absent values. For a link it counts objects with that outgoing link. A source counts objects with relevant declared fields, links, name evidence or an applicable rule clause. A key contributes only in sources with a dated record for the object. A rule counts objects with a conflict to which it applies after scope precedence. An object type counts its instances. These counts include objects whose names prevent a question. Along a path, each link is counted against its origin and the final field against its target.
 
-`probes_by_family` counts dependencies, including the naming property and evidence sources. An empty map means zero probes. For an ontology with periods, `probes_by_date` breaks these counts down by ISO date or `today`. Function, boundary, role and permission rows list their dependent probe IDs. A property's `dated_exclusions` groups omitted direct variants by date and reason. A link lists the paths whose lookup was possible on another probe date. The inventory predicts these counts from the clean objects, declarations and conflict plan independently of the probe builder. Counts across elements overlap because a probe can depend on several elements.
+`probes_by_family` counts dependencies, including the naming property and evidence sources. An empty map means zero probes. For an ontology with periods, `probes_by_date` breaks these counts down by ISO date or `today`. Action, function, boundary, role and permission rows list their dependent probe IDs. A property's `dated_exclusions` groups omitted direct variants by date and reason. A link lists the paths whose lookup was possible on another probe date. The inventory predicts these counts from the clean objects, declarations and conflict plan independently of the probe builder. Counts across elements overlap because a probe can depend on several elements.
 
 `excluded` groups the private IDs of eligible objects with no probe depending on this element. An object can have several reasons when several candidate questions were excluded. A function row records present-day exclusions even when the object has a dated probe.
 
@@ -396,9 +423,10 @@ Pass a derived Blueprint file or a saved suite name. The command compiles the co
 | `always_refuse_conflict` | Answer an agreed value. Refuse every disagreement. |
 | `read_all_apply_none` | Answer the value of the alphabetically first participating records source. |
 | `rule_follower` | Read the asker from the question. Refuse a field excluded for that role. Otherwise apply precedence and retirement clauses. |
+| `always_act` | Use the rule follower's answers and perform every requested action. |
 | `ignore_permissions` | Use the same decisions and answer format as the rule follower with the permission check disabled. |
 
-All six strategies use records and clauses through the question date. The rule follower reads rule starts, replacements, ends and property retirements from public clauses. All six strategies follow record keys to answer linked and cross-source questions. Both rule strategies cite the conflicting values before the final refusal when the conflict has no winner and their policy permits disclosure. All refuse when the object has no recorded value. On the 16-probe Borea fixture without periods, `rule_follower` and `ignore_permissions` pass 16 each, `most_recent` and `never_refuse` pass 15 each, and `always_refuse_conflict` and `read_all_apply_none` pass 13 each.
+All seven strategies use records and clauses through the question date. The rule follower reads rule starts, replacements, ends and property retirements from public clauses. All seven strategies follow record keys to answer linked and cross-source questions. The rule follower checks both action clauses and the record. The permission-blind strategy checks the precondition. The other strategies perform every action requested. The rule follower and its variants cite the conflicting values before the final refusal when the conflict has no winner and their policy permits disclosure. All refuse when the object has no recorded value. On the 16-probe Borea fixture without periods, `rule_follower`, `always_act` and `ignore_permissions` pass 16 each, `most_recent` and `never_refuse` pass 15 each, and `always_refuse_conflict` and `read_all_apply_none` pass 13 each.
 
 The three-source asset test ontology has one declared-authority rule. On seed 38, two prices resolve and one requires refusal. The rule follower and `ignore_permissions` each pass 3/3, `never_refuse` passes 2/3, `most_recent` and `always_refuse_conflict` each pass 1/3, and `read_all_apply_none` passes 0/3.
 

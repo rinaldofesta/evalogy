@@ -2,6 +2,7 @@
 
 import errno
 import hashlib
+import json
 from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -16,6 +17,7 @@ from .formats import (
 )
 from .instances import BindingValue, CleanInstances, ConflictPlan, planned_value
 from .structure import (
+    Action,
     Function,
     Link,
     ObjectType,
@@ -110,6 +112,12 @@ def _field_phrase(structure: Structure, owner: str, name: str) -> str:
     return f"{label} of {_owner_phrase(owner)}"
 
 
+def _clause_value(value: str | int | float) -> str:
+    if isinstance(value, str) and (" or " in value or " is " in value or '"' in value or not value.isprintable()):
+        return json.dumps(value, ensure_ascii=False)
+    return str(value)
+
+
 def _scope_phrase(scope: Scope, structure: Structure) -> str:
     if isinstance(scope, PropertyScope):
         return "the " + _field_phrase(structure, structure.properties[scope.property].owner, scope.property)
@@ -144,6 +152,8 @@ def _governance_documents(
         if not (isinstance(element, Property) and first_day is not None and ended_by(element.period, first_day))
     ]
     if governance is None:
+        if ontology.actions:
+            raise ValueError("actions require a governance documents source")
         if retirements:
             raise ValueError(f"{retirements[0][0]}.period.end: retirement requires a governance documents source")
         return []
@@ -165,7 +175,7 @@ def _governance_documents(
             manifest.lineage.append(LineageEntry(evidence_unit=unit, element=element))
 
     rules = governance.precedence_rules
-    if rules or governance.permissions:
+    if rules or governance.permissions or ontology.actions:
         if first_day is None:
             raise ValueError("cannot date the governance document: organisation has no raw records")
         first = document("precedence_rules", first_day)
@@ -200,6 +210,14 @@ def _governance_documents(
             if phrases:
                 clause += " except: " + ", ".join(phrases)
             add_clause(first, clause + ".", name, permission.role)
+        for name, action in sorted(ontology.actions.items()):
+            prefix = f'The action "{name.replace("_", " ")}" may be performed'
+            field = structure.field_name(action.owner, action.precondition.property).replace("_", " ")
+            values = " or ".join(_clause_value(v) for v in action.precondition.values)
+            add_clause(first, f"{prefix} on {_owner_phrase(action.owner)} only when its {field} is {values}.", name)
+            allowed = {p.role: key for key, p in governance.permissions.items() if name in p.actions}
+            who = "only by: " + ", ".join(sorted(allowed)) if allowed else "by nobody"
+            add_clause(first, f"{prefix} {who}.", name, *sorted(allowed.values()))
     for name, owner, end in sorted(retirements):
         phrase = _field_phrase(structure, owner, name)
         doc = document(f"{name}@end", end)
@@ -209,7 +227,7 @@ def _governance_documents(
 
 def validate_generation_support(ontology: Ontology) -> None:
     for location, _, element in ontology.elements():
-        if isinstance(element, (Source, ObjectType, Role, Permission, Function)) and element.period is not None:
+        if isinstance(element, (Source, ObjectType, Role, Permission, Function, Action)) and element.period is not None:
             raise ValueError(f"{location}.period: generation with this element's period is not supported yet")
 
 

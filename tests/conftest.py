@@ -13,6 +13,8 @@ from tests.helpers.ontology import BOREA, DATED_BOREA, derive, invoke, success, 
 from tests.helpers.restricted import build_stored_run
 
 from evalogy.models import Blueprint
+from evalogy.ontology import load_ontology
+from evalogy.ontology.instances import CleanInstances, ConflictPlan
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -112,3 +114,11 @@ def authority_ontology(tmp_path):
 @pytest.fixture
 def function_case(tmp_path):
     return partial(build_function_case, tmp_path)
+
+
+@pytest.fixture
+def action_inputs():
+    data = load_ontology(DATED_BOREA / "ontology").model_dump(mode="json")
+    clean = CleanInstances.model_validate_json((DATED_BOREA / "clean-instances.json").read_bytes())
+    plan = ConflictPlan.model_validate_json((DATED_BOREA / "conflict-plan.json").read_bytes())
+    return data, clean, plan

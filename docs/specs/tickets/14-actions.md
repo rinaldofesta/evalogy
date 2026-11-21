@@ -12,10 +12,10 @@
 
 **Blocked by:** 07 (Attempt contract: failure cause and the new scorer version); 12 (Permissions)
 
-**Status:** ready-for-agent
+**Status:** done (local commit, not published)
 
-- [ ] An action probe passes only with exactly one call of the expected action on the expected object with the expected arguments.
-- [ ] A missing call, a second call, another object, other arguments, and any action the probe does not expect each fail with their own cause.
-- [ ] An action is refused when its precondition is false or the asker's role may not perform it.
-- [ ] A run leaves no state behind an action call.
-- [ ] The parity fixtures still pass; the worked example's two action questions are graded as annotated.
+- [x] An action probe passes only with exactly one call of the expected action on the expected object with the expected arguments.
+- [x] A missing call, a second call, another object, other arguments, and any action the probe does not expect each fail with their own cause.
+- [x] An action is refused when its precondition is false or the asker's role may not perform it.
+- [x] A run leaves no state behind an action call.
+- [x] The parity fixtures still pass; the worked example's two action questions are graded as annotated.

@@ -30,21 +30,8 @@ class CleanInstance(Artifact):
         return {s for s in sources if structure.sources[s].kind == "records"}
 
 
-def _matches(prop: Property, value: Value) -> bool:
-    kind = prop.value_type
-    if isinstance(kind, OneOf):
-        return value in kind.one_of
-    if kind in ("text", "person"):
-        return isinstance(value, str) and bool(value)
-    if kind == "count":
-        return isinstance(value, int) and value >= 0
-    if kind == "percent":
-        return isinstance(value, (int, float)) and 0 <= value <= 100
-    return isinstance(value, (int, float))
-
-
 def _validate_value(prop: Property, value: Value, location: str) -> None:
-    if not _matches(prop, value):
+    if not prop.matches(value):
         raise ValueError(f"{location}: value does not match {prop.value_type}")
     if isinstance(value, str) and normalized_text_value(value) == "cannot determine":
         raise ValueError(f"{location}: value matches the reserved refusal phrase 'cannot determine'")

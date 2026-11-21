@@ -60,7 +60,7 @@ def test_worked_example(derived, organisation, tmp_path):
                and "difficulty_factors" not in p.model_dump() for p in lookups)
     assert suite.derivation.organisation_digest == digests["organisation"]
     assert suite.derivation.ontology_digest == success(invoke("validate", BOREA / "ontology"))["digest"]
-    assert suite.derivation.deriver_version == "12"
+    assert suite.derivation.deriver_version == "13"
     assert suite.derivation.today == "2026-09-01"
     assert result == {"ok": True, "digest": hashlib.sha256(path.read_bytes()).hexdigest(),
                       "counts": {FAMILY: 2, RESOLVED: 3, UNRESOLVED: 1, LINKED: 3, JOIN: 3, ABSENT: 4}, "skipped_objects": 0,
@@ -143,7 +143,9 @@ def test_every_borea_probe_passes_all_three_checks(dated_case, monkeypatch):
     suite, org, _ = dated_case
     inputs = oracle_inputs(org, DATED_BOREA / "ontology")
     today = suite.derivation.today
-    monkeypatch.setenv("EVALOGY_OUT", str(org / "raw"))
+    out = org.parent / "compiled"
+    compile_blueprint(suite, out)
+    monkeypatch.setenv("EVALOGY_OUT", str(out))
     expected = {probe.probe_id for probe in suite.probes}
     assert expected
     assert check_truth(suite.probes, *inputs, today) == expected
@@ -1052,14 +1054,16 @@ def test_permission_probes_of_the_worked_example(dated_case):
         assert probe.references == [unit]
         assert claims[unit].value == "A consultant may be told every property except: the day rate eur of an engagement."
     for p in suite.probes:
-        if p.family != "permission_denied":
+        if p.family != "permission_denied" and not p.family.startswith("action_"):
             role = "partner" if rate in p.depends_on else "consultant"
             assert p.asker_role == role and p.question.startswith(f"Asked by a {role}: ")
             assert {"partner", "consultant", "P1", "P2"}.isdisjoint(p.depends_on)
     for name in ("consultant", "P2"):
-        assert set(inventory["elements"][name]["probe_ids"]) == set(denied)
+        actions = {p.probe_id for p in suite.probes if p.family == "action_refused_role"}
+        assert set(inventory["elements"][name]["probe_ids"]) == set(denied) | actions
     for name in ("partner", "P1"):
-        assert inventory["elements"][name]["excluded"]
+        assert inventory["elements"][name]["excluded"] == {}
+        assert set(inventory["elements"][name]["probe_ids"]) == {p.probe_id for p in suite.probes if p.family == "action_performed"}
 
 
 @pytest.mark.parametrize("mutation", ["allow property", "swap roles", "remove clause", "change candidate"])
