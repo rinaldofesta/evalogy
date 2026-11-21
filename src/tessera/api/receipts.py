@@ -15,6 +15,13 @@ from typing import Any
 
 from tessera import __version__
 from tessera.contract import SuiteIdentity
+from tessera.models import Blueprint
+from tessera.ontology.formats import canonical_bytes
+
+
+def suite_identity(blueprint: Blueprint) -> SuiteIdentity:
+    data = canonical_bytes(blueprint.model_dump(mode="json", by_alias=True))
+    return SuiteIdentity(blueprint_sha256=hashlib.sha256(data).hexdigest(), derivation=blueprint.derivation)
 
 
 def canonical_sha256(value: Any) -> str:

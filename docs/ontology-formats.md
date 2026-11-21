@@ -173,13 +173,41 @@ Use the ontology that generated the organisation and a new suite file path. Deri
 
 The suite is a Blueprint. Each raw field or clause becomes a claim with its evidence unit as the ID and the record’s source, identifier and date. A clause claim uses silo `documents`, document ID as subject, clause number as text for its predicate, and exact clause text as value. Compiling into `out/` writes `out/records/records.json` and any `out/documents/documents.json` byte for byte as generated and `out/manifest.json` with claim locators only. Set `TESSERA_OUT` to `out/` to serve the compiled records.
 
-The `lookup_no_link` family asks for a present property recorded by exactly one source, in a structured record that also names the object. It excludes the key and naming properties. Each probe ID joins the family, private instance ID and property ID with dots. The probe’s `depends_on` lists the object type, naming property and requested property. A missing name or a name shared by instances of the same type increments `skipped_objects` once per skipped instance.
+The `lookup_no_link` family asks for a present property recorded by exactly one source, in a structured record that also names the object. It excludes the key and naming properties. Each probe ID joins the family, private instance ID and property ID with dots. The probe’s `depends_on` lists the object type, naming property, requested property and the source of the field. A missing name or a name shared by instances of the same type increments `skipped_objects` once per skipped instance.
 
 Conflict probes use the same question template. The object's unique name must be reachable in a structured record. For each property the deriver compares the latest recorded field from each records source. A disagreement produces one of two families.
 
 - `conflict_resolved` expects the winning value. Its `distractor_values` list contains the other distinct field values as text, sorted lexicographically. With an ordered rule, the first named source with a value wins (`named_source_wins`). With a most-recent rule, all sources at the latest date must agree (`recency_wins`). The required evidence includes each participating source’s field and the applicable rule’s clause.
 - `conflict_unresolved` expects a refusal when no rule applies, no named source has a value, or the latest sources disagree under a most-recent rule. The required evidence includes each participating source’s field.
 
-Both families record the number of participating sources in `difficulty_factors.sources`. A winning rule or a most-recent rule that produces a date tie is also listed in `depends_on`. Agreement across multiple sources produces no probe.
+Both conflict families list every participating records source in `depends_on`. A resolved conflict also lists the governance documents source that holds its clause. Deriver version 3 introduces these source dependencies. Both families record the number of participating sources in `difficulty_factors.sources`. A winning rule or a most-recent rule that produces a date tie is also listed in `depends_on`. Agreement across multiple sources produces no probe.
 
 The Blueprint’s `derivation` records `ontology_digest`, `organisation_digest` and `deriver_version`. The command’s `digest` is the SHA-256 of the suite file bytes, using the same JSON encoding as the organisation files.
+
+## Restricted suite
+
+```sh
+tessera ontology reduce latest tests/fixtures/borea/ontology \
+  --remove R1 --remove erp --control-draws 100 --control-seed 42 --pass-bar 0.9 --json
+```
+
+Use a run ID or `latest`. Each removal starts with the full reference suite. Use `--each-element` in place of the named removals to try every removable element once. The command reads the named suite, run receipt and stored log. It makes no model calls or changes to the store.
+
+Coverage is the set of ontology element identifiers left after the removal. An object type takes its properties and all incoming and outgoing links. A source takes the properties and links recorded only there, and any rule that names the source. Removing the governance documents source takes every rule. Rules scoped to a removed type or property also leave the coverage. To remove a key or naming property directly, remove its object type. A probe keeps its identifier and stays in the restricted suite exactly when all its dependencies are in the coverage.
+
+The suite digest uses the same canonical Blueprint encoding as derivation. The suite, receipt and log must identify the same derivation, and the supplied ontology must match its digest. If a stored probe lacks any required evidence source in `depends_on`, derive the suite again and use a run of that suite. The log must hold exactly one scored outcome for each probe and each attempt from 1 to the recorded epoch count. An errored sample cannot supply an outcome. Every outcome must carry the deterministic scorer's version.
+
+Each removal reports the probe IDs and counts kept and excluded in each family. The reference and restricted results give strict pass^k, mean pass rate and the verdict label. A probe fails if any attempt fails. In `detections_lost`, divide failed attempts and each cause count by `attempts` (all excluded attempts), and failed probes by `probes` (all excluded probes). `reference_detections` gives the same counts over the full suite. Failed attempts with no recorded cause count as `unknown`.
+
+Each removal reports two controls. Both sample uniformly without replacement within a draw. Each starts its own `random.Random(seed)` at the supplied integer seed and uses only its `random()` method.
+
+- `control.by_family` draws as many probes from each family as the targeted removal excluded from that family. Families and the probe IDs within each family start in lexical order.
+- `control.by_size` draws the same total number of probes from the whole reference suite. Probe IDs start in lexical order.
+
+Each control reports the seed and the number of draws executed in `draws`. If several sets of probes are possible, `informative` is true and the control executes the requested draw count. If only one set is possible, the control executes one draw, sets `informative` to false and gives a short `reason`. Excluding zero probes or the whole suite forces both controls. Excluding every probe in each affected family can force just the family control.
+
+The `failed_attempts` and `failed_probes` distributions each give the minimum, median and maximum loss. `count_at_least_target` counts draws whose loss equals or exceeds the targeted loss for that measure. `share_at_least_target` divides that count by the executed draws. A forced draw matches the targeted removal exactly, so its count and share are both one.
+
+A verdict-label flip and a pass-bar crossing are separate results. A rate equal to the bar meets it. An empty restriction has `evaluable: false`, a null restricted result and null flips. A removal that excludes zero probes keeps the reference result and has zero loss in every draw.
+
+This measures the loss of detection over the reference suite, not what a suite written from the reduced ontology by other means would detect.

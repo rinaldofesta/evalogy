@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import os
 import sys
 from pathlib import Path
@@ -13,8 +12,8 @@ from inspect_ai.agent import AgentSubmit, react
 from inspect_ai.scorer import pass_k
 from inspect_ai.tool import mcp_server_stdio
 
+from tessera.api.receipts import suite_identity
 from tessera.compiler import compile_blueprint
-from tessera.contract import SuiteIdentity
 from tessera.evals.dataset import blueprint_to_dataset
 from tessera.evals.delegation import delegated_solver
 from tessera.evals.scoring import (
@@ -24,7 +23,6 @@ from tessera.evals.scoring import (
 )
 from tessera.examples.toy_org import build_toy_blueprint
 from tessera.models import Blueprint
-from tessera.ontology.formats import canonical_bytes
 from tessera.orgs import get_blueprint, validate_derived_run
 from tessera.silos.registry import SiloType
 from tessera.silos.registry import registry as silo_registry
@@ -148,13 +146,6 @@ def _validated_k(k: int) -> int:
     return k
 
 
-def _suite_metadata(blueprint: Blueprint) -> dict:
-    data = canonical_bytes(blueprint.model_dump(mode="json", by_alias=True))
-    identity = SuiteIdentity(blueprint_sha256=hashlib.sha256(data).hexdigest(),
-                             derivation=blueprint.derivation)
-    return {"tessera_suite": identity.model_dump()}
-
-
 def _compiled_org(blueprint: Blueprint):
     out = Path(os.environ.get("TESSERA_OUT", "/tmp/tessera/run")).resolve()
     if blueprint.derivation is not None:
@@ -195,7 +186,7 @@ def tessera_probes(judge: str = "deterministic", org: str | None = None, k: int 
 
     return Task(
         dataset=blueprint_to_dataset(blueprint),
-        metadata=_suite_metadata(blueprint),
+        metadata={"tessera_suite": suite_identity(blueprint).model_dump()},
         solver=react(prompt=prompt, tools=servers,
                      submit=AgentSubmit(description=_SUBMIT_DESC)),
         scorer=scorer,
@@ -225,7 +216,7 @@ def tessera_probes_delegated(org: str | None = None, k: int = 3, seed: int = 0):
 
     return Task(
         dataset=blueprint_to_dataset(blueprint),
-        metadata=_suite_metadata(blueprint),
+        metadata={"tessera_suite": suite_identity(blueprint).model_dump()},
         solver=delegated_solver(servers, producer_prompt=_PROMPT,
                                 submit_desc=_SUBMIT_DESC),
         scorer=delegated_reliability_scorer(manifest),

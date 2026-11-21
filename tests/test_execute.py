@@ -5,7 +5,7 @@ import threading
 import time
 from pathlib import Path
 
-from inspect_ai.log import write_eval_log
+from tests.helpers.eval_log import _writing_eval
 
 from tessera.runner import execute
 from tessera.store import RunStore
@@ -23,32 +23,6 @@ def _spec(**overrides) -> dict:
     }
     spec.update(overrides)
     return spec
-
-
-def _fake_log(location: str):
-    from test_serialize import _answer, _eval_log
-
-    log = _eval_log(
-        [_answer("q1", 1, "none", True)],
-        judge="deterministic",
-        epochs=1,
-        grader=None,
-        model="ollama/test",
-        location=location,
-    )
-    log.eval.task_args.update({
-        "org": "toy", "k": 1, "scaffold": "baseline", "seed": 0,
-    })
-    return log
-
-
-def _writing_eval(*, task_metadata=None, **kwargs):
-    location = str(Path(kwargs["log_dir"]) / "inspect-output.eval")
-    log = _fake_log(location)
-    log.eval.task_args.update(kwargs["task_args"])
-    log.eval.metadata = task_metadata
-    write_eval_log(log, location)
-    return log
 
 
 def test_execute_completes_into_run_folder_and_restores_environment(tmp_path):

@@ -6,23 +6,11 @@ from pathlib import Path
 import inspect_ai
 import pytest
 from inspect_ai.model import ModelOutput, get_model
-from typer.testing import CliRunner
+from tests.helpers.cli import cli, success
+from tests.helpers.ontology import BOREA
 
-from tessera.cli import app
 from tessera.evals.task import _SCAFFOLD_CONTRACT, _SCAFFOLD_REFUSE_BASELINE, tessera_probes
 from tessera.silos.builtin import DOCUMENTS, RECORDS
-
-BOREA = Path(__file__).parent / "fixtures" / "borea"
-
-
-def cli(*args):
-    return CliRunner().invoke(app, list(map(str, args)))
-
-
-def success(*args):
-    result = cli(*args, "--json")
-    assert result.exit_code == 0, result.output
-    return json.loads(result.stdout)
 
 
 @pytest.fixture
@@ -199,8 +187,9 @@ def test_built_task_server_has_only_compiled_evidence(named_suite, tmp_path, mon
 
 
 def test_cli_round_trip_keeps_identity_of_edited_suite(named_suite, tmp_path, monkeypatch):
+    from tests.helpers.eval_log import _writing_eval
+
     from tessera.store import RunStore
-    from test_execute import _writing_eval
 
     original_digest = hashlib.sha256(named_suite.read_bytes()).hexdigest()
     data = json.loads(named_suite.read_bytes())

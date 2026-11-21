@@ -530,6 +530,53 @@ def ontology_derive(
         typer.echo(f"skipped objects: {skipped}")
 
 
+@ontology_app.command("reduce")
+@_guard
+def ontology_reduce(
+    ref: str = typer.Argument(..., metavar="RUN"),
+    path: Path = typer.Argument(..., metavar="ONTOLOGY"),
+    remove: list[str] = typer.Option([], "--remove", metavar="ELEMENT"),
+    each_element: bool = typer.Option(False, "--each-element"),
+    control_draws: str | None = typer.Option(None, "--control-draws", metavar="N"),
+    control_seed: str | None = typer.Option(None, "--control-seed", metavar="S"),
+    pass_bar: str | None = typer.Option(None, "--pass-bar", metavar="FLOAT"),
+    json_output: bool = typer.Option(False, "--json"),
+) -> None:
+    """Measure detections lost when a removal restricts the reference suite."""
+    from tessera.ontology import load_ontology
+    from tessera.ontology.reduction import removable_elements
+    from tessera.report.restricted import compare_suites, render_restrictions
+
+    if bool(remove) == each_element:
+        raise SpecError("supply exactly one of --remove ELEMENT (repeatable) and --each-element")
+    if control_draws is None or control_seed is None:
+        raise SpecError("the control requires both --control-draws and --control-seed")
+    try:
+        draws, seed = int(control_draws), int(control_seed)
+    except ValueError:
+        raise SpecError("--control-draws and --control-seed must be integers") from None
+    if draws <= 0:
+        raise SpecError("--control-draws must be positive")
+    try:
+        bar = float(pass_bar) if pass_bar is not None else None
+    except ValueError:
+        raise SpecError("--pass-bar must be a rate between 0 and 1") from None
+    if bar is not None and not 0 <= bar <= 1:
+        raise SpecError("--pass-bar must be a rate between 0 and 1")
+    context = Context()
+    run = _record_for_ref(context, ref)
+    try:
+        ontology = load_ontology(path)
+        elements = sorted(removable_elements(ontology)) if each_element else remove
+        payload = compare_suites(run, context.suites_dir, ontology, elements, draws, seed, bar)
+    except (ValueError, ReportError) as exc:
+        raise SpecError(scrub_error(str(exc))) from None
+    if json_output:
+        _print_json(payload)
+    else:
+        typer.echo(render_restrictions(payload))
+
+
 def _leaderboard_error(message: str) -> None:
     typer.echo(message, err=True)
     raise typer.Exit(code=2)

@@ -11,12 +11,12 @@
 
 **Blocked by:** 07 (Attempt contract: failure cause); 09 (Precedence rules and conflicts)
 
-**Status:** ready-for-agent
+**Status:** done (local commit, not published). The control is reported in two forms, by family and by size.
 
-- [ ] For every single removal the restricted suite equals the reference suite minus the dependent probes.
-- [ ] A run that lacks an attempt, or whose organisation, suite or scorer digest does not match, is refused.
-- [ ] Lost detections are reported as attempts, probes and causes, each with its denominator.
-- [ ] Random removals of the same size, seeded and matched on family and level where possible, are reported next to the targeted one.
-- [ ] Label flips and crossings of a declared pass bar are reported apart; an empty restriction is not evaluable.
-- [ ] Scripted agents with one known fault each confirm attribution: removing the part that describes a fault removes the detection of that fault and of no other.
-- [ ] The existing comparison of two runs keeps its contract and its tests.
+- [x] For every single removal the restricted suite equals the reference suite minus the dependent probes.
+- [x] A run that lacks an attempt, or whose organisation, suite or scorer digest does not match, is refused.
+- [x] Lost detections are reported as attempts, probes and causes, each with its denominator.
+- [x] Random removals of the same size, seeded and matched on family and level where possible, are reported next to the targeted one.
+- [x] Label flips and crossings of a declared pass bar are reported apart; an empty restriction is not evaluable.
+- [x] Scripted agents with one known fault each confirm attribution: removing the part that describes a fault removes the detection of that fault and of no other.
+- [x] The existing comparison of two runs keeps its contract and its tests.

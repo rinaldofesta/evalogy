@@ -14,7 +14,7 @@ Spec: [`../2026-11-20-ontology-derived-suites.md`](../2026-11-20-ontology-derive
 | 07 | [Attempt contract: failure cause](07-attempt-contract-failure-cause.md) | 02, 06 | done |
 | 08 | [Structure families complete](08-structure-families-complete.md) | 06 | ready-for-agent |
 | 09 | [Precedence rules and conflicts](09-precedence-rules-and-conflicts.md) | 06 | done |
-| 10 | [Restricted suite and the comparison of suites](10-restricted-suite-and-the-comparison-of-suites.md) | 07 | ready-for-agent |
+| 10 | [Restricted suite and the comparison of suites](10-restricted-suite-and-the-comparison-of-suites.md) | 07 | done |
 | 11 | [Existence periods, validity and the stale ontology](11-existence-periods-validity-and-the-stale-ontology.md) | 09, 10 | ready-for-agent |
 | 12 | [Permissions](12-permissions.md) | 07 | ready-for-agent |
 | 13 | [Functions](13-functions.md) | 08 | ready-for-agent |

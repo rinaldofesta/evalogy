@@ -91,6 +91,14 @@ def sentence(report: Mapping[str, Any]) -> str:
     return " ".join(parts)
 
 
+def verdict_label(pass_k_rate: float, mean_rate: float) -> str:
+    if pass_k_rate >= 1:
+        return "reliable"
+    if mean_rate > pass_k_rate:
+        return "inconsistent"
+    return "unreliable"
+
+
 def verdict_of(report: Mapping[str, Any]) -> dict[str, Any]:
     """The payload's verdict block. reliable = every probe right every time; inconsistent =
     some repeats pass (mean > pass^k) — the flakiness Tessera exists to surface;
@@ -98,15 +106,9 @@ def verdict_of(report: Mapping[str, Any]) -> dict[str, Any]:
     overall = report["overall"]
     pass_k_rate = overall["pass_k_rate"]
     mean_rate = overall["mean_rate"]
-    if pass_k_rate >= 1:
-        label = "reliable"
-    elif mean_rate > pass_k_rate:
-        label = "inconsistent"
-    else:
-        label = "unreliable"
     return {
         "pass_k_rate": pass_k_rate,
         "mean_rate": mean_rate,
-        "label": label,
+        "label": verdict_label(pass_k_rate, mean_rate),
         "sentence": sentence(report),
     }

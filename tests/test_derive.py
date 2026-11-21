@@ -2,51 +2,25 @@ import hashlib
 import json
 import re
 from copy import deepcopy
-from pathlib import Path
 from shutil import copytree
 
 import pytest
-from typer.testing import CliRunner
+from tests.helpers.ontology import (
+    BOREA,
+    FAMILY,
+    RESOLVED,
+    UNRESOLVED,
+    derive,
+    invoke,
+    oracle_value,
+    question_parts,
+    success,
+)
 
-from tessera.cli import app
 from tessera.compiler import compile_blueprint
 from tessera.mcp.documents_server import list_documents, read_document
 from tessera.mcp.records_server import list_records, read_record
 from tessera.models import Blueprint
-
-BOREA = Path(__file__).parent / "fixtures" / "borea"
-FAMILY = "lookup_no_link"
-RESOLVED = "conflict_resolved"
-UNRESOLVED = "conflict_unresolved"
-
-
-def invoke(*args):
-    return CliRunner().invoke(app, ["ontology", *map(str, args), "--json"])
-
-
-def success(result):
-    assert result.exit_code == 0, result.output
-    return json.loads(result.output)
-
-
-@pytest.fixture
-def organisation(tmp_path):
-    out = tmp_path / "organisation"
-    result = success(invoke("generate", BOREA / "ontology", "--clean-instances", BOREA / "clean-instances.json",
-                            "--conflict-plan", BOREA / "conflict-plan.json", "--out", out))
-    return out, result["digests"]
-
-
-def derive(ontology, organisation, suite):
-    return invoke("derive", ontology, organisation, "--out", suite)
-
-
-@pytest.fixture
-def derived(organisation, tmp_path):
-    org, digests = organisation
-    path = tmp_path / "suite.json"
-    result = success(derive(BOREA / "ontology", org, path))
-    return Blueprint.model_validate_json(path.read_bytes()), path, result
 
 
 def test_worked_example(derived, organisation, tmp_path):
@@ -58,12 +32,12 @@ def test_worked_example(derived, organisation, tmp_path):
         ('What is the account owner of the client named "Alder Foods"?', "M. Rossi"),
         ('What is the account owner of the client named "Brava Logistics"?', "L. Bianchi"),
     }
-    assert all(p.family == FAMILY and p.depends_on == ["client", "client_name", "client_account_owner"]
+    assert all(p.family == FAMILY and p.depends_on == ["client", "client_name", "client_account_owner", "crm"]
                and p.conflict_type.value == "none" and p.expected_behavior.value == "answer"
                and "difficulty_factors" not in p.model_dump() for p in lookups)
     assert suite.derivation.organisation_digest == digests["organisation"]
     assert suite.derivation.ontology_digest == success(invoke("validate", BOREA / "ontology"))["digest"]
-    assert suite.derivation.deriver_version == "2"
+    assert suite.derivation.deriver_version == "3"
     assert result == {"ok": True, "digest": hashlib.sha256(path.read_bytes()).hexdigest(),
                       "counts": {FAMILY: 2, RESOLVED: 3, UNRESOLVED: 1}, "skipped_objects": 0}
     second = tmp_path / "second.json"
@@ -99,7 +73,8 @@ def test_worked_example(derived, organisation, tmp_path):
         assert probe.conflict_type == ("resolvable" if rule else "unresolvable")
         assert probe.resolution_rule == criterion
         assert probe.difficulty_factors == {"sources": 2}
-        assert probe.depends_on == [owner, f"{owner}_{naming}", prop] + ([rule] if rule else [])
+        assert probe.depends_on == [owner, f"{owner}_{naming}", prop] + (
+            [rule, "crm", "erp", "handbook"] if rule else ["crm", "erp"])
         sources = {r["source"]: f"{r['id']}#{field}" for r in records if r["fields"].get(f"{owner}_id") == obj}
         units = {sources["crm"], sources["erp"]}
         if rule:
@@ -123,33 +98,12 @@ def test_derive_refuses_changed_bytes(organisation, tmp_path, artifact):
     assert not out.exists()
 
 
-def question_parts(question):
-    match = re.fullmatch(r'What is the (.+?) of the (.+?) named (".*")\?', question)
-    assert match, question
-    label, owner, name = match.groups()
-    return owner, json.loads(name), label
-
-
 def oracle_inputs(org, ontology=BOREA / "ontology"):
     structure = json.loads((ontology / "structure.json").read_bytes())
     rules = json.loads((ontology / "governance.json").read_bytes())["precedence_rules"]
     instances = json.loads((org / "clean/instances.json").read_bytes())["instances"]
     plan = json.loads((org / "private/conflict-plan.json").read_bytes())["conflicts"]
     return structure, instances, plan, rules
-
-
-def oracle_value(owner, prop, values, dates, rules):
-    for scope in ({"property": prop}, {"object_type": owner}, "all"):
-        for rule in rules.values():
-            if rule["scope"] != scope:
-                continue
-            criterion = rule["criterion"]
-            if isinstance(criterion, list):
-                return next((values[source] for source in criterion if source in values), None)
-            newest = max(dates[source] for source in values)
-            candidates = {value for source, value in values.items() if dates[source] == newest}
-            return candidates.pop() if len(candidates) == 1 else None
-    return None
 
 
 def check_outcome(probe, value):
@@ -260,17 +214,6 @@ def check_reachable(probes, record_sources=("crm", "erp")):
         check_outcome(probe, value)
 
 
-@pytest.fixture(params=["authored", 71, 22])
-def check_case(request, tmp_path):
-    org = tmp_path / "org"
-    args = (["--clean-instances", BOREA / "clean-instances.json", "--conflict-plan", BOREA / "conflict-plan.json"]
-            if request.param == "authored" else ["--seed", request.param])
-    success(invoke("generate", BOREA / "ontology", *args, "--out", org))
-    path = tmp_path / "suite.json"
-    success(derive(BOREA / "ontology", org, path))
-    return Blueprint.model_validate_json(path.read_bytes()), org
-
-
 def test_clean_instance_oracle_detects_wrong_answer(check_case):
     suite, org = check_case
     inputs = oracle_inputs(org)
@@ -369,7 +312,7 @@ def test_tied_latest_dates_derive_a_refusal(derived, tmp_path, monkeypatch):
     suite = Blueprint.model_validate_json(suite_path.read_bytes())
     probe, = [p for p in suite.probes if "Pricing review" in p.question]
     assert probe.probe_id == f"{UNRESOLVED}.E1.engagement_day_rate_eur"
-    assert probe.depends_on == ["engagement", "engagement_title", "engagement_day_rate_eur", "R2"]
+    assert probe.depends_on == ["engagement", "engagement_title", "engagement_day_rate_eur", "R2", "crm", "erp"]
     assert probe.conflict_type == "unresolvable" and probe.resolution_rule is None
     check_truth(suite.probes, *inputs)
     check_inventory(suite.probes, *inputs)
@@ -415,7 +358,8 @@ def test_narrowest_rule_over_three_recorded_values(tmp_path, monkeypatch, criter
     check_outcome(probe, answer)
     assert probe.family == (UNRESOLVED if answer is None else RESOLVED)
     assert probe.difficulty_factors == {"sources": 3}
-    assert probe.depends_on == ["client", "client_name", prop] + ([] if answer is None else ["R1"])
+    assert probe.depends_on == ["client", "client_name", prop] + (
+        ["archive", "crm", "erp"] if answer is None else ["R1", "archive", "crm", "erp", "handbook"])
     assert len(probe.expected_sources) == (3 if answer is None else 4)
     inputs = oracle_inputs(org, ontology)
     check_truth(blueprint.probes, *inputs)
@@ -542,7 +486,7 @@ def test_default_naming_key_and_colliding_property_labels(tmp_path):
     for prop, expected in [("account_owner", "J. Reed"), ("client_account_owner", "M. Rossi")]:
         question = f"What is the {prop.replace('_', ' ')} of the client named {json.dumps(obj['client_id'])}?"
         assert by_question[question].expected_answer == expected
-        assert by_question[question].depends_on == ["client", "client_id", prop]
+        assert by_question[question].depends_on == ["client", "client_id", prop, "crm"]
 
 
 @pytest.mark.parametrize("key", ["ontology", "organisation"])

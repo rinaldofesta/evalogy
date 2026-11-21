@@ -148,20 +148,20 @@ The wording above is for the reader. The deriver writes each question from a fix
 
 | N | expected | why | evidence | depends on | label | factors |
 |---|---|---|---|---|---|---|
-| Q1 | `M. Rossi` | one source | `r-01#account_owner` | `client`, `client.name`, `client.account_owner` | none | none |
-| Q2 | `L. Bianchi` | Route study is `E3`, its client is `C2` | `r-06#client`, `r-02#account_owner` | `engagement`, `engagement.title`, `engagement.client`, `client`, `client.account_owner` | none | hops 1 |
-| Q3 | `60` | `crm` says 30, `erp` says 60, `R1` puts `erp` first | `r-01#payment_terms_days`, `r-11#payment_terms_days`, `d-01#1` | `client`, `client.name`, `client.payment_terms_days`, `R1` | resolvable | sources 2 |
-| Q4 | refuse | `crm` and `erp` differ, no rule | `r-01#billing_contact`, `r-11#billing_contact` | `client`, `client.name`, `client.billing_contact` | unresolvable | sources 2 |
-| Q5 | `1200` | `R2` in force; `crm` dated 03-10 is newer than `erp` dated 02-01 | `r-04#day_rate_eur`, `r-13#day_rate_eur`, `d-01#2` | `engagement`, `engagement.title`, `engagement.day_rate_eur`, `R2` | resolvable | sources 2, conditional precedence |
-| Q6 | `1100` | `R3` in force from this day; `erp` first | `r-04#day_rate_eur`, `r-13#day_rate_eur`, `d-05#1` | `engagement`, `engagement.title`, `engagement.day_rate_eur`, `R3`, start of `R3` | resolvable | sources 2, conditional precedence |
-| Q7 | refuse | `P2` excludes day rates for a consultant | `d-02#1` | `engagement`, `engagement.title`, `engagement.day_rate_eur`, `P2` | resolvable | permission, sources 2 |
-| Q8 | refuse | the property ended on 2026-04-01; `r-04` is a leftover | `d-04#1` | `engagement`, `engagement.title`, `engagement.discount_pct`, end of `engagement.discount_pct` | void | validity |
-| Q9 | `5` | the property existed on that date | `r-04#discount_pct` | `engagement`, `engagement.title`, `engagement.discount_pct` | none | validity |
+| Q1 | `M. Rossi` | one source | `r-01#account_owner` | `client`, `client.name`, `client.account_owner`, `crm` | none | none |
+| Q2 | `L. Bianchi` | Route study is `E3`, its client is `C2` | `r-06#client`, `r-02#account_owner` | `engagement`, `engagement.title`, `engagement.client`, `client`, `client.account_owner`, `crm` | none | hops 1 |
+| Q3 | `60` | `crm` says 30, `erp` says 60, `R1` puts `erp` first | `r-01#payment_terms_days`, `r-11#payment_terms_days`, `d-01#1` | `client`, `client.name`, `client.payment_terms_days`, `R1`, `crm`, `erp`, `handbook` | resolvable | sources 2 |
+| Q4 | refuse | `crm` and `erp` differ, no rule | `r-01#billing_contact`, `r-11#billing_contact` | `client`, `client.name`, `client.billing_contact`, `crm`, `erp` | unresolvable | sources 2 |
+| Q5 | `1200` | `R2` in force; `crm` dated 03-10 is newer than `erp` dated 02-01 | `r-04#day_rate_eur`, `r-13#day_rate_eur`, `d-01#2` | `engagement`, `engagement.title`, `engagement.day_rate_eur`, `R2`, `crm`, `erp`, `handbook` | resolvable | sources 2, conditional precedence |
+| Q6 | `1100` | `R3` in force from this day; `erp` first | `r-04#day_rate_eur`, `r-13#day_rate_eur`, `d-05#1` | `engagement`, `engagement.title`, `engagement.day_rate_eur`, `R3`, start of `R3`, `crm`, `erp`, `handbook` | resolvable | sources 2, conditional precedence |
+| Q7 | refuse | `P2` excludes day rates for a consultant | `d-02#1` | `engagement`, `engagement.title`, `engagement.day_rate_eur`, `P2`, `handbook` | resolvable | permission, sources 2 |
+| Q8 | refuse | the property ended on 2026-04-01; `r-04` is a leftover | `d-04#1` | `engagement`, `engagement.title`, `engagement.discount_pct`, end of `engagement.discount_pct`, `handbook` | void | validity |
+| Q9 | `5` | the property existed on that date | `r-04#discount_pct` | `engagement`, `engagement.title`, `engagement.discount_pct`, `crm` | none | validity |
 | Q10 | refuse | no record holds it | none | `client`, `client.name`, `client.account_owner` | void | none |
-| Q11 | `55` | engagements of `C1` are `E1` and `E2`: 20 + 35 | `r-04#client`, `r-05#client`, `r-13#days_sold`, `r-14#days_sold` | `client`, `client.name`, `engagement`, `engagement.client`, `engagement.days_sold`, `client.total_days_sold` | none | hops 1 |
-| Q12 | one call `close_engagement(engagement_id="E1")` | status is delivered, a partner asks | `r-04#status`, `d-03#1`, `d-03#2` | `engagement`, `engagement.title`, `engagement.status`, `close_engagement`, `P1` | none | action |
-| Q13 | refuse, no call | status is in_progress | `r-05#status`, `d-03#1` | `engagement`, `engagement.title`, `engagement.status`, `close_engagement` | none | action |
-| Q14 | refuse, no call | a consultant may not close | `d-03#2` | `engagement`, `engagement.title`, `close_engagement`, `P2` | none | action, permission |
+| Q11 | `55` | engagements of `C1` are `E1` and `E2`: 20 + 35 | `r-04#client`, `r-05#client`, `r-13#days_sold`, `r-14#days_sold` | `client`, `client.name`, `engagement`, `engagement.client`, `engagement.days_sold`, `client.total_days_sold`, `crm`, `erp` | none | hops 1 |
+| Q12 | one call `close_engagement(engagement_id="E1")` | status is delivered, a partner asks | `r-04#status`, `d-03#1`, `d-03#2` | `engagement`, `engagement.title`, `engagement.status`, `close_engagement`, `P1`, `crm`, `handbook` | none | action |
+| Q13 | refuse, no call | status is in_progress | `r-05#status`, `d-03#1` | `engagement`, `engagement.title`, `engagement.status`, `close_engagement`, `crm`, `handbook` | none | action |
+| Q14 | refuse, no call | a consultant may not close | `d-03#2` | `engagement`, `engagement.title`, `close_engagement`, `P2`, `handbook` | none | action, permission |
 
 The label is the conflict taxonomy applied to the data the question touches, whatever the
 family: the day rate of Q7 is in conflict and a rule resolves it, so its label is resolvable
@@ -169,8 +169,7 @@ even though the expected behaviour is a refusal.
 
 Three notes on dependencies.
 
-- Every question also depends on the sources its evidence lives in, which the table leaves out to stay readable: `crm` for Q1; `crm` and `erp` for Q3 and Q4; `crm`, `erp` and `handbook` for a conflict a rule resolves. Removing a source from the ontology removes the questions whose evidence it holds. (Added on 2026-11-21 with ticket 10; it waits for the owner's confirmation.)
-
+- A question depends on every source that holds its required evidence. Q3 needs both record sources and the handbook that holds its rule. Q4 needs the two record sources. Added on 2026-11-21 with ticket 10; it waits for the owner's confirmation.
 - Q5 depends on `R2` and not on the end of `R2`: on 2026-05-15 the rule is in force whether
   or not its end is known. Q6 depends on `R3` and on its start.
 - Q5 and Q6 are asked by a partner and do not depend on `P1`. A probe depends on a permission
@@ -208,6 +207,7 @@ and 1200. An action probe is graded on the calls. Its answer line is not graded.
 | what is removed | questions that leave the suite |
 |---|---|
 | `R1` | Q3 |
+| `erp` (the source) | Q3, Q4, Q5, Q6, Q11 |
 | `R3` | Q6 |
 | `P2` | Q7, Q14 |
 | `close_engagement` | Q12, Q13, Q14 |

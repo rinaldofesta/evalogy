@@ -5,6 +5,9 @@ from __future__ import annotations
 import os
 
 import pytest
+from tests.helpers.ontology import BOREA, derive, invoke, success
+
+from tessera.models import Blueprint
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -31,3 +34,30 @@ def _no_real_eval(monkeypatch):
             "a test reached tessera.runner._default_eval — inject eval_fn or folder_eval_runner"
         )
     monkeypatch.setattr("tessera.runner._default_eval", refuse)
+
+
+@pytest.fixture
+def organisation(tmp_path):
+    out = tmp_path / "organisation"
+    result = success(invoke("generate", BOREA / "ontology", "--clean-instances", BOREA / "clean-instances.json",
+                            "--conflict-plan", BOREA / "conflict-plan.json", "--out", out))
+    return out, result["digests"]
+
+
+@pytest.fixture
+def derived(organisation, tmp_path):
+    org, digests = organisation
+    path = tmp_path / "suite.json"
+    result = success(derive(BOREA / "ontology", org, path))
+    return Blueprint.model_validate_json(path.read_bytes()), path, result
+
+
+@pytest.fixture(params=["authored", 71, 22])
+def check_case(request, tmp_path):
+    org = tmp_path / "org"
+    args = (["--clean-instances", BOREA / "clean-instances.json", "--conflict-plan", BOREA / "conflict-plan.json"]
+            if request.param == "authored" else ["--seed", request.param])
+    success(invoke("generate", BOREA / "ontology", *args, "--out", org))
+    path = tmp_path / "suite.json"
+    success(derive(BOREA / "ontology", org, path))
+    return Blueprint.model_validate_json(path.read_bytes()), org

@@ -7,6 +7,7 @@ top-level fields (no `_log` internals).
 from __future__ import annotations
 
 from pathlib import Path
+from typing import IO
 
 from inspect_ai.log import EvalLog, read_eval_log
 
@@ -40,8 +41,10 @@ def _grader_id(model_roles) -> str | None:
     return getattr(gr, "model", None) or str(gr)
 
 
-def eval_log_to_records(log: EvalLog) -> tuple[RunHeader, list[ProbeEpoch]]:
+def eval_log_to_records(log: EvalLog, *, required_scorer_version: str | None = None) -> tuple[RunHeader, list[ProbeEpoch]]:
     if not log.samples:
+        if required_scorer_version is not None:
+            raise ReportError("missing outcomes: log contains no samples")
         raise ReportError("log contains no samples")
 
     spec = log.eval
@@ -52,10 +55,17 @@ def eval_log_to_records(log: EvalLog) -> tuple[RunHeader, list[ProbeEpoch]]:
     scorer_version: str | None = None
     for s in log.samples:
         score = _select_score(s.scores or {})
-        if score is None or not score.metadata or not _AXIS_KEYS.issubset(score.metadata.keys()):
+        if score is None or not score.metadata or not _AXIS_KEYS.issubset(score.metadata):
+            if required_scorer_version is not None:
+                raise ReportError(f"missing outcome for {s.id!r}, attempt {s.epoch}: no reliability score")
             raise ReportError("not a Tessera reliability log (no axis metadata in scores)")
         m = s.metadata or {}
         sm = score.metadata
+        if required_scorer_version is not None:
+            if s.error or type(sm["passed"]) is not bool:
+                raise ReportError(f"missing outcome for {s.id!r}, attempt {s.epoch}: errored sample or invalid pass flag")
+            if sm.get("scorer_version") != required_scorer_version:
+                raise ReportError(f"unexpected scorer version for {s.id!r}, attempt {s.epoch}")
         scorer_version = scorer_version or sm.get("scorer_version")
         fmt = sm.get("answer_format_ok")
         records.append(ProbeEpoch(
@@ -97,6 +107,6 @@ def eval_log_to_records(log: EvalLog) -> tuple[RunHeader, list[ProbeEpoch]]:
     return header, records
 
 
-def read_log(path: Path) -> EvalLog:
+def read_log(path: Path | IO[bytes]) -> EvalLog:
     """Read an Inspect log with attachments resolved — the one place that happens."""
-    return read_eval_log(str(path), resolve_attachments=True)
+    return read_eval_log(path, resolve_attachments=True)

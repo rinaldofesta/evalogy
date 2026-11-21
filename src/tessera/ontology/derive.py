@@ -28,12 +28,25 @@ from .structure import Ontology
 LOOKUP_NO_LINK = "lookup_no_link"
 CONFLICT_RESOLVED = "conflict_resolved"
 CONFLICT_UNRESOLVED = "conflict_unresolved"
-DERIVER_VERSION = "2"
+DERIVER_VERSION = "3"
 
 
 class OrganisationDigests(Artifact):
     ontology: str
     digests: dict[str, str]
+
+
+def _dependencies_with_sources(probe: Probe, sources: dict[str, str | None]) -> list[str]:
+    if probe.depends_on is None:
+        raise ValueError(f"cannot restrict probe {probe.probe_id!r} without depends_on")
+    dependencies = probe.depends_on.copy()
+    for unit in probe.expected_sources:
+        source = sources.get(unit)
+        if source is None:
+            raise ValueError(f"missing evidence source for {unit!r} in probe {probe.probe_id!r}")
+        if source not in dependencies:
+            dependencies.append(source)
+    return dependencies
 
 
 def _verified_files(directory: Path, ontology: Ontology) -> tuple[dict[str, bytes], str]:
@@ -185,5 +198,8 @@ def derive_suite(ontology: Ontology, directory: Path) -> tuple[Blueprint, int]:
                 family=LOOKUP_NO_LINK, depends_on=[owner, naming, prop],
             ))
 
+    sources_by_unit = {unit: claim.source for unit, claim in by_unit.items()}
+    for probe in probes:
+        probe.depends_on = _dependencies_with_sources(probe, sources_by_unit)
     derivation = Derivation(ontology_digest=ontology.digest(), organisation_digest=digest, deriver_version=DERIVER_VERSION)
     return Blueprint(claims=claims, probes=probes, derivation=derivation), skipped
