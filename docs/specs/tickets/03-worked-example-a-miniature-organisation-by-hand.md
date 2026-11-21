@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** needs-owner
+**Status:** needs-owner (drafted in `../worked-example.md`; the owner's approval is what closes it)
 
 - [ ] It has two object types with a link, two structured sources, one document source and one message.
 - [ ] It crosses: a multi-hop lookup; a conflict resolved by a named-source rule; a conflict with no rule; a rule replaced by another on a date, with a leftover record; a permission; an action to perform and one to refuse; a function.
