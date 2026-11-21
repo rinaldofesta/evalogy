@@ -5,9 +5,7 @@
       "properties": {
         "client_id": "C1",
         "client_name": "Alder Foods",
-        "client_account_owner": "M. Rossi",
-        "client_payment_terms_days": 30,
-        "client_billing_contact": "p.verdi@alder.example"
+        "client_account_owner": "M. Rossi"
       },
       "dates": {
         "crm": "2026-01-10",
@@ -44,7 +42,6 @@
         "engagement_id": "E1",
         "engagement_title": "Pricing review",
         "engagement_status": "delivered",
-        "engagement_day_rate_eur": 1200,
         "engagement_days_sold": 20
       },
       "links": {
@@ -82,7 +79,6 @@
         "engagement_id": "E3",
         "engagement_title": "Route study",
         "engagement_status": "delivered",
-        "engagement_day_rate_eur": 900,
         "engagement_days_sold": 10
       },
       "links": {

@@ -95,6 +95,64 @@ class Structure(Artifact):
                 raise ValueError(f"{location}.sources: undeclared source {source!r}")
 
 
+class PropertyScope(Artifact):
+    property: Identifier
+
+
+class ObjectTypeScope(Artifact):
+    object_type: Identifier
+
+
+Scope = PropertyScope | ObjectTypeScope | Literal["all"]
+
+
+class PrecedenceRule(Element):
+    scope: Scope
+    criterion: list[Identifier] | Literal["most_recent"]
+
+
+class Governance(Artifact):
+    documents_source: Identifier
+    precedence_rules: dict[Identifier, PrecedenceRule]
+
+    def validate_structure(self, structure: Structure) -> None:
+        source = structure.sources.get(self.documents_source)
+        location = "governance.json: documents_source"
+        if source is None:
+            raise ValueError(f"{location}: undeclared source {self.documents_source!r}")
+        if source.kind != "documents":
+            raise ValueError(f"{location}: expected a documents source")
+        scopes: set[tuple[str, str]] = set()
+        for name, rule in self.precedence_rules.items():
+            location = f"governance.json: precedence_rules.{name}"
+            scope = rule.scope
+            key = ("all", "")
+            if isinstance(scope, PropertyScope):
+                key = ("property", scope.property)
+                if scope.property not in structure.properties:
+                    raise ValueError(f"{location}.scope.property: undeclared property {scope.property!r}")
+            elif isinstance(scope, ObjectTypeScope):
+                key = ("object_type", scope.object_type)
+                if scope.object_type not in structure.object_types:
+                    raise ValueError(f"{location}.scope.object_type: undeclared object type {scope.object_type!r}")
+            if key in scopes:
+                raise ValueError(f"{location}.scope: two rules have the same scope")
+            scopes.add(key)
+            if isinstance(rule.criterion, list):
+                if len(rule.criterion) < 2:
+                    raise ValueError(f"{location}.criterion: expected at least two named sources")
+                seen: set[str] = set()
+                for i, identifier in enumerate(rule.criterion):
+                    location_source = f"{location}.criterion.{i}"
+                    if identifier not in structure.sources:
+                        raise ValueError(f"{location_source}: undeclared source {identifier!r}")
+                    if structure.sources[identifier].kind != "records":
+                        raise ValueError(f"{location_source}: {identifier!r} must be of kind records")
+                    if identifier in seen:
+                        raise ValueError(f"{location_source}: repeated source {identifier!r}")
+                    seen.add(identifier)
+
+
 class PublicSource(Artifact):
     url: HttpUrl
     date_read: Date
@@ -109,18 +167,26 @@ class PublicSourceLog(Artifact):
 class Ontology(Artifact):
     structure: Structure
     public_source_log: PublicSourceLog
+    governance: Governance | None = Field(default=None, exclude_if=lambda value: value is None)
+
+    def elements(self) -> Iterator[tuple[str, str, Element]]:
+        for location, name, element in self.structure.elements():
+            yield f"structure.json: {location}", name, element
+        if self.governance is not None:
+            for name, rule in self.governance.precedence_rules.items():
+                yield f"governance.json: precedence_rules.{name}", name, rule
 
     @model_validator(mode="after")
     def _check_elements(self) -> Ontology:
         elements: dict[str, Element] = {}
-        for location, name, element in self.structure.elements():
+        for location, name, element in self.elements():
             if name in elements:
-                raise ValueError(f"structure.json: {location}: repeated identifier {name!r}")
+                raise ValueError(f"{location}: repeated identifier {name!r}")
             elements[name] = element
             citation = element.public_source
             if citation is not None and citation not in self.public_source_log.public_sources:
                 raise ValueError(
-                    f"structure.json: {location}.public_source: {citation!r} missing from the public-source log"
+                    f"{location}.public_source: {citation!r} missing from the public-source log"
                 )
         for choice in self.public_source_log.modelling_choices:
             location = "public_source_log.json: modelling_choices"
@@ -129,9 +195,11 @@ class Ontology(Artifact):
             if elements[choice].public_source is not None:
                 raise ValueError(f"{location}: {choice!r} also cites a public source")
         choices = set(self.public_source_log.modelling_choices)
-        for location, name, element in self.structure.elements():
+        for location, name, element in self.elements():
             if element.public_source is None and name not in choices:
-                raise ValueError(f"structure.json: {location}: needs a public source or a modelling choice")
+                raise ValueError(f"{location}: needs a public source or a modelling choice")
+        if self.governance is not None:
+            self.governance.validate_structure(self.structure)
         return self
 
     def digest(self) -> str:

@@ -6,6 +6,6 @@
     "client_id", "engagement_id", "client_name", "client_account_owner",
     "client_payment_terms_days", "client_billing_contact", "engagement_title",
     "engagement_status", "engagement_day_rate_eur", "engagement_days_sold",
-    "engagement_discount_pct", "engagement_client"
+    "engagement_discount_pct", "engagement_client", "R1", "R2"
   ]
 }

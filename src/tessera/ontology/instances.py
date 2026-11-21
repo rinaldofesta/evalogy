@@ -33,10 +33,43 @@ def _matches(prop: Property, value: Value) -> bool:
     return isinstance(value, (int, float))
 
 
+class ConflictPlan(Artifact):
+    conflicts: dict[Identifier, dict[Identifier, dict[Identifier, Value]]]
+
+    def validate_instances(self, structure: Structure, instances: dict[str, CleanInstance]) -> None:
+        for identifier, properties in self.conflicts.items():
+            obj = instances.get(identifier)
+            if obj is None:
+                raise ValueError(f"conflicts.{identifier}: unknown instance")
+            for name, values in properties.items():
+                location = f"conflicts.{identifier}.{name}"
+                prop = structure.properties.get(name)
+                if prop is None or prop.owner != obj.object_type:
+                    raise ValueError(f"{location}: unknown property for {obj.object_type!r}")
+                sources = {s for s in prop.sources if structure.sources[s].kind == "records"}
+                if len(sources) < 2:
+                    raise ValueError(f"{location}: a disagreement needs at least two records sources")
+                if name in obj.properties:
+                    raise ValueError(f"{location}: property also present in clean instance")
+                for source, value in values.items():
+                    if source not in structure.sources:
+                        raise ValueError(f"{location}.{source}: unknown source")
+                    if source not in sources:
+                        raise ValueError(f"{location}.{source}: source does not record this property in records")
+                    if not _matches(prop, value):
+                        raise ValueError(f"{location}.{source}: value does not match {prop.value_type}")
+                if missing := sorted(sources - values.keys()):
+                    raise ValueError(f"{location}: missing values for {missing}")
+                if len(set(values.values())) == 1:
+                    raise ValueError(f"{location}: values are all equal")
+
+
 class CleanInstances(Artifact):
     instances: dict[Identifier, CleanInstance]
 
-    def validate_structure(self, structure: Structure) -> None:
+    def validate_structure(self, structure: Structure, plan: ConflictPlan | None = None) -> None:
+        if plan is not None:
+            plan.validate_instances(structure, self.instances)
         keys: set[tuple[str, Value]] = set()
         incoming: dict[str, set[str]] = defaultdict(set)
         for identifier, obj in self.instances.items():
@@ -49,7 +82,8 @@ class CleanInstances(Artifact):
             if typed_key in keys:
                 raise ValueError(f"{identifier}: duplicate key {key!r}")
             keys.add(typed_key)
-            required: set[str] = set()
+            conflicts = plan.conflicts.get(identifier, {}) if plan is not None else {}
+            required = {source for values in conflicts.values() for source in values}
             for name, value in obj.properties.items():
                 prop = structure.properties.get(name)
                 if prop is None or prop.owner != obj.object_type:
@@ -82,11 +116,11 @@ class CleanInstances(Artifact):
                 raise ValueError(f"{identifier}.dates: missing recording date for {missing}")
 
 
-def load_clean_instances(path: Path, structure: Structure) -> CleanInstances:
+def load_clean_instances(path: Path, structure: Structure, plan: ConflictPlan | None = None) -> CleanInstances:
     data = read_document(path)
     try:
         clean = CleanInstances.model_validate(data)
-        clean.validate_structure(structure)
+        clean.validate_structure(structure, plan)
         return clean
     except ValueError as exc:
         raise ValueError(f"{path}: {exc}") from exc
@@ -109,8 +143,8 @@ def _draw_value(prop: Property, name: str, index: int, rng: Random, key: bool) -
     return number
 
 
-def draw_clean_instances(structure: Structure, seed: int) -> CleanInstances:
-    rng = Random(seed)
+def draw_clean_instances(structure: Structure, seed: int | Random) -> CleanInstances:
+    rng = seed if isinstance(seed, Random) else Random(seed)
     instances: dict[str, CleanInstance] = {}
     by_type: dict[str, list[str]] = {}
     for owner, object_type in sorted(structure.object_types.items()):
@@ -156,3 +190,22 @@ def draw_clean_instances(structure: Structure, seed: int) -> CleanInstances:
     if missing := sorted(records_sources - recorded):
         raise ValueError(f"records sources with no property or link to record: {missing}")
     return CleanInstances(instances=instances)
+
+
+def draw_conflict_plan(structure: Structure, clean: CleanInstances, rng: Random) -> ConflictPlan:
+    """Move selected multi-source properties from the clean instances into the plan."""
+    plan = ConflictPlan(conflicts={})
+    for identifier, obj in sorted(clean.instances.items()):
+        key = structure.object_types[obj.object_type].key_property
+        for name in sorted(obj.properties.keys() - {key}):
+            prop = structure.properties[name]
+            sources = [s for s in prop.sources if structure.sources[s].kind == "records"]
+            if len(sources) < 2 or rng.random() >= 0.5:
+                continue
+            values = {sources[0]: obj.properties[name]}
+            for source in sources[1:]:
+                values[source] = _draw_value(prop, name, 0, rng, key=False)
+            if len(set(values.values())) > 1:
+                plan.conflicts.setdefault(identifier, {})[name] = values
+                del obj.properties[name]
+    return plan

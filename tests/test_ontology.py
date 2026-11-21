@@ -10,7 +10,7 @@ BOREA = Path(__file__).parent / "fixtures" / "borea" / "ontology"
 
 
 def test_borea_round_trip_and_content_digest(tmp_path):
-    ontology = load_ontology(BOREA)
+    ontology = load_ontology(BOREA.parent / "structure-only")
     structure = ontology.structure
     assert {name: source.kind for name, source in structure.sources.items()} == {
         "crm": "records", "erp": "records", "handbook": "documents", "chat": "messages"
@@ -159,8 +159,8 @@ def test_element_without_origin_names_element_and_required_origin(borea):
 
 
 def test_unrecognised_file_is_reported(borea):
-    (borea / "governance.json").write_text("!")
-    with pytest.raises(ValueError, match="unexpected file.*governance.json"):
+    (borea / "unexpected.json").write_text("!")
+    with pytest.raises(ValueError, match="unexpected file.*unexpected.json"):
         load_ontology(borea)
 
 
@@ -188,3 +188,65 @@ def test_ontology_validate_cli(borea):
     plain = runner.invoke(app, args)
     assert plain.exit_code == 3
     assert "structure.json" in plain.output
+
+
+def test_narrowest_precedence_rule_applies(borea):
+    from tessera.ontology import applicable_precedence_rule
+
+    ontology = load_ontology(borea)
+    assert applicable_precedence_rule(ontology, "client_name") is None
+    path = borea / "governance.json"
+    governance = json.loads(path.read_bytes())
+    rules = governance["precedence_rules"]
+    rules["A"] = {"scope": "all", "criterion": "most_recent"}
+    rules["B"] = {"scope": {"object_type": "client"}, "criterion": "most_recent"}
+    path.write_text(json.dumps(governance))
+    log = borea / "public_source_log.json"
+    data = json.loads(log.read_bytes())
+    data["modelling_choices"].extend(["A", "B"])
+    log.write_text(json.dumps(data))
+    ontology = load_ontology(borea)
+    for prop, rule in [("engagement_title", "A"), ("client_name", "B"), ("client_payment_terms_days", "R1")]:
+        assert applicable_precedence_rule(ontology, prop) == (rule, ontology.governance.precedence_rules[rule])
+    digest = ontology.digest()
+    rules["R1"]["criterion"].reverse()
+    path.write_text(json.dumps(governance))
+    assert load_ontology(borea).digest() != digest
+
+
+@pytest.mark.parametrize(("field", "value", "reason"), [
+    ("scope", {"property": "absent"}, "undeclared property"),
+    ("scope", {"object_type": "absent"}, "undeclared object type"),
+    ("scope", {"property": "engagement_day_rate_eur"}, "same scope"),
+    ("criterion", ["erp", "x"], "undeclared source"),
+    ("criterion", ["erp", "erp"], "repeated source"),
+    ("criterion", ["erp", "handbook"], "records"),
+    ("criterion", ["erp"], "at least two"),
+    ("documents_source", "missing", "undeclared source"),
+    ("documents_source", "crm", "documents source"),
+    ("documents_source", None, "required"),
+    ("public_source", "unknown", "missing from the public-source log"),
+])
+def test_governance_errors_are_located(borea, field, value, reason):
+    path = borea / "governance.json"
+    data = json.loads(path.read_bytes())
+    target = data if field == "documents_source" else data["precedence_rules"]["R1"]
+    if value is None:
+        del target[field]
+    else:
+        target[field] = value
+    path.write_text(json.dumps(data))
+    with pytest.raises(ValueError) as error:
+        load_ontology(borea)
+    assert all(word in str(error.value) for word in ("governance.json", field, reason))
+
+
+@pytest.mark.parametrize(("identifier", "reason"), [("crm", "repeated identifier"), ("new", "needs a public source")])
+def test_rules_share_element_identifiers_and_origin_requirements(borea, identifier, reason):
+    path = borea / "governance.json"
+    data = json.loads(path.read_bytes())
+    data["precedence_rules"][identifier] = {"scope": "all", "criterion": "most_recent"}
+    path.write_text(json.dumps(data))
+    with pytest.raises(ValueError) as error:
+        load_ontology(borea)
+    assert f"governance.json: precedence_rules.{identifier}: {reason}" in str(error.value)

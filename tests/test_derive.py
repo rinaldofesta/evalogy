@@ -28,7 +28,7 @@ def success(result):
 def organisation(tmp_path):
     out = tmp_path / "organisation"
     result = success(invoke("generate", BOREA / "ontology", "--clean-instances", BOREA / "clean-instances.json",
-                            "--out", out))
+                            "--conflict-plan", BOREA / "conflict-plan.json", "--out", out))
     return out, result["digests"]
 
 
@@ -67,10 +67,14 @@ def test_worked_example(derived, organisation, tmp_path):
     entries = compile_blueprint(suite, out)
     assert (out / "records/records.json").read_bytes() == (org / "raw/records/records.json").read_bytes()
     records = json.loads((org / "raw/records/records.json").read_bytes())
-    assert set(entries) == {f"{r['id']}#{field}" for r in records for field in r["fields"]}
+    documents = json.loads((org / "raw/documents/documents.json").read_bytes())
+    assert (out / "documents/documents.json").read_bytes() == (org / "raw/documents/documents.json").read_bytes()
+    clause_ids = {f"{doc['id']}#{n}" for doc in documents for n in range(1, len(doc["clauses"]) + 1)}
+    assert set(entries) == clause_ids | {f"{r['id']}#{field}" for r in records for field in r["fields"]}
 
 
-@pytest.mark.parametrize("artifact", ["clean/instances.json", "raw/records/records.json", "private/manifest.json"])
+@pytest.mark.parametrize("artifact", ["clean/instances.json", "raw/records/records.json", "private/manifest.json",
+                                     "raw/documents/documents.json", "private/conflict-plan.json"])
 def test_derive_refuses_changed_bytes(organisation, tmp_path, artifact):
     org, _ = organisation
     path = org / artifact
@@ -139,7 +143,8 @@ def check_reachable(probes):
 @pytest.fixture(params=["authored", 71, 22])
 def check_case(request, tmp_path):
     org = tmp_path / "org"
-    args = ["--clean-instances", BOREA / "clean-instances.json"] if request.param == "authored" else ["--seed", request.param]
+    args = (["--clean-instances", BOREA / "clean-instances.json", "--conflict-plan", BOREA / "conflict-plan.json"]
+            if request.param == "authored" else ["--seed", request.param])
     success(invoke("generate", BOREA / "ontology", *args, "--out", org))
     path = tmp_path / "suite.json"
     success(derive(BOREA / "ontology", org, path))
@@ -199,8 +204,8 @@ def test_derive_refuses_an_organisation_without_raw_records(tmp_path):
     path = tmp_path / "empty.json"
     path.write_text('{"instances":{}}')
     org, suite = tmp_path / "org", tmp_path / "suite.json"
-    success(invoke("generate", BOREA / "ontology", "--clean-instances", path, "--out", org))
-    result = derive(BOREA / "ontology", org, suite)
+    success(invoke("generate", BOREA / "structure-only", "--clean-instances", path, "--out", org))
+    result = derive(BOREA / "structure-only", org, suite)
     assert result.exit_code == 3
     error = json.loads(result.output)["error"]
     assert error["code"] == "spec_error" and "no raw records" in error["message"]
@@ -213,7 +218,7 @@ def test_default_naming_key_and_colliding_property_labels(tmp_path):
     structure = json.loads((BOREA / "ontology/structure.json").read_bytes())
     del structure["object_types"]["client"]["naming_property"]
     structure["properties"]["account_owner"] = structure["properties"]["client_account_owner"]
-    log = json.loads((BOREA / "ontology/public_source_log.json").read_bytes())
+    log = json.loads((BOREA / "structure-only/public_source_log.json").read_bytes())
     log["modelling_choices"].append("account_owner")
     (ontology / "structure.json").write_text(json.dumps(structure))
     (ontology / "public_source_log.json").write_text(json.dumps(log))
@@ -257,3 +262,17 @@ def test_derive_preserves_existing_output(organisation, tmp_path):
     assert result.exit_code == 3
     assert json.loads(result.output)["error"]["code"] == "spec_error"
     assert out.read_bytes() == b"existing suite"
+
+
+def test_derive_refuses_documents_missing_from_old_receipt(tmp_path):
+    org = tmp_path / "org"
+    ontology = BOREA / "structure-only"
+    success(invoke("generate", ontology, "--clean-instances", BOREA / "clean-instances.json", "--out", org))
+    path = org / "raw/documents/documents.json"
+    path.parent.mkdir()
+    path.write_text("[]")
+    out = tmp_path / "suite.json"
+    result = derive(ontology, org, out)
+    assert result.exit_code == 3
+    assert "digest" in result.output and "raw/documents/documents.json" in result.output
+    assert not out.exists()

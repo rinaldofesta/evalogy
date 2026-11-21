@@ -5,7 +5,7 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from .structure import Ontology
+from .structure import ObjectTypeScope, Ontology, PrecedenceRule, PropertyScope, Scope
 
 
 def _unique_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
@@ -31,7 +31,12 @@ def read_document(path: Path) -> object:
 
 
 def load_ontology(path: Path) -> Ontology:
-    documents = {name: read_document(path / f"{name}.json") for name in Ontology.model_fields}
+    documents = {name: read_document(path / f"{name}.json") for name in ("structure", "public_source_log")}
+    governance = path / "governance.json"
+    if governance.exists():
+        documents["governance"] = read_document(governance)
+        if documents["governance"] is None:
+            raise ValueError(f"{governance}: expected an object")
     try:
         expected = {f"{name}.json" for name in documents}
         for entry in path.iterdir():
@@ -48,3 +53,14 @@ def load_ontology(path: Path) -> Ontology:
             location = f"{loc[0]}.json: {'.'.join(map(str, loc[1:]))}" if loc else ""
             messages.append(f"{location} {issue['msg']}".strip())
         raise ValueError("\n".join(messages)) from exc
+
+
+def applicable_precedence_rule(ontology: Ontology, property_id: str) -> tuple[str, PrecedenceRule] | None:
+    owner = ontology.structure.properties[property_id].owner
+    if ontology.governance is not None:
+        scopes: tuple[Scope, ...] = (PropertyScope(property=property_id), ObjectTypeScope(object_type=owner), "all")
+        for scope in scopes:
+            for name, rule in ontology.governance.precedence_rules.items():
+                if rule.scope == scope:
+                    return name, rule
+    return None

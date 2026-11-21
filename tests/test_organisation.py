@@ -12,11 +12,14 @@ from tessera.cli import app
 
 BOREA = Path(__file__).parent / "fixtures" / "borea"
 CLEAN = BOREA / "clean-instances.json"
+PLAN = BOREA / "conflict-plan.json"
 EXPECTED_DIGESTS = {
-    "clean/instances.json": "fb3a67427af8bc51ac2bd7e2dc38697a8857c0506f19c807d62a86c79c417ff1",
-    "raw/records/records.json": "9d924c3b2718fc3c4ab3c55c21f20529dc62f0933a7dc188731f8613062bdccd",
-    "private/manifest.json": "da7effa7ebdf0fbec4ac3be2b9bebf42228def83306d9871e8b6e6bfd169d8dd",
-    "organisation": "e61579ee0f46d6a5f4522a3dfee68f956223e27ff947ddb792bd61c1ab7fe04b",
+    "clean/instances.json": "729545df461511439456297519e0b1e7dc7beb50f967902f39e21e72e36c5b51",
+    "raw/records/records.json": "4fd639ae048207a14c08bb3da1f44cbddf3d3a3436c469f3dd97b2d25cd27d6a",
+    "private/manifest.json": "a4cf7d58ca7a5d249ca40eaddd90bbad2012f7c953752191d2f228b0a7ae8ca0",
+    "raw/documents/documents.json": "07c69c1796f9d3ee0d7b559f360f1e824d1fd2295c3fe8b6cea31a98486fbbdf",
+    "private/conflict-plan.json": "a20ee7e7a28d367777b4729874310799a01bbbc08b735060adb353c1c657ff7f",
+    "organisation": "5c25e23b5949b074687ad96b58663ca3ece1f89317a56ee6ad23a72e83b4b5fa",
 }
 
 
@@ -32,7 +35,7 @@ def write_ontology(directory, structure, log=None):
     directory.mkdir()
     (directory / "structure.json").write_text(json.dumps(structure))
     if log is None:
-        log = read(BOREA / "ontology/public_source_log.json")
+        log = read(BOREA / "structure-only/public_source_log.json")
     (directory / "public_source_log.json").write_text(json.dumps(log))
     return directory
 
@@ -40,7 +43,7 @@ def write_ontology(directory, structure, log=None):
 def test_seed_requires_evidence_for_each_records_source(tmp_path):
     structure = read(BOREA / "ontology/structure.json")
     structure["sources"]["ledger"] = {"kind": "records"}
-    log = read(BOREA / "ontology/public_source_log.json")
+    log = read(BOREA / "structure-only/public_source_log.json")
     log["modelling_choices"].append("ledger")
     ontology = write_ontology(tmp_path / "ontology", structure, log)
     out = tmp_path / "out"
@@ -51,13 +54,12 @@ def test_seed_requires_evidence_for_each_records_source(tmp_path):
 
 
 def test_worked_example_records(tmp_path):
-    result = generate(tmp_path, "--clean-instances", str(CLEAN))
+    result = generate(tmp_path, "--clean-instances", str(CLEAN), "--conflict-plan", str(PLAN))
     assert result.exit_code == 0, result.output
     records = read(tmp_path / "raw/records/records.json")
     observed = {(r["source"], r["fields"].get("client_id", r["fields"].get("engagement_id"))):
                 (r["date"], r["fields"]) for r in records}
 
-    # The worked ERP rows give C1 60 days and ap@alder.example and give E1/E3 rates of 1100/950.
     clients = [
         ("C1", "Alder Foods", "M. Rossi", 30, "p.verdi@alder.example", "2026-01-10"),
         ("C2", "Brava Logistics", "L. Bianchi", 30, "finance@brava.example", "2026-01-12"),
@@ -77,8 +79,22 @@ def test_worked_example_records(tmp_path):
         shared = dict(engagement_id=key, day_rate_eur=rate)
         expected["crm", key] = crm_date, dict(shared, title=title, client=client, status=status)
         expected["erp", key] = erp_date, dict(shared, days_sold=days)
+    expected["erp", "C1"][1].update(payment_terms_days=60, billing_contact="ap@alder.example")
+    expected["erp", "E1"][1]["day_rate_eur"] = 1100
+    expected["erp", "E3"][1]["day_rate_eur"] = 950
+    assert read(tmp_path / "private/conflict-plan.json") == read(PLAN)
     assert len(records) == len(expected) == len({r["id"] for r in records}) == 11
     assert observed == expected
+    document, = read(tmp_path / "raw/documents/documents.json")
+    assert document == {
+        "id": document["id"], "source": "handbook", "date": "2026-01-10",
+        "clauses": ["For the payment terms days of a client, erp is authoritative over crm.",
+                    "For the day rate eur of an engagement, the most recently recorded value holds."],
+    }
+    assert document["id"] not in {r["id"] for r in records}
+    lineage = read(tmp_path / "private/manifest.json")["lineage"]
+    for n, rule in enumerate(["R1", "R2"], 1):
+        assert {"element": rule, "evidence_unit": f"{document['id']}#{n}"} in lineage
     assert all("discount_pct" not in r["fields"] for r in records)
     assert {"handbook", "chat"}.isdisjoint(r["source"] for r in records)
 
@@ -131,7 +147,8 @@ def test_seed_replays_from_file_and_across_processes(tmp_path):
     for n, (input_path, options) in enumerate([
         (BOREA / "ontology", ["--seed", "71"]),
         (ontology, ["--seed", "71"]),
-        (ontology, ["--clean-instances", str(tmp_path / "0/clean/instances.json")]),
+        (ontology, ["--clean-instances", str(tmp_path / "0/clean/instances.json"),
+                    "--conflict-plan", str(tmp_path / "0/private/conflict-plan.json")]),
     ]):
         out = tmp_path / str(n)
         result = subprocess.run(
@@ -143,7 +160,7 @@ def test_seed_replays_from_file_and_across_processes(tmp_path):
         files = {p.relative_to(out).as_posix(): p.read_bytes() for p in out.rglob("*.json")}
         digests = json.loads(result.stdout)["digests"]
         receipt = json.loads(files.pop("private/digests.json"))
-        assert receipt == {"ontology": "2a9f78c850cb2c9f25153cd280b3ad803623e2e632bf54ebc5811af94aed1d59", "digests": digests}
+        assert receipt == {"ontology": "1249a5c4cd5bbbb73afc43f4b792d6faa095b8851152b0a301dc03e6e7af4617", "digests": digests}
         assert {name: hashlib.sha256(data).hexdigest() for name, data in files.items()} == {
             name: digest for name, digest in digests.items() if name != "organisation"
         }
@@ -161,6 +178,7 @@ def test_seeded_lineage_covers_every_record_field_and_structure_element(tmp_path
     assert len(clean) == 6
     manifest = read(tmp_path / "private/manifest.json")
     structure = read(BOREA / "ontology/structure.json")
+    conflicts = read(tmp_path / "private/conflict-plan.json")["conflicts"]
     expected = set()
     for record in records:
         fields = record["fields"]
@@ -175,17 +193,24 @@ def test_seeded_lineage_covers_every_record_field_and_structure_element(tmp_path
             if element in structure["links"]:
                 target, = obj["links"][element]
                 assert value == clean[target]["properties"]["client_id"]
+            elif element in conflicts.get(obj_id, {}):
+                assert element not in obj["properties"]
+                assert value == conflicts[obj_id][element][record["source"]]
             else:
                 assert value == obj["properties"][element]
             unit = record["id"] + "#" + field
             expected.add((unit, element, obj_id))
             if field == key:
                 expected.update([(unit, owner, obj_id), (unit, record["source"], obj_id)])
-    entries = [(e["evidence_unit"], e["element"], e["clean_record"]) for e in manifest["lineage"]]
+    document, = read(tmp_path / "raw/documents/documents.json")
+    for n, rule in enumerate(["R1", "R2"], 1):
+        for element in ("handbook", rule):
+            expected.add((f"{document['id']}#{n}", element, None))
+    entries = [(e["evidence_unit"], e["element"], e.get("clean_record")) for e in manifest["lineage"]]
     assert len(entries) == len(expected)
     assert set(entries) == expected
     assert {e for _, e, _ in expected} == (
-        structure["object_types"].keys() | structure["properties"].keys() | structure["links"].keys() | {"crm", "erp"}
+        structure["object_types"].keys() | structure["properties"].keys() | structure["links"].keys() | {"crm", "erp", "handbook", "R1", "R2"}
     )
     assert set(manifest["raw_records"]) == clean.keys()
     assert sorted(i for ids in manifest["raw_records"].values() for i in ids) == sorted(r["id"] for r in records)
@@ -267,3 +292,70 @@ def test_draws_person_names_and_distinct_person_keys(tmp_path):
     assert len({p["client_id"] for p in clients}) == 3
     for person in [p[name] for p in clients for name in ("client_id", "client_account_owner")]:
         assert person.strip() and not any(c.isdigit() for c in person)
+
+
+@pytest.mark.parametrize(("instance", "prop", "values", "reason"), [
+    ("ghost", "client_payment_terms_days", {"crm": 1, "erp": 2}, "unknown instance"),
+    ("C1", "ghost", {"crm": 1, "erp": 2}, "unknown property"),
+    ("C1", "client_payment_terms_days", {"ghost": 1, "erp": 2}, "unknown source"),
+    ("C1", "client_payment_terms_days", {"chat": 1, "erp": 2}, "does not record"),
+    ("C1", "client_payment_terms_days", {"crm": 1}, "missing"),
+    ("C1", "client_payment_terms_days", {"crm": "1", "erp": 2}, "value does not match"),
+    ("C1", "client_payment_terms_days", {"crm": 1, "erp": 1}, "all equal"),
+    ("C2", "client_payment_terms_days", {"crm": 1, "erp": 2}, "clean instance"),
+    ("C3", "client_account_owner", {"crm": "B"}, "two records sources"),
+    ("C3", "client_payment_terms_days", {"crm": 1, "erp": 2}, "recording date"),
+])
+def test_invalid_conflict_plan_leaves_no_output(tmp_path, instance, prop, values, reason):
+    path = tmp_path / "plan.json"
+    path.write_text(json.dumps({"conflicts": {instance: {prop: values}}}))
+    out = tmp_path / "out"
+    result = generate(out, "--clean-instances", str(CLEAN), "--conflict-plan", str(path))
+    assert result.exit_code == 3, result.output
+    message = json.loads(result.output)["error"]["message"]
+    assert instance in message and reason in message
+    assert not out.exists()
+
+
+def test_seeded_clean_and_conflicts_are_independent_of_governance(tmp_path):
+    outputs = [tmp_path / "governed", tmp_path / "structure"]
+    for out, ontology in zip(outputs, ["ontology", "structure-only"], strict=True):
+        result = generate(out, "--seed", "71", ontology=BOREA / ontology)
+        assert result.exit_code == 0, result.output
+    for name in ("clean/instances.json", "private/conflict-plan.json", "raw/records/records.json"):
+        assert (outputs[0] / name).read_bytes() == (outputs[1] / name).read_bytes()
+    clean = read(outputs[0] / "clean/instances.json")
+    conflicts = read(outputs[0] / "private/conflict-plan.json")["conflicts"]
+    assert conflicts
+    for identifier, properties in conflicts.items():
+        for prop, values in properties.items():
+            clean["instances"][identifier]["properties"][prop] = values[min(values)]
+    original = (json.dumps(clean, sort_keys=True, separators=(",", ":")) + "\n").encode()
+    assert hashlib.sha256(original).hexdigest() == "fb3a67427af8bc51ac2bd7e2dc38697a8857c0506f19c807d62a86c79c417ff1"
+
+
+def test_object_type_and_all_scope_clauses(tmp_path):
+    structure = read(BOREA / "ontology/structure.json")
+    structure["sources"]["ledger"] = {"kind": "records"}
+    log = read(BOREA / "ontology/public_source_log.json")
+    log["modelling_choices"].append("ledger")
+    ontology = write_ontology(tmp_path / "ontology", structure, log)
+    governance = read(BOREA / "ontology/governance.json")
+    governance["precedence_rules"]["R1"] = {"scope": {"object_type": "client"}, "criterion": ["erp", "ledger", "crm"]}
+    governance["precedence_rules"]["R2"]["scope"] = "all"
+    (ontology / "governance.json").write_text(json.dumps(governance))
+    out = tmp_path / "out"
+    result = generate(out, "--clean-instances", str(CLEAN), ontology=ontology)
+    assert result.exit_code == 0, result.output
+    doc, = read(out / "raw/documents/documents.json")
+    assert doc["clauses"] == ["For every property of a client, erp is authoritative over ledger, crm.",
+                              "For every property, the most recently recorded value holds."]
+
+
+def test_governance_document_requires_a_record_date(tmp_path):
+    clean = tmp_path / "clean.json"
+    clean.write_text('{"instances":{}}')
+    out = tmp_path / "out"
+    result = generate(out, "--clean-instances", str(clean))
+    assert result.exit_code == 3 and "no raw records" in result.output
+    assert not out.exists()

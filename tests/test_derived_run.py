@@ -1,5 +1,6 @@
 import hashlib
 import json
+import re
 from pathlib import Path
 
 import inspect_ai
@@ -9,7 +10,7 @@ from typer.testing import CliRunner
 
 from tessera.cli import app
 from tessera.evals.task import _SCAFFOLD_CONTRACT, _SCAFFOLD_REFUSE_BASELINE, tessera_probes
-from tessera.silos.builtin import RECORDS
+from tessera.silos.builtin import DOCUMENTS, RECORDS
 
 BOREA = Path(__file__).parent / "fixtures" / "borea"
 
@@ -34,7 +35,7 @@ def named_suite(tmp_path, monkeypatch):
     monkeypatch.setenv("TESSERA_OUT", str(tmp_path / "compiled"))
     organisation = tmp_path / "organisation"
     success("ontology", "generate", BOREA / "ontology", "--clean-instances",
-            BOREA / "clean-instances.json", "--out", organisation)
+            BOREA / "clean-instances.json", "--conflict-plan", BOREA / "conflict-plan.json", "--out", organisation)
     path = home / "suites/borea.json"
     success("ontology", "derive", BOREA / "ontology", organisation, "--out", path)
     return path
@@ -76,8 +77,10 @@ def test_real_borea_lookup(named_suite, tmp_path, read, answer, accurate):
     listing = next(msg for msg in sample.messages if msg.role == "tool" and msg.function == "list_records")
     assert alder["id"] in json.loads(listing.text)
     prompt = next(msg.text for msg in sample.messages if msg.role == "system")
-    assert RECORDS.prompt_blurb + _SCAFFOLD_REFUSE_BASELINE + _SCAFFOLD_CONTRACT in prompt
-    assert "binding" not in prompt and "docs_get_file" not in prompt
+    assert RECORDS.prompt_blurb + DOCUMENTS.prompt_blurb + _SCAFFOLD_REFUSE_BASELINE + _SCAFFOLD_CONTRACT in prompt
+    for text in ["binding", "docs_get_file", "authoritative", "most recent", "erp", "crm", "payment terms", "day rate"]:
+        assert not re.search(rf"\b{text}\b", prompt.lower())
+    assert "list_documents" in prompt and "read_document" in prompt
 
 
 @pytest.mark.parametrize(("option", "value", "message"), [
@@ -145,12 +148,14 @@ def test_built_task_server_has_only_compiled_evidence(named_suite, tmp_path, mon
     with patch("tessera.evals.task.mcp_server_stdio", wraps=mcp_server_stdio) as stdio:
         task = tessera_probes(org="borea")
     assert len(task.dataset) == 2
-    server, = stdio.call_args_list
-    assert server.kwargs["name"] == "records"
-    assert server.kwargs["args"] == ["-m", "tessera.mcp.records_server"]
-    root = Path(server.kwargs["env"]["TESSERA_OUT"])
+    servers = {call.kwargs["name"]: call.kwargs for call in stdio.call_args_list}
+    assert servers.keys() == {"records", "documents"}
+    root = Path(servers["records"]["env"]["TESSERA_OUT"])
+    for name, server in servers.items():
+        assert server["args"] == ["-m", f"tessera.mcp.{name}_server"]
+        assert Path(server["env"]["TESSERA_OUT"]) == root
     assert {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()} == {
-        "records/records.json", "manifest.json",
+        "records/records.json", "documents/documents.json", "manifest.json",
     }
     assert (root / "records/records.json").read_bytes() == (
         tmp_path / "organisation/raw/records/records.json").read_bytes()
@@ -158,8 +163,9 @@ def test_built_task_server_has_only_compiled_evidence(named_suite, tmp_path, mon
     assert set(locators) == {c["claim_id"] for c in json.loads(named_suite.read_bytes())["claims"]}
     for claim_id, entry in locators.items():
         record, field = claim_id.split("#")
-        assert entry == {"silo": "records", "subject": record, "predicate": field,
-                         "artifact": "records/records.json", "locator": claim_id}
+        silo = "documents" if field.isdigit() else "records"
+        assert entry == {"silo": silo, "subject": record, "predicate": field,
+                         "artifact": f"{silo}/{silo}.json", "locator": claim_id}
 
 
 def test_cli_round_trip_keeps_identity_of_edited_suite(named_suite, tmp_path, monkeypatch):

@@ -1,37 +1,19 @@
 """Serve structured records under TESSERA_OUT/records over stdio."""
 
 import json
-import os
-from contextlib import ExitStack
-from pathlib import Path
 
 from mcp.server.fastmcp import FastMCP
 from pydantic import TypeAdapter
 
+from tessera.mcp.raw_corpus import read_corpus
 from tessera.ontology.formats import StructuredRecord
-from tessera.paths import contained_target
 
 mcp = FastMCP("tessera-records")
 _corpus = TypeAdapter(list[StructuredRecord])
 
 
 def _records() -> list[StructuredRecord]:
-    out = Path(os.environ["TESSERA_OUT"])
-    root = out.parent.resolve() / out.name
-    try:
-        if contained_target(root, root / "records/records.json") is None:
-            raise ValueError("raw records must be inside TESSERA_OUT")
-        flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
-        with ExitStack() as stack:
-            root_fd = os.open(root, flags)
-            stack.callback(os.close, root_fd)
-            records_fd = os.open("records", flags, dir_fd=root_fd)
-            stack.callback(os.close, records_fd)
-            fd = os.open("records.json", os.O_RDONLY | os.O_NOFOLLOW, dir_fd=records_fd)
-            with os.fdopen(fd, "rb") as corpus:
-                return _corpus.validate_json(corpus.read())
-    except (OSError, RuntimeError) as exc:
-        raise ValueError("cannot open the raw records") from exc
+    return _corpus.validate_json(read_corpus("records"))
 
 
 @mcp.tool()

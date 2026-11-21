@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Any
@@ -100,39 +101,68 @@ def _records_consulted(
     return {f"{record.id}#{field}" for field in record.fields}
 
 
-def _build_records(claims: list[Claim]) -> tuple[list[dict[str, Any]], dict[str, dict[str, str]]]:
-    from tessera.ontology.formats import StructuredRecord
+def _documents_consulted(
+    tool_name: str, args: dict[str, Any], result: Any, manifest: dict[str, dict[str, Any]]
+) -> set[str]:
+    if tool_name != "read_document" or not isinstance(result, str):
+        return set()
+    from tessera.ontology.formats import ClauseRecord
+
+    try:
+        document = ClauseRecord.model_validate_json(result)
+    except ValidationError:
+        return set()
+    if document.id != args.get("identifier"):
+        return set()
+    return {f"{document.id}#{n}" for n in range(1, len(document.clauses) + 1)}
+
+
+def _build_corpus(silo: str, claims: list[Claim]) -> tuple[list[dict[str, Any]], dict[str, dict[str, str]]]:
+    from tessera.ontology.formats import ClauseRecord, StructuredRecord
 
     records: dict[str, dict[str, Any]] = {}
     entries = {}
+    artifact = f"{silo}/{silo}.json"
     for claim in claims:
-        if claim.claim_id != f"{claim.subject}#{claim.predicate}" or claim.render.as_.value != "field":
+        if claim.claim_id != f"{claim.subject}#{claim.predicate}":
+            raise ValueError(f"expected one evidence unit per {silo} claim: {claim.claim_id!r}")
+        if silo == "records" and claim.render.as_.value != "field":
             raise ValueError(f"records claim must represent one field: {claim.claim_id!r}")
         record = records.setdefault(claim.subject, {
             "id": claim.subject, "date": claim.asserted_at, "source": claim.source, "fields": {},
         })
         if (record["date"], record["source"]) != (claim.asserted_at, claim.source):
-            raise ValueError(f"fields of record {claim.subject!r} disagree on date or source")
+            raise ValueError(f"claims for {claim.subject!r} disagree on date or source")
         record["fields"][claim.predicate] = claim.value
         entries[claim.claim_id] = {
-            "silo": claim.silo, "subject": claim.subject, "predicate": claim.predicate,
-            "artifact": "records/records.json", "locator": claim.claim_id,
+            "silo": silo, "subject": claim.subject, "predicate": claim.predicate,
+            "artifact": artifact, "locator": claim.claim_id,
         }
-    return [StructuredRecord.model_validate(r).model_dump(mode="json") for r in records.values()], entries
+    if silo == "records":
+        return [StructuredRecord.model_validate(r).model_dump(mode="json") for r in records.values()], entries
+    documents = []
+    for record in records.values():
+        fields = record.pop("fields")
+        numbers = [str(n) for n in range(1, len(fields) + 1)]
+        if set(numbers) != fields.keys():
+            raise ValueError(f"document {record['id']!r} needs consecutive clause numbers starting at 1")
+        record["clauses"] = [fields[n] for n in numbers]
+        documents.append(ClauseRecord.model_validate(record).model_dump(mode="json"))
+    return documents, entries
 
 
-def _write_records(records: list[dict[str, Any]], out: Path) -> None:
+def _write_corpus(silo: str, records: list[dict[str, Any]], out: Path) -> None:
     from tessera.ontology.formats import canonical_bytes
 
-    records_dir = out / "records"
-    target = records_dir / "records.json"
-    if records_dir.is_symlink() or target.is_symlink():
-        raise ValueError("raw records destination must not be a symbolic link")
-    records_dir.mkdir(parents=True, exist_ok=True)
+    silo_dir = out / silo
+    target = silo_dir / f"{silo}.json"
+    if silo_dir.is_symlink() or target.is_symlink():
+        raise ValueError(f"raw {silo} destination must not be a symbolic link")
+    silo_dir.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=out) as stage:
         staged = Path(stage) / target.name
         staged.write_bytes(canonical_bytes(records))
-        directory = os.open(records_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        directory = os.open(silo_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
         try:
             os.replace(staged, target.name, dst_dir_fd=directory)
         finally:
@@ -145,13 +175,24 @@ RECORDS = SiloType(
     tool_names=("list_records", "read_record"),
     prompt_blurb="Use list_records to list identifiers from a named source and read_record to read one by identifier. ",
     consulted=_records_consulted,
-    build=_build_records,
-    write=_write_records,
+    build=partial(_build_corpus, "records"),
+    write=partial(_write_corpus, "records"),
+)
+
+
+DOCUMENTS = SiloType(
+    name="documents",
+    server_module="tessera.mcp.documents_server",
+    tool_names=("list_documents", "read_document"),
+    prompt_blurb="Use list_documents to list documents from a named source and read_document to read one by identifier. ",
+    consulted=_documents_consulted,
+    build=partial(_build_corpus, "documents"),
+    write=partial(_write_corpus, "documents"),
 )
 
 
 def register_builtins() -> None:
-    for st in (CRM, DOCS, RECORDS):
+    for st in (CRM, DOCS, RECORDS, DOCUMENTS):
         if not registry.is_registered(st.name):
             registry.register(st)
 

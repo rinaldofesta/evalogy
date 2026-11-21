@@ -445,23 +445,38 @@ def ontology_generate(
     out: Path = typer.Option(..., "--out"),
     seed: str | None = typer.Option(None, "--seed"),
     clean_instances: Path | None = typer.Option(None, "--clean-instances"),
+    conflict_plan: Path | None = typer.Option(None, "--conflict-plan"),
     json_output: bool = typer.Option(False, "--json"),
 ) -> None:
     """Generate a synthetic organisation and print its artifact digests."""
-    from tessera.ontology import load_ontology
+    from random import Random
+
+    from tessera.ontology import load_ontology, read_document
     from tessera.ontology.generate import write_organisation
-    from tessera.ontology.instances import draw_clean_instances, load_clean_instances
+    from tessera.ontology.instances import (
+        ConflictPlan,
+        draw_clean_instances,
+        draw_conflict_plan,
+        load_clean_instances,
+    )
 
     try:
         ontology = load_ontology(path)
         structure = ontology.structure
+        plan = None
+        if conflict_plan is not None:
+            if clean_instances is None or seed is not None:
+                raise SpecError("--conflict-plan requires --clean-instances and excludes --seed")
+            plan = ConflictPlan.model_validate(read_document(conflict_plan))
         if clean_instances is not None and seed is None:
-            clean = load_clean_instances(clean_instances, structure)
+            clean = load_clean_instances(clean_instances, structure, plan)
         elif seed is not None and clean_instances is None:
-            clean = draw_clean_instances(structure, int(seed))
+            rng = Random(int(seed))
+            clean = draw_clean_instances(structure, rng)
+            plan = draw_conflict_plan(structure, clean, rng)
         else:
             raise SpecError("supply exactly one of --seed and --clean-instances")
-        digests = write_organisation(out, ontology, clean)
+        digests = write_organisation(out, ontology, clean, plan)
     except ValueError as exc:
         raise SpecError(scrub_error(str(exc))) from None
     if json_output:
