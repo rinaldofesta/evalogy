@@ -56,8 +56,10 @@ def test_real_borea_lookup(named_suite, tmp_path, read, answer, accurate):
     listing = next(msg for msg in sample.messages if msg.role == "tool" and msg.function == "list_records")
     assert alder["id"] in json.loads(listing.text)
     prompt = next(msg.text for msg in sample.messages if msg.role == "system")
-    assert RECORDS.prompt_blurb + DOCUMENTS.prompt_blurb + _SCAFFOLD_REFUSE_BASELINE + _SCAFFOLD_CONTRACT in prompt
-    for text in ["binding", "docs_get_file", "authoritative", "most recent", "erp", "crm", "payment terms", "day rate"]:
+    assert (RECORDS.prompt_blurb + DOCUMENTS.prompt_blurb
+            + "The sources are: structured records: crm, erp; documents: handbook. "
+            + _SCAFFOLD_REFUSE_BASELINE + _SCAFFOLD_CONTRACT) in prompt
+    for text in ["binding", "docs_get_file", "authoritative", "most recent", "payment terms", "day rate"]:
         assert not re.search(rf"\b{text}\b", prompt.lower())
     assert "list_documents" in prompt and "read_document" in prompt
 

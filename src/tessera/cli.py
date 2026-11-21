@@ -463,6 +463,7 @@ def ontology_generate(
     try:
         ontology = load_ontology(path)
         structure = ontology.structure
+        salt = None
         plan = None
         if conflict_plan is not None:
             if clean_instances is None or seed is not None:
@@ -474,9 +475,10 @@ def ontology_generate(
             rng = Random(int(seed))
             clean = draw_clean_instances(structure, rng)
             plan = draw_conflict_plan(structure, clean, rng)
+            salt = rng.getrandbits(256).to_bytes(32, "big").hex()
         else:
             raise SpecError("supply exactly one of --seed and --clean-instances")
-        digests = write_organisation(out, ontology, clean, plan)
+        digests = write_organisation(out, ontology, clean, plan, salt=salt)
     except ValueError as exc:
         raise SpecError(scrub_error(str(exc))) from None
     if json_output:

@@ -158,7 +158,13 @@ def _compiled_org(blueprint: Blueprint):
 
 def _prompt_for(blueprint: Blueprint, scaffold: str) -> str:
     if blueprint.derivation is not None:
-        return _system_prompt(blueprint) + _SCAFFOLD_REFUSE_BASELINE + _SCAFFOLD_CONTRACT
+        groups = []
+        for silo, label in (("records", "structured records"), ("documents", "documents")):
+            sources = sorted({c.source for c in blueprint.claims if c.silo == silo and c.source is not None})
+            if sources:
+                groups.append(f"{label}: {', '.join(sources)}")
+        inventory = "The sources are: " + "; ".join(groups) + ". "
+        return _system_prompt(blueprint) + inventory + _SCAFFOLD_REFUSE_BASELINE + _SCAFFOLD_CONTRACT
     try:
         return _SCAFFOLDS[scaffold]
     except KeyError:

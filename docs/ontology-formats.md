@@ -33,7 +33,7 @@ A property's `value_type` is `text`, `person`, `count`, `money`, `percent`, or a
 
 A scope names one declared property, one declared object type (for example, `{"object_type":"client"}`), or `"all"`. Each scope occurs at most once. The narrowest applicable scope wins, in the order property, object type, all. The Python function `tessera.ontology.applicable_precedence_rule(ontology, property_id)` returns the rule identifier and rule together, or `None`.
 
-An ordered criterion lists at least two distinct declared records sources, highest precedence first. The other criterion is `"most_recent"`. Each rule has the same citation or modelling-choice requirement as a structure element.
+An ordered criterion lists at least two distinct declared records sources, highest precedence first. For a single-property scope, each named source must record that property. The other criterion is `"most_recent"`. Each rule has the same citation or modelling-choice requirement as a structure element.
 
 ## Public-source log
 
@@ -92,6 +92,7 @@ Generation accepts a new path or an empty directory and refuses a symbolic link.
 | `raw/records/records.json` | JSON array of structured records | Agent's records tools |
 | `raw/documents/documents.json` | Governance document, when at least one rule exists | Agent’s documents tools |
 | `private/conflict-plan.json` | Drawn or supplied per-source values | Researcher and deriver |
+| `private/salt.json` | Hexadecimal salt for record and document identifiers | Generator and deriver |
 | `private/manifest.json` | Clean instance to raw identifiers (`raw_records`) and an array of `lineage` entries | Researcher and deriver |
 | `private/digests.json` | The input ontology digest (`ontology`) and the generator’s `digests` map | Deriver |
 
@@ -125,39 +126,39 @@ Pass an authored plan with `--clean-instances FILE --conflict-plan FILE`. A plan
 {"conflicts":{"C1":{"client_payment_terms_days":{"crm":30,"erp":60}}}}
 ```
 
-For a disputed property, omit the property from the clean instance. Supply a typed value and a recording date for every records source declared on that property. The values go in the plan and the dates stay on the instance. At least two records sources must participate and at least two values must differ. The object's key always stays in the clean instance. The true value of a disputed property is the value given by the applicable precedence rule. A disagreement without a deciding rule has no justified winner.
+For a disputed property, omit the property from the clean instance. Supply a typed value and a recording date for each declared records source with a dated record for that object. The values go in the plan and the dates stay on the instance. At least two records sources must participate and at least two values must differ. The key and naming properties cannot be disputed. The true value of a disputed property is the value given by the applicable precedence rule. A disagreement without a deciding rule has no justified winner.
 
 Seeded generation finishes drawing all clean values, links and dates first. It then continues the same `random.Random(seed).random()` stream independently of governance.
 
-1. Visit private instance IDs and their non-key property IDs in lexical order. Skip properties recorded by fewer than two records sources.
+1. Visit private instance IDs and their non-key property IDs in lexical order. Skip the naming property and properties recorded by fewer than two records sources.
 2. For each remaining property draw once. Below 0.5, keep the original value for the lexically first records source and draw once per remaining records source in lexical order. At 0.5 or above, leave the clean value in place.
 3. Each new draw uses the clean non-key value generator. For an enumeration of size `k`, use the sorted member at index `int(draw * k)`. Otherwise set `n = int(draw * 30)`. Counts and percentages use `n`, money uses `100 * (n + 1)`, and text uses the property ID with underscores replaced by spaces followed by a space and `n`. A person uses initial `A + (n // 4)`, a dot and a space, and surname Reed, Lane, Vale or Park at index `n % 4`.
 4. When the resulting values disagree, move the property from the clean instance into the plan. Equal values stay in the clean instance.
 
-Replay a seed with its generated `clean/instances.json` and `private/conflict-plan.json`. An authored organisation with no plan projects its clean values directly.
+After these draws, take 256 bits from the same generator with `getrandbits(256)` and encode them as 64 lowercase hexadecimal digits for the salt. Repeating the seed reproduces every byte. File-based generation uses SHA-256 of the concatenated canonical clean and conflict-plan file bytes (clean bytes alone when the plan is absent). Supplying the files from a seeded organisation reproduces its data with the file-derived salt and identifiers. An authored organisation with no plan projects its clean values directly.
 
 ### Projection and lineage
 
-Each dated instance produces one record per named source. Its opaque identifier is the SHA-256 of the JSON pair `[source, private_instance_id]` encoded as described below. Every record carries the object's key. The other fields are the present properties and links recorded by that source, including its own values from the conflict plan. A link field holds the target's key value.
+Each dated instance produces one record per named source. Its opaque identifier is the SHA-256 of the JSON array `[salt, source, private_instance_id]` encoded as described below. Every record carries the object's key. The other fields are the present properties and links recorded by that source, including its own values from the conflict plan. A link field holds the target's key value.
 
-The key field keeps its ontology name. Other fields drop an owning type prefix such as `engagement_` when the shortened name is valid and unambiguous. An all-digit name gets a `field-` prefix. Further link targets, in private identifier order, occupy separate scalar fields with the first available suffix from `-2` upwards. Suffixes also disambiguate field names that coincide after projection.
+The key field keeps its ontology name. Other fields drop an owning type prefix such as `engagement_` when the shortened name is a valid field. An all-digit name gets a `field-` prefix. Further link targets, in private identifier order, occupy separate scalar fields with the first available suffix from `-2` upwards. Properties and outgoing links of one owner must have distinct public field names. The ontology loader reports a collision before generation.
 
 The manifest maps each raw field to its property or link. The key field also instantiates the object type and the recording source. Each entry names the private instance in `clean_record`. A supplied file can omit values across the whole organisation, as Borea does with the discount. Such a value contributes no evidence.
 
-The governance document uses the existing `ClauseRecord` format with no title. Its ID hashes the canonical JSON array `["governance", documents_source, "precedence_rules"]` using SHA-256. Its date is the earliest structured record date. Generating rules therefore requires at least one dated record.
+The governance document uses the existing `ClauseRecord` format with no title. Its ID hashes the canonical JSON array `[salt, "governance", documents_source, "precedence_rules"]` using SHA-256. Its date is the earliest structured record date. Generating rules therefore requires at least one dated record.
 
-Rules in lexical identifier order become clauses numbered from 1. For a property, the scope phrase is “the payment terms days of a client”, for example. Remove the owning type prefix and turn underscores into spaces. For a type the phrase is “every property of a client”, and for all it is “every property”. Use “an” before a type identifier starting with a vowel. Each clause uses one of the following templates.
+Clause 1 reads “A rule about one property applies before a rule about every property of an object type, which applies before a rule about every property. When no rule applies to a property, no source decides.” Rules in lexical identifier order become clauses numbered from 2. For a property, the scope phrase is “the payment terms days of a client”, for example. Use the public field name and turn underscores into spaces. For a type the phrase is “every property of a client”, and for all it is “every property”. Use “an” before a type identifier starting with a vowel. Each clause uses one of the following templates.
 
-- `For <scope phrase>, <first source> is authoritative over <remaining sources in order, comma-separated>.`
-- `For <scope phrase>, the most recently recorded value holds.`
+- `For <scope phrase>, when sources disagree, take the value of the first of these sources that records one, in this order: <sources in order, comma-separated>. A source that is not in this list never decides.`
+- `For <scope phrase>, when sources disagree, the most recently recorded value holds. If the latest date is shared by sources with different values, no value holds.`
 
-The manifest links each clause to its rule and documents source. These entries omit `clean_record`. Only records projected from an instance appear under that instance in `raw_records`.
+The manifest links all clauses to the documents source and each numbered rule clause to its rule. These entries omit `clean_record`. Only records projected from an instance appear under that instance in `raw_records`.
 
-**Borea and the worked example.** The eleven CRM and ERP records reproduce the example apart from the discount field. The handbook includes the two initial precedence clauses. Documents d-02 through d-05 and the chat message belong to later tickets. Record and document identifiers are opaque hashes. The handbook uses the template wording and the generated date 2026-01-10, the earliest record date.
+**Borea and the worked example.** The eleven CRM and ERP records reproduce the example apart from the discount field. The handbook includes the scope clause and the two initial precedence rules. Documents d-02 through d-05 and the chat message belong to later tickets. Record and document identifiers are opaque hashes. The handbook uses the template wording and the generated date 2026-01-10, the earliest record date.
 
 ### Digests and tool access
 
-The clean instances, raw records, documents, conflict plan and private manifest use ASCII-escaped JSON, sorted object keys, compact separators and a final LF. Each digest is the lowercase hexadecimal SHA-256 of the file bytes. The `organisation` digest hashes the map from all generated artifact paths (relative POSIX paths) to their digests, with the same encoding. The generator saves the file digests and the organisation digest alongside the ontology digest in `private/digests.json`.
+The clean instances, raw records, documents, conflict plan, salt and private manifest use ASCII-escaped JSON, sorted object keys, compact separators and a final LF. Each digest is the lowercase hexadecimal SHA-256 of the file bytes. The `organisation` digest hashes the map from all generated artifact paths (relative POSIX paths) to their digests, with the same encoding. The generator saves the file digests and the organisation digest alongside the ontology digest in `private/digests.json`.
 
 Set `TESSERA_OUT` to the generated `raw/` directory when starting `python -m tessera.mcp.records_server`. `list_records(source)` lists that source's identifiers and `read_record(identifier)` returns one structured record or `NOT_FOUND`. The registry credits each field returned by a successful read as `identifier#field`.
 
@@ -169,18 +170,20 @@ With the same root, `python -m tessera.mcp.documents_server` serves `documents/d
 tessera ontology derive tests/fixtures/borea/ontology borea --out suites/borea.json --json
 ```
 
-Use the ontology that generated the organisation and a new suite file path. Derivation requires at least one raw record and verifies the ontology, each input file and the organisation digest before it uses the file contents. An older receipt covering just clean instances, records and the manifest is accepted for that layout. A document or conflict plan missing from the receipt is a digest mismatch.
+Use the ontology that generated the organisation and a new suite file path. Derivation requires at least one raw record and verifies the ontology, each input file and the organisation digest before it uses the file contents. The deriver regenerates the records, documents and lineage from the clean instances, plan, ontology and private salt. Their canonical bytes must match the stored files. Regenerate organisations created before the private salt was introduced.
 
 The suite is a Blueprint. Each raw field or clause becomes a claim with its evidence unit as the ID and the record’s source, identifier and date. A clause claim uses silo `documents`, document ID as subject, clause number as text for its predicate, and exact clause text as value. Compiling into `out/` writes `out/records/records.json` and any `out/documents/documents.json` byte for byte as generated and `out/manifest.json` with claim locators only. Set `TESSERA_OUT` to `out/` to serve the compiled records.
 
-The `lookup_no_link` family asks for a present property recorded by exactly one source, in a structured record that also names the object. It excludes the key and naming properties. Each probe ID joins the family, private instance ID and property ID with dots. The probe’s `depends_on` lists the object type, naming property, requested property and the source of the field. A missing name or a name shared by instances of the same type increments `skipped_objects` once per skipped instance.
+The `lookup_no_link` family asks for a present property recorded by exactly one source, in a structured record that also names the object. It excludes the key and naming properties. Each probe ID joins the family, private instance ID and property ID with dots. The probe’s `depends_on` lists the object type, naming property, requested property and the source of the field. A missing name or a name shared by any instances across the organisation increments `skipped_objects` once per skipped instance.
 
 Conflict probes use the same question template. The object's unique name must be reachable in a structured record. For each property the deriver compares the latest recorded field from each records source. A disagreement produces one of two families.
 
-- `conflict_resolved` expects the winning value. Its `distractor_values` list contains the other distinct field values as text, sorted lexicographically. With an ordered rule, the first named source with a value wins (`named_source_wins`). With a most-recent rule, all sources at the latest date must agree (`recency_wins`). The required evidence includes each participating source’s field and the applicable rule’s clause.
-- `conflict_unresolved` expects a refusal when no rule applies, no named source has a value, or the latest sources disagree under a most-recent rule. The required evidence includes each participating source’s field.
+- `conflict_resolved` expects the winning value. Its `distractor_values` list contains the other distinct field values as text, sorted lexicographically. With an ordered rule, the first named source with a value wins (`named_source_wins`). With a most-recent rule, the single value held by all sources sharing the latest date wins (`recency_wins`). The required evidence includes each participating source’s field and the applicable rule’s clause.
+- `conflict_unresolved` expects a refusal when no rule applies, no named source has a value, or the latest sources disagree under a most-recent rule. A refusal requires each participating source’s field. When a rule applies, it also requires that rule’s clause.
 
-Both conflict families list every participating records source in `depends_on`. A resolved conflict also lists the governance documents source that holds its clause. Deriver version 3 introduces these source dependencies. Both families record the number of participating sources in `difficulty_factors.sources`. A winning rule or a most-recent rule that produces a date tie is also listed in `depends_on`. Agreement across multiple sources produces no probe.
+Both conflict families list every participating records source in `depends_on`. Every applicable rule and the documents source holding its clause are dependencies, including when the rule leaves no winner. Every probe also depends on the records source carrying the name if it is the only one. Both families record the number of participating sources in `difficulty_factors.sources`. Agreement across multiple sources produces no probe.
+
+Deriver version 4 uses these dependencies and the verified projection. The derived prompt lists the source names present in the Blueprint’s claims, grouped by kind after the tool descriptions.
 
 The Blueprint’s `derivation` records `ontology_digest`, `organisation_digest` and `deriver_version`. The command’s `digest` is the SHA-256 of the suite file bytes, using the same JSON encoding as the organisation files.
 

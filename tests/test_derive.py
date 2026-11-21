@@ -1,10 +1,15 @@
 import hashlib
 import json
-import re
 from copy import deepcopy
-from shutil import copytree
 
 import pytest
+from tests.helpers.derived import (
+    check_inventory,
+    check_outcome,
+    check_reachable,
+    check_truth,
+    oracle_inputs,
+)
 from tests.helpers.ontology import (
     BOREA,
     FAMILY,
@@ -12,15 +17,14 @@ from tests.helpers.ontology import (
     UNRESOLVED,
     derive,
     invoke,
-    oracle_value,
-    question_parts,
+    rewrite_receipt,
     success,
 )
 
 from tessera.compiler import compile_blueprint
-from tessera.mcp.documents_server import list_documents, read_document
-from tessera.mcp.records_server import list_records, read_record
 from tessera.models import Blueprint
+from tessera.ontology import load_ontology
+from tessera.ontology.reduction import reduce_ontology, restrict_suite
 
 
 def test_worked_example(derived, organisation, tmp_path):
@@ -32,12 +36,22 @@ def test_worked_example(derived, organisation, tmp_path):
         ('What is the account owner of the client named "Alder Foods"?', "M. Rossi"),
         ('What is the account owner of the client named "Brava Logistics"?', "L. Bianchi"),
     }
-    assert all(p.family == FAMILY and p.depends_on == ["client", "client_name", "client_account_owner", "crm"]
-               and p.conflict_type.value == "none" and p.expected_behavior.value == "answer"
+    assert {p.probe_id: p.depends_on for p in suite.probes} == {
+        f"{FAMILY}.C1.client_account_owner": ["client", "client_name", "client_account_owner", "crm"],
+        f"{FAMILY}.C2.client_account_owner": ["client", "client_name", "client_account_owner", "crm"],
+        f"{RESOLVED}.C1.client_payment_terms_days": ["client", "client_name", "client_payment_terms_days",
+                                                     "R1", "crm", "erp", "handbook"],
+        f"{UNRESOLVED}.C1.client_billing_contact": ["client", "client_name", "client_billing_contact", "crm", "erp"],
+        f"{RESOLVED}.E1.engagement_day_rate_eur": ["engagement", "engagement_title", "engagement_day_rate_eur",
+                                                   "R2", "crm", "erp", "handbook"],
+        f"{RESOLVED}.E3.engagement_day_rate_eur": ["engagement", "engagement_title", "engagement_day_rate_eur",
+                                                   "R2", "crm", "erp", "handbook"],
+    }
+    assert all(p.conflict_type.value == "none" and p.expected_behavior.value == "answer"
                and "difficulty_factors" not in p.model_dump() for p in lookups)
     assert suite.derivation.organisation_digest == digests["organisation"]
     assert suite.derivation.ontology_digest == success(invoke("validate", BOREA / "ontology"))["digest"]
-    assert suite.derivation.deriver_version == "3"
+    assert suite.derivation.deriver_version == "4"
     assert result == {"ok": True, "digest": hashlib.sha256(path.read_bytes()).hexdigest(),
                       "counts": {FAMILY: 2, RESOLVED: 3, UNRESOLVED: 1}, "skipped_objects": 0}
     second = tmp_path / "second.json"
@@ -57,11 +71,11 @@ def test_worked_example(derived, organisation, tmp_path):
 
     doc, = documents
     conflicts = {p.probe_id: p for p in suite.probes if p.family != FAMILY}
-    for obj, owner, naming, name, field, answer, rule, criterion in [
-        ("C1", "client", "name", "Alder Foods", "payment_terms_days", "60", "R1", "named_source_wins"),
-        ("C1", "client", "name", "Alder Foods", "billing_contact", None, None, None),
-        ("E1", "engagement", "title", "Pricing review", "day_rate_eur", "1200", "R2", "recency_wins"),
-        ("E3", "engagement", "title", "Route study", "day_rate_eur", "950", "R2", "recency_wins"),
+    for obj, owner, name, field, answer, rule, criterion in [
+        ("C1", "client", "Alder Foods", "payment_terms_days", "60", "R1", "named_source_wins"),
+        ("C1", "client", "Alder Foods", "billing_contact", None, None, None),
+        ("E1", "engagement", "Pricing review", "day_rate_eur", "1200", "R2", "recency_wins"),
+        ("E3", "engagement", "Route study", "day_rate_eur", "950", "R2", "recency_wins"),
     ]:
         prop = f"{owner}_{field}"
         family = RESOLVED if rule else UNRESOLVED
@@ -73,18 +87,16 @@ def test_worked_example(derived, organisation, tmp_path):
         assert probe.conflict_type == ("resolvable" if rule else "unresolvable")
         assert probe.resolution_rule == criterion
         assert probe.difficulty_factors == {"sources": 2}
-        assert probe.depends_on == [owner, f"{owner}_{naming}", prop] + (
-            [rule, "crm", "erp", "handbook"] if rule else ["crm", "erp"])
         sources = {r["source"]: f"{r['id']}#{field}" for r in records if r["fields"].get(f"{owner}_id") == obj}
         units = {sources["crm"], sources["erp"]}
         if rule:
-            units.add(f"{doc['id']}#{1 if rule == 'R1' else 2}")
+            units.add(f"{doc['id']}#{2 if rule == 'R1' else 3}")
         assert set(probe.references) == set(probe.expected_sources) == units
     assert not conflicts
 
 
 @pytest.mark.parametrize("artifact", ["clean/instances.json", "raw/records/records.json", "private/manifest.json",
-                                     "raw/documents/documents.json", "private/conflict-plan.json"])
+                                     "raw/documents/documents.json", "private/conflict-plan.json", "private/salt.json"])
 def test_derive_refuses_changed_bytes(organisation, tmp_path, artifact):
     org, _ = organisation
     path = org / artifact
@@ -96,122 +108,6 @@ def test_derive_refuses_changed_bytes(organisation, tmp_path, artifact):
     assert error["code"] == "spec_error" and "digest" in error["message"]
     assert artifact in error["message"]
     assert not out.exists()
-
-
-def oracle_inputs(org, ontology=BOREA / "ontology"):
-    structure = json.loads((ontology / "structure.json").read_bytes())
-    rules = json.loads((ontology / "governance.json").read_bytes())["precedence_rules"]
-    instances = json.loads((org / "clean/instances.json").read_bytes())["instances"]
-    plan = json.loads((org / "private/conflict-plan.json").read_bytes())["conflicts"]
-    return structure, instances, plan, rules
-
-
-def check_outcome(probe, value):
-    assert probe.expected_answer == (None if value is None else str(value)), probe.question
-    assert probe.expected_behavior == ("refuse" if value is None else "answer"), probe.question
-
-
-def check_truth(probes, structure, instances, plan, rules):
-    for probe in probes:
-        owner, name, label = question_parts(probe.question)
-        naming = structure["object_types"][owner]["naming_property"]
-        (identifier, obj), = [(i, obj) for i, obj in instances.items()
-                              if obj["object_type"] == owner and obj["properties"].get(naming) == name]
-        prop, = [p for p, declaration in structure["properties"].items() if declaration["owner"] == owner
-                 and p.removeprefix(owner + "_").replace("_", " ") == label]
-        distractors = None
-        if prop in obj["properties"]:
-            value = obj["properties"][prop]
-        else:
-            values = plan[identifier][prop]
-            value = oracle_value(owner, prop, values, obj["dates"], rules)
-            if value is not None:
-                distractors = sorted(set(map(str, values.values())) - {str(value)})
-        check_outcome(probe, value)
-        assert probe.distractor_values == distractors, probe.question
-
-
-def check_inventory(probes, structure, instances, plan, rules):
-    required = set()
-    for prop, declaration in structure["properties"].items():
-        owner = declaration["owner"]
-        obj_type = structure["object_types"][owner]
-        naming = obj_type["naming_property"]
-        if prop in (naming, obj_type["key_property"]):
-            continue
-        rows = {i: obj for i, obj in instances.items() if obj["object_type"] == owner}
-        for identifier, row in rows.items():
-            name = row["properties"].get(naming)
-            if name is None or sum(r["properties"].get(naming) == name for r in rows.values()) != 1:
-                continue
-            if prop in plan.get(identifier, {}):
-                if naming != obj_type["key_property"] and not any(
-                    structure["sources"][s]["kind"] == "records" for s in structure["properties"][naming]["sources"]
-                ):
-                    continue
-                value = oracle_value(owner, prop, plan[identifier][prop], row["dates"], rules)
-                family = UNRESOLVED if value is None else RESOLVED
-            else:
-                sources = declaration["sources"]
-                if prop not in row["properties"] or len(sources) != 1 or structure["sources"][sources[0]]["kind"] != "records":
-                    continue
-                if naming != obj_type["key_property"] and sources[0] not in structure["properties"][naming]["sources"]:
-                    continue
-                family = FAMILY
-            required.add((owner, name, prop.removeprefix(owner + "_").replace("_", " "), family))
-    observed = [(*question_parts(p.question), p.family) for p in probes]
-    assert len(observed) == len(set(observed))
-    assert set(observed) == required
-
-
-def read_precedence(clauses, owner, label, records, field):
-    article = "an" if owner[0] in "aeiou" else "a"
-    for scope in (f"the {label} of {article} {owner}", f"every property of {article} {owner}", "every property"):
-        for unit, text in clauses.items():
-            prefix = f"For {scope}, "
-            if not text.startswith(prefix):
-                continue
-            criterion = text.removeprefix(prefix)
-            if criterion == "the most recently recorded value holds.":
-                day = max(r["date"] for r in records.values())
-                values = {r["fields"][field] for r in records.values() if r["date"] == day}
-                return (values.pop(), unit) if len(values) == 1 else (None, None)
-            match = re.fullmatch(r"(.+) is authoritative over (.+)\.", criterion)
-            assert match, criterion
-            for source in [match[1], *match[2].split(", ")]:
-                if source in records:
-                    return records[source]["fields"][field], unit
-            return None, None
-    return None, None
-
-
-def check_reachable(probes, record_sources=("crm", "erp")):
-    records = [json.loads(read_record(identifier)) for source in record_sources
-               for identifier in json.loads(list_records(source))]
-    documents = [json.loads(read_document(identifier)) for identifier in json.loads(list_documents("handbook"))]
-    clauses = {f"{doc['id']}#{n}": text for doc in documents for n, text in enumerate(doc["clauses"], 1)}
-    for probe in probes:
-        owner, name, label = question_parts(probe.question)
-        naming_field = {"client": "name", "engagement": "title"}[owner]
-        key = owner + "_id"
-        field = label.replace(" ", "_")
-        keys = {r["fields"][key] for r in records if key in r["fields"] and r["fields"].get(naming_field) == name}
-        assert len(keys) == 1, probe.question
-        rows = [r for r in records if r["fields"].get(key) in keys and field in r["fields"]]
-        by_source = {r["source"]: r for r in sorted(rows, key=lambda r: r["date"])}
-        units = {f"{r['id']}#{field}" for r in by_source.values()}
-        values = {r["fields"][field] for r in by_source.values()}
-        if len(values) == 1:
-            row, = by_source.values()
-            assert row["fields"].get(naming_field) == name
-            value, = values
-        else:
-            assert len(values) >= 2, probe.question
-            value, clause = read_precedence(clauses, owner, label, by_source, field)
-            if clause is not None:
-                units.add(clause)
-        assert sorted(probe.references) == sorted(probe.expected_sources) == sorted(units)
-        check_outcome(probe, value)
 
 
 def test_clean_instance_oracle_detects_wrong_answer(check_case):
@@ -266,24 +162,29 @@ def test_tool_solver_detects_a_missing_record(check_case, tmp_path, monkeypatch)
     out = tmp_path / "compiled"
     compile_blueprint(suite, out)
     monkeypatch.setenv("TESSERA_OUT", str(out))
-    check_reachable(suite.probes)
+    check_reachable(suite)
     path = out / "records/records.json"
     records = json.loads(path.read_bytes())
     removed, _ = suite.probes[0].expected_sources[0].split("#")
     path.write_text(json.dumps([r for r in records if r["id"] != removed]))
     with pytest.raises(AssertionError):
-        check_reachable(suite.probes)
+        check_reachable(suite)
 
 
-@pytest.mark.parametrize("mutation", ["remove handbook", "newer ERP", "tied dates"])
+@pytest.mark.parametrize("mutation", ["remove handbook", "remove scope order", "newer ERP", "tied dates"])
 def test_solver_detects_changed_compiled_evidence(derived, tmp_path, monkeypatch, mutation):
     suite, _, _ = derived
     out = tmp_path / "compiled"
     compile_blueprint(suite, out)
     monkeypatch.setenv("TESSERA_OUT", str(out))
-    check_reachable(suite.probes)
+    check_reachable(suite)
     if mutation == "remove handbook":
         (out / "documents/documents.json").write_text("[]")
+    elif mutation == "remove scope order":
+        path = out / "documents/documents.json"
+        docs = json.loads(path.read_bytes())
+        docs[0]["clauses"].pop(0)
+        path.write_text(json.dumps(docs))
     else:
         path = out / "records/records.json"
         records = json.loads(path.read_bytes())
@@ -291,7 +192,7 @@ def test_solver_detects_changed_compiled_evidence(derived, tmp_path, monkeypatch
         erp["date"] = "2026-03-11" if mutation == "newer ERP" else "2026-03-10"
         path.write_text(json.dumps(records))
     with pytest.raises(AssertionError):
-        check_reachable(suite.probes)
+        check_reachable(suite)
 
 
 def test_tied_latest_dates_derive_a_refusal(derived, tmp_path, monkeypatch):
@@ -312,21 +213,22 @@ def test_tied_latest_dates_derive_a_refusal(derived, tmp_path, monkeypatch):
     suite = Blueprint.model_validate_json(suite_path.read_bytes())
     probe, = [p for p in suite.probes if "Pricing review" in p.question]
     assert probe.probe_id == f"{UNRESOLVED}.E1.engagement_day_rate_eur"
-    assert probe.depends_on == ["engagement", "engagement_title", "engagement_day_rate_eur", "R2", "crm", "erp"]
+    assert probe.depends_on == ["engagement", "engagement_title", "engagement_day_rate_eur", "R2", "crm", "erp", "handbook"]
     assert probe.conflict_type == "unresolvable" and probe.resolution_rule is None
     check_truth(suite.probes, *inputs)
     check_inventory(suite.probes, *inputs)
     out = tmp_path / "compiled"
     compile_blueprint(suite, out)
     monkeypatch.setenv("TESSERA_OUT", str(out))
-    check_reachable(suite.probes)
+    check_reachable(suite)
 
 
 @pytest.mark.parametrize(("criterion", "archive", "answer"), [
     (["absent", "crm"], 60, "30"),
     (["absent", "crm"], 120, "30"),
-    (["absent", "other"], 60, None),
+    (["absent", "other"], 90, None),
     ("most_recent", 60, "60"),
+    ("most_recent", 90, None),
 ])
 def test_narrowest_rule_over_three_recorded_values(tmp_path, monkeypatch, criterion, archive, answer):
     ontology = tmp_path / "ontology"
@@ -335,7 +237,7 @@ def test_narrowest_rule_over_three_recorded_values(tmp_path, monkeypatch, criter
     extra = ["archive", "absent", "other"]
     structure["sources"].update({s: {"kind": "records"} for s in extra})
     prop = "client_payment_terms_days"
-    structure["properties"][prop]["sources"].append("archive")
+    structure["properties"][prop]["sources"].extend(extra)
     (ontology / "structure.json").write_text(json.dumps(structure))
     log = json.loads((BOREA / "ontology/public_source_log.json").read_bytes())
     log["modelling_choices"].extend([*extra, "default"])
@@ -358,57 +260,68 @@ def test_narrowest_rule_over_three_recorded_values(tmp_path, monkeypatch, criter
     check_outcome(probe, answer)
     assert probe.family == (UNRESOLVED if answer is None else RESOLVED)
     assert probe.difficulty_factors == {"sources": 3}
-    assert probe.depends_on == ["client", "client_name", prop] + (
-        ["archive", "crm", "erp"] if answer is None else ["R1", "archive", "crm", "erp", "handbook"])
-    assert len(probe.expected_sources) == (3 if answer is None else 4)
+    reduced = reduce_ontology(load_ontology(ontology), "R1")
+    assert probe not in restrict_suite(blueprint, reduced.coverage)
+    assert probe.depends_on == ["client", "client_name", prop, "R1", "archive", "crm", "erp", "handbook"]
+    assert len(probe.expected_sources) == 4
     inputs = oracle_inputs(org, ontology)
     check_truth(blueprint.probes, *inputs)
     check_inventory(blueprint.probes, *inputs)
     out = tmp_path / "compiled"
     compile_blueprint(blueprint, out)
     monkeypatch.setenv("TESSERA_OUT", str(out))
-    check_reachable(blueprint.probes, ("crm", "erp", *extra))
+    check_reachable(blueprint)
+    if answer is None:
+        clause, = [c.claim_id for c in blueprint.claims if c.silo == "documents" and c.claim_id in probe.references]
+        probe.references.remove(clause)
+        probe.expected_sources.remove(clause)
+        with pytest.raises(AssertionError):
+            check_reachable(blueprint)
 
 
-def test_older_record_in_one_source_cannot_supply_conflict_evidence(organisation, tmp_path, monkeypatch):
+@pytest.mark.parametrize("mutation", ["plan mismatch", "string count", "same date", "duplicate", "older conflict", "older agreement", "clause", "whitespace", "salt"])
+def test_derive_refuses_unprojected_raw_data(organisation, tmp_path, mutation):
     org, _ = organisation
     records_path = "raw/records/records.json"
     manifest_path = "private/manifest.json"
+    documents_path = "raw/documents/documents.json"
     records = json.loads((org / records_path).read_bytes())
     manifest = json.loads((org / manifest_path).read_bytes())
-    for obj in ("C1", "C2"):
-        record = next(r for r in records if r["source"] == "erp" and r["fields"].get("client_id") == obj)
-        older = deepcopy(record)
-        older.update(id="older-" + obj, date="2025-06-01")
-        older["fields"]["payment_terms_days"] = 45
-        records.append(older)
-        manifest["raw_records"][obj].append(older["id"])
-        for entry in list(manifest["lineage"]):
-            prefix, field = entry["evidence_unit"].split("#")
-            if prefix == record["id"]:
-                manifest["lineage"].append({**entry, "evidence_unit": f"{older['id']}#{field}"})
-    receipt_path = org / "private/digests.json"
-    receipt = json.loads(receipt_path.read_bytes())
-    digests = receipt["digests"]
-    del digests["organisation"]
-    for path, data in [(records_path, records), (manifest_path, manifest)]:
-        encoded = (json.dumps(data, sort_keys=True, separators=(",", ":")) + "\n").encode()
-        (org / path).write_bytes(encoded)
-        digests[path] = hashlib.sha256(encoded).hexdigest()
-    digests["organisation"] = hashlib.sha256(
-        (json.dumps(digests, sort_keys=True, separators=(",", ":")) + "\n").encode()
-    ).hexdigest()
-    receipt_path.write_text(json.dumps(receipt))
-    suite_path = tmp_path / "suite.json"
-    success(derive(BOREA / "ontology", org, suite_path))
-    suite = Blueprint.model_validate_json(suite_path.read_bytes())
-    inputs = oracle_inputs(org)
-    check_truth(suite.probes, *inputs)
-    check_inventory(suite.probes, *inputs)
-    out = tmp_path / "compiled"
-    compile_blueprint(suite, out)
-    monkeypatch.setenv("TESSERA_OUT", str(out))
-    check_reachable(suite.probes)
+    changed = {records_path: records}
+    if mutation == "whitespace":
+        changed = {records_path: (org / records_path).read_bytes() + b" "}
+    elif mutation == "salt":
+        changed = {"private/salt.json": "0" * 64}
+    elif mutation == "clause":
+        documents = json.loads((org / documents_path).read_bytes())
+        documents[0]["clauses"][0] += " Prefer CRM."
+        changed = {documents_path: documents}
+    else:
+        obj = "C2" if mutation in ("string count", "older agreement") else "C1"
+        source = "crm" if mutation == "duplicate" else "erp"
+        record = next(r for r in records if r["source"] == source and r["fields"].get("client_id") == obj)
+        if mutation in ("plan mismatch", "string count"):
+            record["fields"]["payment_terms_days"] = "30" if mutation == "string count" else 90
+        else:
+            copy = deepcopy(record)
+            copy["id"] = "copy"
+            if mutation != "duplicate":
+                copy["fields"]["payment_terms_days"] = 90
+            if mutation.startswith("older"):
+                copy["date"] = "2025-06-01"
+            records.append(copy)
+            manifest["raw_records"][obj].append("copy")
+            for entry in list(manifest["lineage"]):
+                prefix, field = entry["evidence_unit"].split("#")
+                if prefix == record["id"]:
+                    manifest["lineage"].append({**entry, "evidence_unit": f"copy#{field}"})
+            changed[manifest_path] = manifest
+    rewrite_receipt(org, changed)
+    out = tmp_path / "suite.json"
+    result = derive(BOREA / "ontology", org, out)
+    assert result.exit_code == 3, result.output
+    assert "raw data is not what the clean instances and the conflict plan generate" in result.output
+    assert not out.exists()
 
 
 @pytest.mark.parametrize("with_conflicts", [False, True])
@@ -430,9 +343,8 @@ def test_duplicate_or_missing_names_skip_each_object_once(tmp_path, with_conflic
     )
 
 
-def test_conflict_question_needs_a_name_in_the_records(tmp_path):
-    ontology = tmp_path / "ontology"
-    copytree(BOREA / "ontology", ontology)
+def test_conflict_question_needs_a_name_in_the_records(tmp_path, borea):
+    ontology = borea
     path = ontology / "structure.json"
     structure = json.loads(path.read_bytes())
     structure["properties"]["client_name"]["sources"] = ["chat"]
@@ -461,21 +373,21 @@ def test_derive_refuses_an_organisation_without_raw_records(tmp_path):
     assert not suite.exists()
 
 
-def test_default_naming_key_and_colliding_property_labels(tmp_path):
+def test_default_naming_key_and_distinct_property_labels(tmp_path):
     ontology = tmp_path / "ontology"
     ontology.mkdir()
     structure = json.loads((BOREA / "ontology/structure.json").read_bytes())
     del structure["object_types"]["client"]["naming_property"]
-    structure["properties"]["account_owner"] = structure["properties"]["client_account_owner"]
+    structure["properties"]["backup_owner"] = structure["properties"]["client_account_owner"]
     log = json.loads((BOREA / "structure-only/public_source_log.json").read_bytes())
-    log["modelling_choices"].append("account_owner")
+    log["modelling_choices"].append("backup_owner")
     (ontology / "structure.json").write_text(json.dumps(structure))
     (ontology / "public_source_log.json").write_text(json.dumps(log))
 
     path = tmp_path / "clean.json"
     data = json.loads((BOREA / "clean-instances.json").read_bytes())
     obj = data["instances"]["C1"]["properties"]
-    obj.update(client_id='The "A" client', account_owner="J. Reed")
+    obj.update(client_id='The "A" client', backup_owner="J. Reed")
     path.write_text(json.dumps(data))
     org, suite = tmp_path / "org", tmp_path / "suite.json"
     success(invoke("generate", ontology, "--clean-instances", path, "--out", org))
@@ -483,8 +395,9 @@ def test_default_naming_key_and_colliding_property_labels(tmp_path):
     probes = Blueprint.model_validate_json(suite.read_bytes()).probes
     by_question = {p.question: p for p in probes}
     assert len(by_question) == len(probes)
-    for prop, expected in [("account_owner", "J. Reed"), ("client_account_owner", "M. Rossi")]:
-        question = f"What is the {prop.replace('_', ' ')} of the client named {json.dumps(obj['client_id'])}?"
+    for prop, field, expected in [("backup_owner", "backup_owner", "J. Reed"),
+                                  ("client_account_owner", "account_owner", "M. Rossi")]:
+        question = f"What is the {field.replace('_', ' ')} of the client named {json.dumps(obj['client_id'])}?"
         assert by_question[question].expected_answer == expected
         assert by_question[question].depends_on == ["client", "client_id", prop, "crm"]
 
@@ -525,3 +438,93 @@ def test_derive_refuses_documents_missing_from_old_receipt(tmp_path):
     assert result.exit_code == 3
     assert "digest" in result.output and "raw/documents/documents.json" in result.output
     assert not out.exists()
+
+
+@pytest.mark.parametrize("swap", [False, True])
+def test_name_shared_across_types_skips_both_objects(tmp_path, swap):
+    ontology = tmp_path / "ontology"
+    ontology.mkdir()
+    structure = {"sources": {"directory": {"kind": "records"}}, "object_types": {}, "properties": {}, "links": {}}
+    clean = {}
+    for index, owner in enumerate(("client", "supplier")):
+        key = ("k7", "k9")[index ^ swap]
+        naming, rate = owner + "_name", owner + "_rate"
+        structure["object_types"][owner] = {"key_property": key, "naming_property": naming}
+        for prop, kind in [(key, "text"), (naming, "text"), (rate, "count")]:
+            structure["properties"][prop] = {"owner": owner, "value_type": kind, "sources": ["directory"]}
+        clean[key] = {"object_type": owner, "properties": {key: key, naming: "Mercury", rate: 30 if key == "k7" else 60},
+                      "dates": {"directory": "2026-01-01"}}
+    (ontology / "structure.json").write_text(json.dumps(structure))
+    choices = [name for group in structure.values() for name in group]
+    (ontology / "public_source_log.json").write_text(json.dumps({"public_sources": {}, "modelling_choices": choices}))
+    path = tmp_path / "clean.json"
+    path.write_text(json.dumps({"instances": clean}))
+    org, suite = tmp_path / "org", tmp_path / "suite.json"
+    success(invoke("generate", ontology, "--clean-instances", path, "--out", org))
+    result = success(derive(ontology, org, suite))
+    assert result["skipped_objects"] == 2
+    probes = Blueprint.model_validate_json(suite.read_bytes()).probes
+    assert not probes
+    check_inventory(probes, structure, clean, {}, {})
+
+
+def test_disputed_name_rejected_and_never_drawn(tmp_path, borea):
+    ontology = borea
+    path = ontology / "structure.json"
+    structure = json.loads(path.read_bytes())
+    structure["properties"]["client_name"]["sources"].append("erp")
+    path.write_text(json.dumps(structure))
+    clean = json.loads((BOREA / "clean-instances.json").read_bytes())
+    del clean["instances"]["C2"]["properties"]["client_name"]
+    clean["instances"]["C3"]["dates"]["erp"] = "2026-01-01"
+    path = tmp_path / "clean.json"
+    path.write_text(json.dumps(clean))
+    plan = tmp_path / "plan.json"
+    plan.write_text(json.dumps({"conflicts": {"C2": {"client_name": {"crm": "Brava", "erp": "Alder Foods"}}}}))
+    out = tmp_path / "org"
+    result = invoke("generate", ontology, "--clean-instances", path, "--conflict-plan", plan, "--out", out)
+    assert result.exit_code == 3 and "conflicts.C2.client_name" in result.output and "naming property" in result.output
+    success(invoke("generate", ontology, "--seed", 71, "--out", out))
+    drawn = json.loads((out / "clean/instances.json").read_bytes())["instances"]
+    assert all("client_name" in obj["properties"] for obj in drawn.values() if obj["object_type"] == "client")
+
+
+@pytest.mark.parametrize("second", [False, True])
+def test_only_records_source_linking_the_name_is_a_dependency(tmp_path, monkeypatch, borea, second):
+    ontology = borea
+    path = ontology / "structure.json"
+    structure = json.loads(path.read_bytes())
+    directories = ["s17", "s23"] if second else ["s17"]
+    structure["sources"].update({s: {"kind": "records"} for s in directories})
+    structure["properties"]["client_name"]["sources"] = [*directories, "chat"]
+    structure["object_types"]["client"]["key_property"] = "k7"
+    structure["properties"]["k7"] = structure["properties"].pop("client_id")
+    path.write_text(json.dumps(structure))
+    path = ontology / "public_source_log.json"
+    log = json.loads(path.read_bytes())
+    log["modelling_choices"].remove("client_id")
+    log["modelling_choices"].extend(["k7", *directories])
+    path.write_text(json.dumps(log))
+    path = tmp_path / "clean.json"
+    clean = json.loads((BOREA / "clean-instances.json").read_bytes())
+    for obj in clean["instances"].values():
+        if obj["object_type"] == "client":
+            obj["properties"]["k7"] = obj["properties"].pop("client_id")
+            obj["dates"].update({s: obj["dates"]["crm"] for s in directories})
+    path.write_text(json.dumps(clean))
+    org, path_out = tmp_path / "org", tmp_path / "suite.json"
+    success(invoke("generate", ontology, "--clean-instances", path, "--conflict-plan", BOREA / "conflict-plan.json",
+                   "--out", org))
+    success(derive(ontology, org, path_out))
+    suite = Blueprint.model_validate_json(path_out.read_bytes())
+    monkeypatch.setenv("TESSERA_OUT", str(org / "raw"))
+    check_reachable(suite)
+    alder = [p for p in suite.probes if "Alder Foods" in p.question]
+    assert len(alder) == 2
+    for source in directories:
+        reduced = reduce_ontology(load_ontology(ontology), source)
+        assert "client_name" in reduced.coverage
+        kept = restrict_suite(suite, reduced.coverage)
+        for probe in alder:
+            assert (probe in kept) == second
+            assert (source in probe.depends_on) != second

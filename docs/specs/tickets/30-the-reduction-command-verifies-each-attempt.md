@@ -12,4 +12,5 @@
 - [ ] An invalidated sample is refused.
 - [ ] Each attempt is graded again from its stored transcript by the scorer the receipt names, and the result must equal the stored grade; a difference is refused with the probe and attempt.
 - [ ] A receipt with no log digest is refused.
+- [ ] A suite written by an older deriver version is refused with a message that says to derive it again, so every reduction uses the current dependencies.
 - [ ] Each case the review reproduced is a test that fails before the change.

@@ -5,8 +5,6 @@ import hashlib
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from tessera.models import SAFE_NAME
-
 from .formats import (
     Artifact,
     ClauseRecord,
@@ -38,35 +36,19 @@ def _available_field(name: str, used: set[str]) -> str:
     return field
 
 
-def _field_names(structure: Structure, owner: str) -> dict[str, str]:
-    key = structure.object_types[owner].key_property
-    names = {n for n, p in structure.properties.items() if p.owner == owner}
-    names.update(n for n, link in structure.links.items() if link.from_type == owner)
-    used: set[str] = set()
-    fields = {}
-    for name in [key, *sorted(names - {key})]:
-        field = name if name == key else name.removeprefix(f"{owner}_")
-        if field in names or not SAFE_NAME.fullmatch(field) or field.isdigit():
-            field = name
-        if field.isdigit():
-            field = f"field-{field}"
-        fields[name] = _available_field(field, used)
-    return fields
-
-
 def project_records(
-    structure: Structure, clean: CleanInstances, plan: ConflictPlan | None = None,
+    structure: Structure, clean: CleanInstances, plan: ConflictPlan | None, salt: str,
 ) -> tuple[list[StructuredRecord], PrivateManifest]:
     records = []
     manifest = PrivateManifest(raw_records={}, lineage=[])
-    names = {owner: _field_names(structure, owner) for owner in structure.object_types}
+    names = {owner: structure.field_names(owner) for owner in structure.object_types}
     for identifier, obj in sorted(clean.instances.items()):
         key = structure.object_types[obj.object_type].key_property
         fields = names[obj.object_type]
         raw_ids: list[str] = []
         manifest.raw_records[identifier] = raw_ids
         for source, day in sorted(obj.dates.items()):
-            record_id = _digest(canonical_bytes([source, identifier]))
+            record_id = _digest(canonical_bytes([salt, source, identifier]))
             raw_ids.append(record_id)
             record = StructuredRecord(id=record_id, source=source, date=day, fields={})
             elements: list[tuple[str, str]] = []
@@ -104,54 +86,77 @@ def _rule_clause(rule: PrecedenceRule, structure: Structure) -> str:
     if isinstance(scope, (PropertyScope, ObjectTypeScope)):
         if isinstance(scope, PropertyScope):
             owner = structure.properties[scope.property].owner
-            label = scope.property.removeprefix(owner + "_").replace("_", " ")
+            label = structure.field_name(owner, scope.property).replace("_", " ")
             phrase = f"the {label}"
         else:
             owner = scope.object_type
         article = "an" if owner[0].lower() in "aeiou" else "a"
         phrase += f" of {article} {owner.replace('_', ' ')}"
+    prefix = f"For {phrase}, when sources disagree, "
     if rule.criterion == "most_recent":
-        return f"For {phrase}, the most recently recorded value holds."
-    first, *others = rule.criterion
-    return f"For {phrase}, {first} is authoritative over {', '.join(others)}."
+        return (prefix + "the most recently recorded value holds. "
+                "If the latest date is shared by sources with different values, no value holds.")
+    return (prefix + "take the value of the first of these sources that records one, in this order: "
+            + ", ".join(rule.criterion) + ". A source that is not in this list never decides.")
 
 
-def write_organisation(
-    out: Path, ontology: Ontology, clean: CleanInstances, plan: ConflictPlan | None = None,
-) -> dict[str, str]:
-    out = out.absolute()
-    if out.is_symlink() or (out.exists() and (not out.is_dir() or any(out.iterdir()))):
-        raise ValueError("output must be an empty directory or a new path, never a symbolic link")
+def project_organisation(
+    ontology: Ontology, clean: CleanInstances, plan: ConflictPlan | None, salt: str,
+) -> tuple[list[StructuredRecord], list[ClauseRecord], PrivateManifest]:
     clean.validate_structure(ontology.structure, plan)
-    records, manifest = project_records(ontology.structure, clean, plan)
-    artifacts: dict[str, object] = {
-        "clean/instances.json": clean.model_dump(mode="json"),
-        "raw/records/records.json": [r.model_dump(mode="json") for r in records],
-    }
+    records, manifest = project_records(ontology.structure, clean, plan, salt)
+    documents = []
     governance = ontology.governance
     if governance is not None and governance.precedence_rules:
         if not records:
             raise ValueError("cannot date the governance document: organisation has no raw records")
         source = governance.documents_source
-        document_id = _digest(canonical_bytes(["governance", source, "precedence_rules"]))
-        document = ClauseRecord(id=document_id, source=source, date=min(r.date for r in records), clauses=[])
-        for number, (name, rule) in enumerate(sorted(governance.precedence_rules.items()), 1):
+        document_id = _digest(canonical_bytes([salt, "governance", source, "precedence_rules"]))
+        document = ClauseRecord(id=document_id, source=source, date=min(r.date for r in records), clauses=[
+            "A rule about one property applies before a rule about every property of an object type, "
+            "which applies before a rule about every property. When no rule applies to a property, no source decides.",
+        ])
+        manifest.lineage.append(LineageEntry(evidence_unit=f"{document_id}#1", element=source))
+        for number, (name, rule) in enumerate(sorted(governance.precedence_rules.items()), 2):
             document.clauses.append(_rule_clause(rule, ontology.structure))
             for element in (name, source):
                 manifest.lineage.append(LineageEntry(evidence_unit=f"{document_id}#{number}", element=element))
-        artifacts["raw/documents/documents.json"] = [document.model_dump(mode="json")]
-    artifacts["private/manifest.json"] = manifest.model_dump(mode="json", exclude_none=True)
-    if plan is not None:
-        artifacts["private/conflict-plan.json"] = plan.model_dump(mode="json")
+        documents.append(document)
+    return records, documents, manifest
+
+
+def raw_files(records: list[StructuredRecord], documents: list[ClauseRecord]) -> dict[str, bytes]:
+    files = {"raw/records/records.json": canonical_bytes([r.model_dump(mode="json") for r in records])}
+    if documents:
+        files["raw/documents/documents.json"] = canonical_bytes([d.model_dump(mode="json") for d in documents])
+    return files
+
+
+def write_organisation(
+    out: Path, ontology: Ontology, clean: CleanInstances, plan: ConflictPlan | None = None, *, salt: str | None = None,
+) -> dict[str, str]:
+    out = out.absolute()
+    if out.is_symlink() or (out.exists() and (not out.is_dir() or any(out.iterdir()))):
+        raise ValueError("output must be an empty directory or a new path, never a symbolic link")
+    clean_bytes = canonical_bytes(clean.model_dump(mode="json", exclude_unset=True))
+    plan_bytes = canonical_bytes(plan.model_dump(mode="json")) if plan is not None else b""
+    if salt is None:
+        salt = _digest(clean_bytes + plan_bytes)
+    records, documents, manifest = project_organisation(ontology, clean, plan, salt)
+    artifacts = raw_files(records, documents)
+    artifacts["clean/instances.json"] = clean_bytes
+    artifacts["private/salt.json"] = canonical_bytes(salt)
+    artifacts["private/manifest.json"] = canonical_bytes(manifest.model_dump(mode="json", exclude_none=True))
+    if plan_bytes:
+        artifacts["private/conflict-plan.json"] = plan_bytes
     digests = {}
     out.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=out.parent) as directory:
         stage = Path(directory) / "organisation"
         stage.mkdir(mode=0o700)
-        for name, artifact in artifacts.items():
+        for name, data in artifacts.items():
             target = stage / name
             target.parent.mkdir(parents=True, exist_ok=True)
-            data = canonical_bytes(artifact)
             target.write_bytes(data)
             digests[name] = _digest(data)
         digests["organisation"] = _digest(canonical_bytes(digests))

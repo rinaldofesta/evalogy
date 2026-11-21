@@ -1,3 +1,4 @@
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -42,3 +43,17 @@ def oracle_value(owner, prop, values, dates, rules):
             candidates = {value for source, value in values.items() if dates[source] == newest}
             return candidates.pop() if len(candidates) == 1 else None
     return None
+
+
+def rewrite_receipt(org, changed):
+    path = org / "private/digests.json"
+    receipt = json.loads(path.read_bytes())
+    digests = receipt["digests"]
+    del digests["organisation"]
+    for name, value in changed.items():
+        data = value if isinstance(value, bytes) else (json.dumps(value, sort_keys=True, separators=(",", ":")) + "\n").encode()
+        (org / name).write_bytes(data)
+        digests[name] = hashlib.sha256(data).hexdigest()
+    encoded = (json.dumps(digests, sort_keys=True, separators=(",", ":")) + "\n").encode()
+    digests["organisation"] = hashlib.sha256(encoded).hexdigest()
+    path.write_text(json.dumps(receipt))

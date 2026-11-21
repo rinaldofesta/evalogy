@@ -9,6 +9,8 @@ from typing import Annotated, Literal
 
 from pydantic import AfterValidator, Field, HttpUrl, model_validator
 
+from tessera.models import SAFE_NAME
+
 from .formats import Artifact, Date, Identifier
 
 
@@ -57,6 +59,27 @@ class Structure(Artifact):
     properties: dict[Identifier, Property]
     links: dict[Identifier, Link]
 
+    def field_name(self, owner: str, name: str) -> str:
+        field = name if name == self.object_types[owner].key_property else name.removeprefix(owner + "_")
+        if not SAFE_NAME.fullmatch(field) or field.isdigit():
+            field = name
+        return f"field-{field}" if field.isdigit() else field
+
+    def field_names(self, owner: str) -> dict[str, str]:
+        fields = {}
+        by_field: dict[str, str] = {}
+        for group, names in (
+            ("properties", [n for n, prop in self.properties.items() if prop.owner == owner]),
+            ("links", [n for n, link in self.links.items() if link.from_type == owner]),
+        ):
+            for name in names:
+                field = self.field_name(owner, name)
+                if field in by_field:
+                    raise ValueError(f"{group}.{name}: public field {field!r} also names {by_field[field]!r}")
+                fields[name] = field
+                by_field[field] = name
+        return fields
+
     def elements(self) -> Iterator[tuple[str, str, Element]]:
         groups: dict[str, Mapping[str, Element]] = {
             "sources": self.sources,
@@ -87,6 +110,7 @@ class Structure(Artifact):
                     raise ValueError(f"{location}: missing {role} property {identifier!r}")
                 if owned.owner != name:
                     raise ValueError(f"{location}: {identifier!r} is owned by {owned.owner!r}")
+            self.field_names(name)
         return self
 
     def _check_sources(self, location: str, sources: list[str]) -> None:
@@ -148,6 +172,8 @@ class Governance(Artifact):
                         raise ValueError(f"{location_source}: undeclared source {identifier!r}")
                     if structure.sources[identifier].kind != "records":
                         raise ValueError(f"{location_source}: {identifier!r} must be of kind records")
+                    if isinstance(scope, PropertyScope) and identifier not in structure.properties[scope.property].sources:
+                        raise ValueError(f"{location_source}: {identifier!r} does not record {scope.property!r}")
                     if identifier in seen:
                         raise ValueError(f"{location_source}: repeated source {identifier!r}")
                     seen.add(identifier)

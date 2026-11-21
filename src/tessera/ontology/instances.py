@@ -46,6 +46,8 @@ class ConflictPlan(Artifact):
                 prop = structure.properties.get(name)
                 if prop is None or prop.owner != obj.object_type:
                     raise ValueError(f"{location}: unknown property for {obj.object_type!r}")
+                if name == structure.object_types[obj.object_type].naming_property:
+                    raise ValueError(f"{location}: naming property cannot be in a conflict plan")
                 sources = {s for s in prop.sources if structure.sources[s].kind == "records"}
                 if len(sources) < 2:
                     raise ValueError(f"{location}: a disagreement needs at least two records sources")
@@ -58,8 +60,10 @@ class ConflictPlan(Artifact):
                         raise ValueError(f"{location}.{source}: source does not record this property in records")
                     if not _matches(prop, value):
                         raise ValueError(f"{location}.{source}: value does not match {prop.value_type}")
-                if missing := sorted(sources - values.keys()):
+                if missing := sorted((sources & obj.dates.keys()) - values.keys()):
                     raise ValueError(f"{location}: missing values for {missing}")
+                if len(values) < 2:
+                    raise ValueError(f"{location}: a disagreement needs values from at least two records sources")
                 if len(set(values.values())) == 1:
                     raise ValueError(f"{location}: values are all equal")
 
@@ -159,7 +163,7 @@ def draw_clean_instances(structure: Structure, seed: int | Random) -> CleanInsta
                 name: _draw_value(prop, name, index, rng, key=name == key)
                 for name, prop in sorted(structure.properties.items()) if prop.owner == owner
             }
-            instances[identifier] = CleanInstance(object_type=owner, properties=values, dates={})
+            instances[identifier] = CleanInstance(object_type=owner, properties=values, links={}, dates={})
 
     for name, link in sorted(structure.links.items()):
         owners, targets = by_type[link.from_type], by_type[link.to_type]
@@ -196,8 +200,8 @@ def draw_conflict_plan(structure: Structure, clean: CleanInstances, rng: Random)
     """Move selected multi-source properties from the clean instances into the plan."""
     plan = ConflictPlan(conflicts={})
     for identifier, obj in sorted(clean.instances.items()):
-        key = structure.object_types[obj.object_type].key_property
-        for name in sorted(obj.properties.keys() - {key}):
+        owner = structure.object_types[obj.object_type]
+        for name in sorted(obj.properties.keys() - {owner.key_property, owner.naming_property}):
             prop = structure.properties[name]
             sources = [s for s in prop.sources if structure.sources[s].kind == "records"]
             if len(sources) < 2 or rng.random() >= 0.5:

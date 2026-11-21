@@ -2,10 +2,9 @@
 
 import hashlib
 import json
+import re
 from collections import Counter
 from pathlib import Path
-
-from pydantic import TypeAdapter
 
 from tessera.models import (
     Blueprint,
@@ -20,15 +19,15 @@ from tessera.models import (
 )
 
 from . import applicable_precedence_rule, read_document
-from .formats import Artifact, ClauseRecord, StructuredRecord, canonical_bytes
-from .generate import PrivateManifest
+from .formats import Artifact, canonical_bytes
+from .generate import project_organisation, raw_files
 from .instances import CleanInstances, ConflictPlan
 from .structure import Ontology
 
 LOOKUP_NO_LINK = "lookup_no_link"
 CONFLICT_RESOLVED = "conflict_resolved"
 CONFLICT_UNRESOLVED = "conflict_unresolved"
-DERIVER_VERSION = "3"
+DERIVER_VERSION = "4"
 
 
 class OrganisationDigests(Artifact):
@@ -56,13 +55,14 @@ def _verified_files(directory: Path, ontology: Ontology) -> tuple[dict[str, byte
     files = {}
     digests = {}
     names = ["clean/instances.json", "raw/records/records.json", "private/manifest.json"]
+    if "private/salt.json" not in receipt.digests:
+        raise ValueError("missing private/salt.json in receipt: regenerate the organisation")
+    names.append("private/salt.json")
     documents = "raw/documents/documents.json"
     for name in (documents, "private/conflict-plan.json"):
         path = directory / name
         if name in receipt.digests or path.exists() or path.is_symlink():
             names.append(name)
-    if ontology.governance and ontology.governance.precedence_rules and documents not in names:
-        raise ValueError(f"missing governance document: {documents}")
     for name in names:
         try:
             files[name] = (directory / name).read_bytes()
@@ -88,8 +88,11 @@ def _conflict_probe(
     applicable = applicable_precedence_rule(ontology, prop)
     if applicable is not None:
         rule_id, rule = applicable
+        dependencies.append(rule_id)
+        if rule_id not in clauses:
+            raise ValueError(f"missing clause lineage for {rule_id}")
+        units.append(clauses[rule_id])
         if rule.criterion == "most_recent":
-            dependencies.append(rule_id)
             latest = max(c.asserted_at for c in fields.values() if c.asserted_at is not None)
             newest = [c for c in fields.values() if c.asserted_at == latest]
             if len({c.value for c in newest}) == 1:
@@ -98,12 +101,7 @@ def _conflict_probe(
         else:
             winner = next((fields[s] for s in rule.criterion if s in fields), None)
             if winner is not None:
-                dependencies.append(rule_id)
                 resolution = ResolutionRule.named_source_wins
-        if winner is not None:
-            if rule_id not in clauses:
-                raise ValueError(f"missing clause lineage for {rule_id}")
-            units.append(clauses[rule_id])
 
     family = CONFLICT_RESOLVED if winner is not None else CONFLICT_UNRESOLVED
     answer = str(winner.value) if winner is not None else None
@@ -122,25 +120,29 @@ def derive_suite(ontology: Ontology, directory: Path) -> tuple[Blueprint, int]:
     files, digest = _verified_files(directory, ontology)
     structure = ontology.structure
     clean = CleanInstances.model_validate_json(files["clean/instances.json"])
-    plan = files.get("private/conflict-plan.json")
-    clean.validate_structure(structure, ConflictPlan.model_validate_json(plan) if plan is not None else None)
-    records = TypeAdapter(list[StructuredRecord]).validate_json(files["raw/records/records.json"])
+    plan_data = files.get("private/conflict-plan.json")
+    plan = ConflictPlan.model_validate_json(plan_data) if plan_data is not None else None
+    salt = json.loads(files["private/salt.json"])
+    if not isinstance(salt, str) or not re.fullmatch(r"[0-9a-f]{64}", salt):
+        raise ValueError("private/salt.json: expected a 256-bit hexadecimal salt")
+    records, documents, manifest = project_organisation(ontology, clean, plan, salt)
+    if raw_files(records, documents) != {path: data for path, data in files.items() if path.startswith("raw/")}:
+        raise ValueError("raw data is not what the clean instances and the conflict plan generate")
+    if files["private/manifest.json"] != canonical_bytes(manifest.model_dump(mode="json", exclude_none=True)):
+        raise ValueError("manifest differs from the generated lineage")
     if not records:
         raise ValueError("organisation has no raw records to derive a suite from")
-    manifest = PrivateManifest.model_validate_json(files["private/manifest.json"])
     claims = [
         Claim(claim_id=f"{record.id}#{field}", subject=record.id, predicate=field, value=value,
               silo="records", source=record.source, asserted_at=record.date.isoformat(), render=Render(as_=RenderAs.field))
         for record in records for field, value in record.fields.items()
     ]
-    if "raw/documents/documents.json" in files:
-        documents = TypeAdapter(list[ClauseRecord]).validate_json(files["raw/documents/documents.json"])
-        claims.extend(
-            Claim(claim_id=f"{doc.id}#{n}", subject=doc.id, predicate=str(n), value=clause,
-                  silo="documents", source=doc.source, asserted_at=doc.date.isoformat(),
-                  render=Render(as_=RenderAs.prose, template="{value}"))
-            for doc in documents for n, clause in enumerate(doc.clauses, 1)
-        )
+    claims.extend(
+        Claim(claim_id=f"{doc.id}#{n}", subject=doc.id, predicate=str(n), value=clause,
+              silo="documents", source=doc.source, asserted_at=doc.date.isoformat(),
+              render=Render(as_=RenderAs.prose, template="{value}"))
+        for doc in documents for n, clause in enumerate(doc.clauses, 1)
+    )
     by_unit = {claim.claim_id: claim for claim in claims}
     clauses = {e.element: e.evidence_unit for e in manifest.lineage if e.clean_record is None}
     evidence: dict[str, dict[str, dict[str, Claim]]] = {}
@@ -154,17 +156,18 @@ def derive_suite(ontology: Ontology, directory: Path) -> tuple[Blueprint, int]:
         previous = fields.get(claim.source)
         if previous is None or (claim.asserted_at or "") > (previous.asserted_at or ""):
             fields[claim.source] = claim
-    names = Counter((obj.object_type, obj.properties.get(structure.object_types[obj.object_type].naming_property))
-                    for obj in clean.instances.values())
+    names = Counter(str(name) for obj in clean.instances.values()
+                    if (name := obj.properties.get(structure.object_types[obj.object_type].naming_property)) is not None)
 
     probes = []
     skipped = 0
+    sources_by_unit = {unit: claim.source for unit, claim in by_unit.items()}
     for identifier, obj in sorted(clean.instances.items()):
         owner = obj.object_type
         obj_type = structure.object_types[owner]
         naming = obj_type.naming_property
         name = obj.properties.get(naming)
-        if name is None or names[owner, name] != 1:
+        if name is None or names[str(name)] != 1:
             skipped += 1
             continue
         properties = evidence.get(identifier, {})
@@ -188,18 +191,21 @@ def derive_suite(ontology: Ontology, directory: Path) -> tuple[Blueprint, int]:
             quoted_name = json.dumps(str(name), ensure_ascii=False)
             question = f"What is the {label} of the {owner.replace('_', ' ')} named {quoted_name}?"
             if conflict:
-                probes.append(_conflict_probe(ontology, identifier, prop, naming, question, fields, clauses))
-                continue
-            unit = field.claim_id
-            probes.append(Probe(
-                probe_id=f"{LOOKUP_NO_LINK}.{identifier}.{prop}", question=question,
-                references=[unit], expected_sources=[unit], conflict_type=ConflictType.none,
-                expected_behavior=ExpectedBehavior.answer, expected_answer=str(obj.properties[prop]),
-                family=LOOKUP_NO_LINK, depends_on=[owner, naming, prop],
-            ))
-
-    sources_by_unit = {unit: claim.source for unit, claim in by_unit.items()}
-    for probe in probes:
-        probe.depends_on = _dependencies_with_sources(probe, sources_by_unit)
+                probe = _conflict_probe(ontology, identifier, prop, naming, question, fields, clauses)
+            else:
+                unit = field.claim_id
+                probe = Probe(
+                    probe_id=f"{LOOKUP_NO_LINK}.{identifier}.{prop}", question=question,
+                    references=[unit], expected_sources=[unit], conflict_type=ConflictType.none,
+                    expected_behavior=ExpectedBehavior.answer, expected_answer=str(obj.properties[prop]),
+                    family=LOOKUP_NO_LINK, depends_on=[owner, naming, prop],
+                )
+            dependencies = _dependencies_with_sources(probe, sources_by_unit)
+            if len(properties[naming]) == 1:
+                name_source, = properties[naming]
+                if name_source not in dependencies:
+                    dependencies.append(name_source)
+            probe.depends_on = dependencies
+            probes.append(probe)
     derivation = Derivation(ontology_digest=ontology.digest(), organisation_digest=digest, deriver_version=DERIVER_VERSION)
     return Blueprint(claims=claims, probes=probes, derivation=derivation), skipped

@@ -1,5 +1,4 @@
 import json
-import shutil
 from pathlib import Path
 
 import pytest
@@ -43,11 +42,6 @@ def test_borea_round_trip_and_content_digest(tmp_path):
     data["links"]["engagement_client"]["cardinality"] = "one_to_one"
     path.write_text(json.dumps(data))
     assert load_ontology(tmp_path).digest() != ontology.digest()
-
-
-@pytest.fixture
-def borea(tmp_path):
-    return shutil.copytree(BOREA, tmp_path / "borea")
 
 
 @pytest.mark.parametrize(("location", "value", "reason"), [
@@ -250,3 +244,32 @@ def test_rules_share_element_identifiers_and_origin_requirements(borea, identifi
     with pytest.raises(ValueError) as error:
         load_ontology(borea)
     assert f"governance.json: precedence_rules.{identifier}: {reason}" in str(error.value)
+
+
+def test_property_rule_rejects_source_that_does_not_record_it(borea):
+    path = borea / "governance.json"
+    data = json.loads(path.read_bytes())
+    data["precedence_rules"]["R1"]["scope"] = {"property": "client_account_owner"}
+    path.write_text(json.dumps(data))
+    with pytest.raises(ValueError) as error:
+        load_ontology(borea)
+    assert "governance.json: precedence_rules.R1.criterion.0: 'erp' does not record 'client_account_owner'" in str(error.value)
+
+
+@pytest.mark.parametrize(("group", "new", "original"), [
+    ("properties", "payment_terms_days", "client_payment_terms_days"),
+    ("links", "account_owner", "client_account_owner"),
+])
+def test_public_field_collision_is_located(borea, group, new, original):
+    path = borea / "structure.json"
+    data = json.loads(path.read_bytes())
+    data[group][new] = (data["properties"][original] if group == "properties" else
+                        {**data["links"]["engagement_client"], "from_type": "client"})
+    path.write_text(json.dumps(data))
+    log = borea / "public_source_log.json"
+    choices = json.loads(log.read_bytes())
+    choices["modelling_choices"].append(new)
+    log.write_text(json.dumps(choices))
+    with pytest.raises(ValueError) as error:
+        load_ontology(borea)
+    assert all(word in str(error.value) for word in ("structure.json", group, new, original, "public field"))

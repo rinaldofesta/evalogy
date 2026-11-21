@@ -3,23 +3,23 @@ import json
 import os
 import subprocess
 import sys
-from pathlib import Path
 
 import pytest
+from tests.helpers.ontology import BOREA
 from typer.testing import CliRunner
 
 from tessera.cli import app
 
-BOREA = Path(__file__).parent / "fixtures" / "borea"
 CLEAN = BOREA / "clean-instances.json"
 PLAN = BOREA / "conflict-plan.json"
 EXPECTED_DIGESTS = {
     "clean/instances.json": "729545df461511439456297519e0b1e7dc7beb50f967902f39e21e72e36c5b51",
-    "raw/records/records.json": "4fd639ae048207a14c08bb3da1f44cbddf3d3a3436c469f3dd97b2d25cd27d6a",
-    "private/manifest.json": "a4cf7d58ca7a5d249ca40eaddd90bbad2012f7c953752191d2f228b0a7ae8ca0",
-    "raw/documents/documents.json": "07c69c1796f9d3ee0d7b559f360f1e824d1fd2295c3fe8b6cea31a98486fbbdf",
+    "raw/records/records.json": "36a53296d57f7946e8344e867e79c52fdfddf7726f53d26a6ff7eda61ed23cf4",
+    "private/manifest.json": "b58edee5e3143b6c4b39a591c8b2b8fbb2449582aef2275ef649d8620aed2696",
+    "raw/documents/documents.json": "1af5779d42f49f5f88f5460b94b35106289b6a188b9e88462f2f046736b38a1a",
     "private/conflict-plan.json": "a20ee7e7a28d367777b4729874310799a01bbbc08b735060adb353c1c657ff7f",
-    "organisation": "5c25e23b5949b074687ad96b58663ca3ece1f89317a56ee6ad23a72e83b4b5fa",
+    "private/salt.json": "93f31a26cb7a026b794183002d9060fc62754edffd264d4c45cd42b0fc17b107",
+    "organisation": "1b5fbca3906ed91167e4909eee2bb9f2cc452491189f02c57347974ac72d63cd",
 }
 
 
@@ -88,12 +88,18 @@ def test_worked_example_records(tmp_path):
     document, = read(tmp_path / "raw/documents/documents.json")
     assert document == {
         "id": document["id"], "source": "handbook", "date": "2026-01-10",
-        "clauses": ["For the payment terms days of a client, erp is authoritative over crm.",
-                    "For the day rate eur of an engagement, the most recently recorded value holds."],
+        "clauses": [
+            "A rule about one property applies before a rule about every property of an object type, "
+            "which applies before a rule about every property. When no rule applies to a property, no source decides.",
+            "For the payment terms days of a client, when sources disagree, take the value of the first of these "
+            "sources that records one, in this order: erp, crm. A source that is not in this list never decides.",
+            "For the day rate eur of an engagement, when sources disagree, the most recently recorded value holds. "
+            "If the latest date is shared by sources with different values, no value holds.",
+        ],
     }
     assert document["id"] not in {r["id"] for r in records}
     lineage = read(tmp_path / "private/manifest.json")["lineage"]
-    for n, rule in enumerate(["R1", "R2"], 1):
+    for n, rule in enumerate(["R1", "R2"], 2):
         assert {"element": rule, "evidence_unit": f"{document['id']}#{n}"} in lineage
     assert all("discount_pct" not in r["fields"] for r in records)
     assert {"handbook", "chat"}.isdisjoint(r["source"] for r in records)
@@ -165,7 +171,21 @@ def test_seed_replays_from_file_and_across_processes(tmp_path):
             name: digest for name, digest in digests.items() if name != "organisation"
         }
         outputs.append((files, digests))
-    assert outputs[0] == outputs[1] == outputs[2]
+    assert outputs[0] == outputs[1]
+    seeded, authored = outputs[0][0], outputs[2][0]
+    assert seeded.keys() == authored.keys()
+    assert seeded["private/salt.json"] != authored["private/salt.json"]
+    seed_ids = json.loads(seeded["private/manifest.json"])["raw_records"]
+    file_ids = json.loads(authored["private/manifest.json"])["raw_records"]
+    mapping = {old: new for obj in seed_ids for old, new in zip(seed_ids[obj], file_ids[obj], strict=True)}
+    docs = "raw/documents/documents.json"
+    mapping[json.loads(seeded[docs])[0]["id"]] = json.loads(authored[docs])[0]["id"]
+    assert set(mapping).isdisjoint(mapping.values())
+    for name in seeded.keys() - {"private/salt.json"}:
+        data = seeded[name]
+        for old, new in mapping.items():
+            data = data.replace(old.encode(), new.encode())
+        assert data == authored[name], name
     assert outputs[0][1] == EXPECTED_DIGESTS
 
 
@@ -203,7 +223,8 @@ def test_seeded_lineage_covers_every_record_field_and_structure_element(tmp_path
             if field == key:
                 expected.update([(unit, owner, obj_id), (unit, record["source"], obj_id)])
     document, = read(tmp_path / "raw/documents/documents.json")
-    for n, rule in enumerate(["R1", "R2"], 1):
+    expected.add((f"{document['id']}#1", "handbook", None))
+    for n, rule in enumerate(["R1", "R2"], 2):
         for element in ("handbook", rule):
             expected.add((f"{document['id']}#{n}", element, None))
     entries = [(e["evidence_unit"], e["element"], e.get("clean_record")) for e in manifest["lineage"]]
@@ -348,8 +369,13 @@ def test_object_type_and_all_scope_clauses(tmp_path):
     result = generate(out, "--clean-instances", str(CLEAN), ontology=ontology)
     assert result.exit_code == 0, result.output
     doc, = read(out / "raw/documents/documents.json")
-    assert doc["clauses"] == ["For every property of a client, erp is authoritative over ledger, crm.",
-                              "For every property, the most recently recorded value holds."]
+    assert len(doc["clauses"]) == 3
+    assert doc["clauses"][1:] == [
+        "For every property of a client, when sources disagree, take the value of the first of these sources "
+        "that records one, in this order: erp, ledger, crm. A source that is not in this list never decides.",
+        "For every property, when sources disagree, the most recently recorded value holds. "
+        "If the latest date is shared by sources with different values, no value holds.",
+    ]
 
 
 def test_governance_document_requires_a_record_date(tmp_path):
@@ -359,3 +385,23 @@ def test_governance_document_requires_a_record_date(tmp_path):
     result = generate(out, "--clean-instances", str(clean))
     assert result.exit_code == 3 and "no raw records" in result.output
     assert not out.exists()
+
+
+def test_private_salt_prevents_id_recovery_from_public_keys(organisation):
+    org, digests = organisation
+    records = read(org / "raw/records/records.json")
+    salt = read(org / "private/salt.json")
+    for record in records:
+        key = record["fields"].get("client_id", record["fields"].get("engagement_id"))
+        guess = json.dumps([record["source"], key], separators=(",", ":")) + "\n"
+        assert hashlib.sha256(guess.encode()).hexdigest() != record["id"]
+        salted = json.dumps([salt, record["source"], key], separators=(",", ":")) + "\n"
+        assert record["id"] == hashlib.sha256(salted.encode()).hexdigest()
+    document, = read(org / "raw/documents/documents.json")
+    assert document["id"] != hashlib.sha256(b'["governance","handbook","precedence_rules"]\n').hexdigest()
+    salted = json.dumps([salt, "governance", "handbook", "precedence_rules"], separators=(",", ":")) + "\n"
+    assert document["id"] == hashlib.sha256(salted.encode()).hexdigest()
+    inputs = [(json.dumps(read(path), sort_keys=True, separators=(",", ":")) + "\n").encode() for path in (CLEAN, PLAN)]
+    assert salt == hashlib.sha256(b"".join(inputs)).hexdigest()
+    assert digests["private/salt.json"] == hashlib.sha256((org / "private/salt.json").read_bytes()).hexdigest()
+    assert all(salt.encode() not in path.read_bytes() for path in (org / "raw").rglob("*.json"))

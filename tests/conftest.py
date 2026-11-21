@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from shutil import copytree
 
 import pytest
 from tests.helpers.ontology import BOREA, derive, invoke, success
@@ -34,6 +35,11 @@ def _no_real_eval(monkeypatch):
             "a test reached tessera.runner._default_eval — inject eval_fn or folder_eval_runner"
         )
     monkeypatch.setattr("tessera.runner._default_eval", refuse)
+
+
+@pytest.fixture
+def borea(tmp_path):
+    return copytree(BOREA / "ontology", tmp_path / "ontology")
 
 
 @pytest.fixture
