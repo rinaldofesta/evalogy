@@ -1,9 +1,8 @@
 # Spec: suites derived from an ontology
 
 - **Date**: 2026-11-20
-- **Status**: Approved by the owner on 2026-11-20, then revised the same day after a review by
-  a model of another family. The revisions are listed in the last section and wait for the
-  owner's confirmation.
+- **Status**: Approved by the owner on 2026-11-20. Revised the same day after a review by a
+  model of another family; the owner confirmed the revisions and the tickets on 2026-11-21.
 - **Decision record**: ADR-0015
 - **Vocabulary**: `GLOSSARY.md` at the repository root
 
@@ -496,7 +495,7 @@ is written. No test calls a model over a network.
 ## Revisions after review
 
 The approved text was reviewed on 2026-11-20 by a model of another family. Each point below
-changed the spec and waits for the owner's confirmation.
+changed the spec. The owner confirmed them on 2026-11-21.
 
 1. **Lost detections need causes and a control.** Added failure causes, denominators, and the
    comparison with random removals of equal size.
