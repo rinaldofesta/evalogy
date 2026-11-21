@@ -44,6 +44,9 @@ providers = [
     "mistralai",
 ]
 
+[dependency-groups]
+dev = ["mypy>=1.19.1"]
+
 [project.urls]
 Homepage = "https://github.com/rinaldofesta/tessera"
 Repository = "https://github.com/rinaldofesta/tessera"
@@ -91,6 +94,15 @@ packages = ["src/tessera"]
 pythonpath = ["src", "."]
 testpaths = ["tests"]
 addopts = "-q"
+
+[tool.mypy]
+files = ["src/tessera/ontology"]
+python_version = "3.10"
+strict = true
+plugins = ["pydantic.mypy"]
+
+[tool.pydantic-mypy]
+init_typed = true
 
 [tool.ruff]
 line-length = 100

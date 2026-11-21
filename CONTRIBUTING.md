@@ -9,8 +9,9 @@ you how to contribute without fighting the repo.
 
 ```bash
 git clone https://github.com/rinaldofesta/tessera && cd tessera
-python -m venv .venv && .venv/bin/pip install -e ".[dev]"
-.venv/bin/python -m pytest          # the whole suite: key-free and offline
+uv sync --frozen --extra dev
+uv run --frozen pytest              # the whole suite: key-free and offline
+uv run --frozen mypy                # strict checks for the ontology package and its imports
 ```
 
 If those tests pass, you have everything you need — **no API key is required to
