@@ -183,7 +183,7 @@ def expected_on(structure, instances, plan, governance, day, targets, as_of):
                 continue
             result = oracle_function(function, structure, instances, plan, identifier, day, governance)
             if result is not None:
-                required.add((function["owner"], names[identifier], func_id, "function_result", as_of, result[1]))
+                required.add((function["owner"].replace("_", " "), names[identifier], func_id, "function_result", as_of, result[1]))
 
     for identifier, row in instances.items():
         owner = row["object_type"]

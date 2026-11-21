@@ -1,18 +1,28 @@
 """Evaluate a function against dated clean records and identify the fields it reads."""
 
 import json
-import re
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, localcontext
 from fractions import Fraction
 from typing import Literal
 
-from .instances import CleanInstances, ConflictPlan, Value
-from .structure import Binary, Count, Function, Lookup, Ontology, Structure, Term, in_force_on
+from .instances import CleanInstances, ConflictPlan, Value, planned_value
+from .structure import (
+    Binary,
+    Count,
+    Function,
+    Lookup,
+    Ontology,
+    Structure,
+    Term,
+    Traversal,
+    in_force_on,
+)
 
 FunctionExclusion = Literal["value_in_conflict", "value_absent", "value_retired", "link_not_materialised",
-                            "division_by_zero", "no_allowed_asker", "property_not_started"]
+                            "division_by_zero", "no_allowed_asker", "property_not_started", "ambiguous_link_to_type",
+                            "ambiguous_public_join"]
 FieldRead = tuple[str, str, str, Value]
 
 
@@ -73,6 +83,32 @@ def function_result(ontology: Ontology, clean: CleanInstances, plan: ConflictPla
         return min((s for s in sources if s in obj.dates and obj.dates[s] <= day
                     and structure.sources[s].kind == "records" and in_force_on(decl.period, obj.dates[s])), default=None)
 
+    def ambiguous_traversal(term: Traversal) -> FunctionExclusion | None:
+        link = structure.links[term.link]
+        forward = term.direction == "forward"
+        target_key = structure.object_types[link.to_type].key_property
+        possible_keys = {obj.properties[target_key] for target, obj in clean.instances.items()
+                         if obj.object_type == link.to_type and (forward or target == identifier)
+                         and source_for(target, target_key) is not None}
+        for origin, obj in clean.instances.items():
+            if obj.object_type != link.from_type or (forward and origin != identifier):
+                continue
+            for step, ends in obj.links.items():
+                other_link = structure.links[step]
+                if (step != term.link and other_link.to_type == link.to_type and (forward or identifier in ends)
+                        and source_for(origin, step) is not None):
+                    return "ambiguous_link_to_type"
+            conflicts = plan.conflicts.get(origin, {}) if plan else {}
+            for field in obj.properties.keys() | conflicts.keys():
+                if field == structure.object_types[link.from_type].key_property or source_for(origin, field) is None:
+                    continue
+                disputed = {planned_value(entry) for src, entry in conflicts.get(field, {}).items()
+                          if src in obj.dates and obj.dates[src] <= day
+                          and in_force_on(structure.properties[field].period, obj.dates[src])}
+                if obj.properties.get(field) in possible_keys or disputed.intersection(possible_keys):
+                    return "ambiguous_public_join"
+        return None
+
     for term in function.terms():
         reached = [identifier]
         if not isinstance(term, Lookup):
@@ -95,6 +131,9 @@ def function_result(ontology: Ontology, clean: CleanInstances, plan: ConflictPla
                 reached.append(far)
             if not reached:
                 return "link_not_materialised"
+            ambiguity = ambiguous_traversal(term)
+            if ambiguity:
+                return ambiguity
         operands += len(reached)
         if isinstance(term, Count):
             results.append(Fraction(len(reached)))
@@ -125,38 +164,43 @@ def function_result(ontology: Ontology, clean: CleanInstances, plan: ConflictPla
     return FunctionResult(number_text(answer), reads, owners, operands, asker)
 
 
-def term_words(term: Term, structure: Structure) -> str:
+def plural_group(object_type: str) -> str:
+    head = object_type.rsplit(" ", 1)[-1].rsplit("-", 1)[-1]
+    if head.endswith(("ment", "tion")) or head in {"client", "project", "record", "order", "asset"}:
+        return f"the {object_type}s"
+    return f"every {object_type}"
+
+
+def term_words(term: Term, structure: Structure, subject: str) -> str:
     if isinstance(term, Lookup):
         prop = structure.properties[term.property]
-        return f'value of "{structure.field_name(prop.owner, term.property).replace("_", " ")}"'
+        label = structure.field_name(prop.owner, term.property).replace("_", " ")
+        return f"the value of the {label} of {subject}"
     link = structure.links[term.link]
     forward = term.direction == "forward"
     far = link.to_type if forward else link.from_type
-    via = structure.field_name(link.from_type, term.link)
-    reserved = sorted(field for field in structure.field_names(link.from_type).values()
-                      if re.fullmatch(re.escape(via) + r"-[0-9]+", field))
-    exceptions = " excluding " + ", ".join(reserved) if reserved else ""
-    edge = "pointed to by this object's" if forward else "pointing here through their"
-    far_key = structure.field_name(far, structure.object_types[far].key_property)
-    group = f'{far} objects (key "{far_key}") {edge} "{via}" link{exceptions}'
+    type_name = far.replace("_", " ")
+    if forward and link.cardinality.endswith("_to_many"):
+        linked = f"{plural_group(type_name)} that {subject} links to"
+    else:
+        group = f"the {type_name}" if forward else plural_group(type_name)
+        linked = f"{group} linked to {subject}"
     if isinstance(term, Count):
-        return f"count of {group}"
-    field = structure.field_name(far, term.property).replace("_", " ")
-    return f'{term.op} of "{field}" across {group}'
+        return f"the count of {linked}"
+    label = structure.field_name(far, term.property).replace("_", " ")
+    return f"the {term.op} of the {label} of {linked}"
 
 
 def function_question(function: Function, structure: Structure, name: Value, as_of: date | None) -> str:
-    words = [term_words(term, structure) for term in function.terms()]
+    owner = function.owner.replace("_", " ")
+    subject = f"the {owner} named {json.dumps(str(name), ensure_ascii=False)}"
+    words = [term_words(term, structure, subject) for term in function.terms()]
     expr = function.expression
     computation = words[0]
     if isinstance(expr, Binary):
         if expr.op == "ratio":
-            computation = f"ratio of ({words[0]}) to ({words[1]}), rounded to six decimals with trailing zeros omitted"
+            computation = f"the ratio of ({words[0]}) to ({words[1]}), rounded to six decimals with trailing zeros omitted"
         else:
-            computation = f"difference of ({words[0]}) minus ({words[1]})"
-    owner = structure.object_types[function.owner]
-    naming = structure.field_name(function.owner, owner.naming_property)
-    key = structure.field_name(function.owner, owner.key_property)
+            computation = f"the result of ({words[0]}) minus ({words[1]})"
     opening = f"As of {as_of}, what was" if as_of else "What is"
-    return (f'{opening} the {computation} for the {function.owner} named {json.dumps(str(name), ensure_ascii=False)} '
-            f'(name field "{naming}", key "{key}")?')
+    return f"{opening} {computation}?"

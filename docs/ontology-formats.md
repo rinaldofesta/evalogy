@@ -282,9 +282,27 @@ Deriver version 5 adds `answer_contract` to each probe about a property, includi
 
 Deriver version 11 adds `function_result.<instance>.<function>` for each uniquely named object with a public naming field and a checkable result. It also tries the existing candidate dates for every property the expression reads. A count alone has only a present-day question.
 
-The question states the computation and gives the public field names needed to join the records. Borea Q11 asks the following question.
+Deriver version 12 describes the computation with public property labels, object types and the object's quoted name. Borea Q11 asks the following question.
 
-> Asked by a consultant: What is the sum of "days sold" across engagement objects (key "engagement_id") pointing here through their "client" link for the client named "Alder Foods" (name field "name", key "client_id")?
+> Asked by a consultant: What is the sum of the days sold of the engagements linked to the client named "Alder Foods"?
+
+Each question takes the form `What is <term>?` or `As of <date>, what was <term>?`, with the usual asker prefix. In the templates below, `S` stands for `the <owner type> named "<name>"` and `G` for the group reached from that subject. Both operands of a binary expression use the full term wording and name the same subject.
+
+| Operator | Term |
+| --- | --- |
+| `sum` | `the sum of the <property label> of G` |
+| `count` | `the count of G` |
+| `minimum` | `the minimum of the <property label> of G` |
+| `maximum` | `the maximum of the <property label> of G` |
+| `lookup` | `the value of the <property label> of S` |
+| `difference` | `the result of (<left term>) minus (<right term>)` |
+| `ratio` | `the ratio of (<left term>) to (<right term>), rounded to six decimals with trailing zeros omitted` |
+
+When the objects point to the subject, the group is `the <plural type> linked to S`, even if only one object points to it. For a single-target outgoing link, the group is `the <type> linked to S`. For a multi-target outgoing link, the group is `the <plural type> that S links to`, regardless of how many targets the records contain.
+
+Type names and property labels use spaces for underscores. To form a plural, append `s` when the last word (after a space or hyphen) ends in `ment` or `tion`, or is `asset`, `client`, `order`, `project` or `record`. For other words use `every <type>` wherever the template calls for `the <plural type>`, as in `every person linked to the client named "Alder Foods"`.
+
+The reader finds the named object in the visible records, follows matching key values in the indicated direction and joins the requested property across sources. If two visible links from the same type to the same type fit a traversal for this subject, the function inventory records `ambiguous_link_to_type` for the affected instance and date. A second visible property field on the origin that also matches a target key gives `ambiguous_public_join`. Within a type, two declarations that give the same public field label already fail ontology validation.
 
 Alder Foods has two engagements. Their CRM `client` fields select the objects and their ERP `days_sold` fields supply 20 and 35. The answer is `55` and the four fields are its evidence. Brava Logistics has one engagement and answers `10`. Cedar Retail has none. Even for a sum or count, an empty set has no link field to cite, so it produces no probe.
 

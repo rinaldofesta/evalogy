@@ -11,6 +11,7 @@ from evalogy.models import parse_calendar_date
 from .formats import ClauseRecord, StructuredRecord
 from .function_questions import function_parts, public_function
 from .instances import Value
+from .public_records import joined_rows, named_rows
 
 
 def public_sources(prompt: str) -> dict[str, list[str]]:
@@ -34,8 +35,7 @@ def question_parts(question: str) -> tuple[str, str, str]:
     day = question_date(question)
     prefix = f"As of {day}, what was" if day else "What is"
     if parts := function_parts(question):
-        label, owner, name, _, _ = parts
-        return owner, name, label
+        return parts.terms[0].owner, parts.name, parts.words
     match = re.fullmatch(re.escape(prefix) + r' the (.+?) of the (.+?) named (".*")\?', question)
     if match is None:
         raise ValueError(f"unrecognised derived question {question!r}")
@@ -75,31 +75,6 @@ class Evidence:
         return self.rows[source].fields[self.field]
 
 
-def _joined_rows(owner: str, named: list[StructuredRecord], field: str,
-                 records: list[StructuredRecord]) -> list[StructuredRecord]:
-    targets = [r for r in records if r.fields.get(field) is not None]
-    joins = [{r.id for r in named if field in r.fields}]
-    if named:
-        object_id = owner.replace(" ", "_") + "_id"
-        columns = set.intersection(*(set(r.fields) for r in named)) - {field}
-        for column in sorted(columns, key=lambda c: (c != object_id, c)):
-            # An inferred key must distinguish objects without assuming a record history.
-            identities = [(r.source, r.fields[column]) for r in records
-                          if column in r.fields and (r in named or field in r.fields)]
-            if column != object_id and len(identities) != len(set(identities)):
-                continue
-            keys = {r.fields[column] for r in named}
-            if len(keys) == 1:
-                joins.append({r.id for r in targets if column in r.fields and r.fields[column] in keys})
-                if column == object_id:
-                    break
-    linked = max(joins, key=len)
-    rows = {r.source: r for r in sorted(targets, key=lambda r: r.date) if r.id in linked}
-    if any(not ids <= linked for ids in joins):
-        raise ValueError(f"ambiguous public record join for {owner!r} field {field!r}")
-    return list(rows.values())
-
-
 def _follow_link(owner: str, named: list[StructuredRecord], target: str, records: list[StructuredRecord],
                  next_field: str) -> tuple[list[StructuredRecord], str]:
     target_key = target + "_id"
@@ -107,7 +82,7 @@ def _follow_link(owner: str, named: list[StructuredRecord], target: str, records
     target_keys = [target_key] if target_key in columns else sorted(columns)
     candidates = []
     for field in sorted(columns, key=lambda c: (c != target, c)):
-        origins = _joined_rows(owner, named, field, records)
+        origins = joined_rows(owner, named, field, records)
         if not origins:
             continue
         values = {r.fields[field] for r in origins}
@@ -137,23 +112,20 @@ def question_evidence(question: str, records: list[StructuredRecord], documents:
     documents = sorted((d for d in documents if d.date <= day), key=lambda d: (d.date, d.id))
     asker = _ASKER.match(question)
     if parts := function_parts(question):
-        words, owner, name, naming, key = parts
-        answer, used = public_function(words, name, naming, key, records)
-        return Evidence(owner, words, "", {}, {}, used, day, asker[1] if asker else None, answer)
+        answer, used = public_function(parts, records)
+        return Evidence(parts.terms[0].owner, parts.words, "", {}, {}, used, day, asker[1] if asker else None, answer)
     chain, name, label = question_parts(question)
     types = [part.replace(" ", "_") for part in reversed(chain.split(" linked to the "))]
     owner = types[0]
     field = label.replace(" ", "_")
-    named = [r for r in records if name in map(str, r.fields.values())]
-    typed = [r for r in named if owner + "_id" in r.fields]
-    named = typed or named
+    named = named_rows(owner, name, records)
     units = []
     for i, target in enumerate(types[1:], 1):
         next_field = types[i + 1] if i + 1 < len(types) else field
         named, unit = _follow_link(owner, named, target, records, next_field)
         units.append(unit)
         owner = target
-    rows = {r.source: r for r in _joined_rows(owner, named, field, records)}
+    rows = {r.source: r for r in joined_rows(owner, named, field, records)}
     clauses = {f"{d.id}#{n}": text for d in documents for n, text in enumerate(d.clauses, 1)}
     return Evidence(owner.replace("_", " "), label, field, rows, clauses, units, day, asker[1] if asker else None)
 

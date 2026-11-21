@@ -40,6 +40,32 @@ def oracle_function(function, structure, instances, plan, identifier, day, gover
                      if (src if forward else dst) == identifier]
             if not pairs or not all(recorded(structure["links"][link], src) for src, _ in pairs):
                 return None
+            endpoints = structure["links"][link]
+            target_key = structure["object_types"][endpoints["to_type"]]["key_property"]
+            target_values = {row["properties"][target_key] for dst, row in instances.items()
+                             if row["object_type"] == endpoints["to_type"] and (forward or dst == identifier)
+                             and any(when <= day for when in row["dates"].values())}
+            for src, row in instances.items():
+                if row["object_type"] != endpoints["from_type"] or (forward and src != identifier):
+                    continue
+                for step, ends in row.get("links", {}).items():
+                    other = structure["links"][step]
+                    if (step != link and other["to_type"] == endpoints["to_type"] and (forward or identifier in ends)
+                            and recorded(other, src)):
+                        return None
+                key = structure["object_types"][row["object_type"]]["key_property"]
+                for field in (row["properties"].keys() | plan.get(src, {}).keys()) - {key}:
+                    prop = structure["properties"][field]
+                    period = prop.get("period", {})
+                    for source in prop["sources"]:
+                        when = row["dates"].get(source)
+                        if when is None or when > day or not period.get("start", "") <= when < period.get("end", "~"):
+                            continue
+                        field_value = plan.get(src, {}).get(field, {}).get(source, row["properties"].get(field))
+                        if isinstance(field_value, dict):
+                            field_value = field_value["binding"]
+                        if field_value in target_values:
+                            return None
             targets = [dst if forward else src for src, dst in pairs]
         if op == "count":
             return Decimal(len(targets))
@@ -76,7 +102,10 @@ def build_function_case(tmp_path, functions, *, change=None):
     log["modelling_choices"].remove("client_total_days_sold")
     log["modelling_choices"].extend(functions)
     if change:
+        before = {name for group in structure.values() for name in group}
         change(structure, governance, clean["instances"], plan["conflicts"])
+        after = {name for group in structure.values() for name in group}
+        log["modelling_choices"] = sorted(set(log["modelling_choices"]) - (before - after) | (after - before))
     for name, data in (("structure", structure), ("governance", governance), ("public_source_log", log),
                        ("behaviour", {"functions": functions})):
         (ontology / f"{name}.json").write_text(json.dumps(data))

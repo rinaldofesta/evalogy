@@ -48,7 +48,7 @@ from .inventory import (
 )
 from .structure import Lookup, Ontology, in_force_on
 
-DERIVER_VERSION = "11"
+DERIVER_VERSION = "12"
 
 
 class OrganisationDigests(Artifact):

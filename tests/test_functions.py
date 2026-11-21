@@ -16,6 +16,8 @@ SUM = {"op": "sum", "direction": "reverse", "link": LINK, "property": DAYS}
 def test_worked_function(dated_case):
     suite, _, inventory = dated_case
     probes = [p for p in suite.probes if p.family == "function_result"]
+    assert probes[0].question == ('Asked by a consultant: What is the sum of the days sold of the engagements '
+                                  'linked to the client named "Alder Foods"?')
     assert [(p.probe_id, p.expected_answer) for p in probes] == [
         (f"function_result.C1.{FUNCTION}", "55"), (f"function_result.C2.{FUNCTION}", "10"),
     ]
@@ -119,6 +121,18 @@ def test_operator_results_eligibility_and_dates(function_case, monkeypatch):
     expected = {"low": "20", "high": "35", "number": "2", "delta": "-15", "fraction": "0.571429", "rates": "1100"}
     for name, answer in expected.items():
         assert probes["C1." + name].expected_answer == answer
+    group = 'the engagements linked to the client named "Alder Foods"'
+    minimum = f"the minimum of the days sold of {group}"
+    maximum = f"the maximum of the days sold of {group}"
+    for function, computation in {
+        "low": minimum, "high": maximum, "number": f"the count of {group}",
+        "delta": f"the result of ({minimum}) minus ({maximum})",
+        "fraction": f"the ratio of ({minimum}) to ({maximum}), rounded to six decimals with trailing zeros omitted",
+    }.items():
+        assert probes["C1." + function].question == f"Asked by a consultant: What is {computation}?"
+    assert probes["E3.terms"].question.endswith(
+        'the sum of the payment terms days of the client linked to the engagement named "Route study"?')
+    assert probes["E3.direct"].question.endswith('the value of the days sold of the engagement named "Route study"?')
     assert probes["C1.rates"].asker_role == "partner"
     assert probes["C1.discount.2026-03-31"].expected_answer == "17"
     assert rows["discount"]["excluded"]["value_retired"] == ["C1", "C2"]
@@ -197,6 +211,9 @@ def test_forward_and_reverse_multivalued_edges_select_each_field(function_case, 
     }, change=change)
     ps = {p.probe_id: p for p in suite.probes}
     forward = ps["function_result.E1.clients"]
+    assert forward.question == ('Asked by a consultant: What is the count of the clients '
+                                'that the engagement named "Pricing review" links to?')
+    assert ps["function_result.E3.clients"].question.endswith('the clients that the engagement named "Route study" links to?')
     assert forward.expected_answer == "2"
     assert {u.split("#")[1] for u in forward.references} == {"client", "client-2"}
     brava = ps[f"function_result.C2.{FUNCTION}"]
@@ -210,6 +227,73 @@ def test_forward_and_reverse_multivalued_edges_select_each_field(function_case, 
     path.write_text(json.dumps(records))
     with pytest.raises(AssertionError):
         check_reachable(suite)
+
+
+def test_irregular_type_and_opaque_join_fields(function_case, monkeypatch):
+    from tests.helpers.derived import check_reachable
+
+    def change(structure, governance, instances, plan):
+        structure["object_types"]["person"] = structure["object_types"].pop("engagement")
+        for owner, new_key in (("client", "ref7"), ("person", "ref9")):
+            identity = structure["object_types"][owner]
+            old_key = identity["key_property"]
+            identity["key_property"] = new_key
+            structure["properties"][new_key] = structure["properties"].pop(old_key)
+            for row in instances.values():
+                if old_key in row["properties"]:
+                    row["properties"][new_key] = row["properties"].pop(old_key)
+                    row["object_type"] = owner
+        for prop in structure["properties"].values():
+            if prop["owner"] == "engagement":
+                prop["owner"] = "person"
+        old = structure["links"].pop(LINK)
+        structure["links"]["purchaser"] = {**old, "from_type": "person"}
+        for row in instances.values():
+            if LINK in row.get("links", {}):
+                row["links"]["purchaser"] = row["links"].pop(LINK)
+
+    functions = {FUNCTION: {"owner": "client", "value_type": "count", "expression": {**SUM, "link": "purchaser"}}}
+    suite, _, _, org = function_case(functions, change=change)
+    probe = next(p for p in suite.probes if p.probe_id == f"function_result.C1.{FUNCTION}")
+    assert probe.question.endswith('the sum of the engagement days sold of every person linked to the client named "Alder Foods"?')
+    monkeypatch.setenv("EVALOGY_OUT", str(org / "raw"))
+    check_reachable(suite)
+
+
+def test_parallel_visible_links_exclude_only_the_ambiguous_questions(function_case, monkeypatch):
+    from tests.helpers.derived import check_inventory, check_reachable, check_truth, oracle_inputs
+
+    def change(structure, governance, instances, plan):
+        structure["links"]["engagement_sponsor"] = structure["links"][LINK].copy()
+        instances["E3"]["links"]["engagement_sponsor"] = ["C1"]
+
+    functions = {FUNCTION: {"owner": "client", "value_type": "count", "expression": SUM},
+                 "clients": {"owner": "engagement", "value_type": "count",
+                             "expression": {"op": "count", "link": LINK, "direction": "forward"}}}
+    suite, rows, ontology, org = function_case(functions, change=change)
+    assert rows[FUNCTION]["excluded"]["ambiguous_link_to_type"] == ["C1"]
+    assert rows["clients"]["excluded"]["ambiguous_link_to_type"] == ["E3"]
+    assert {p.probe_id for p in suite.probes if p.family == "function_result"} == {
+        f"function_result.C2.{FUNCTION}", "function_result.E1.clients", "function_result.E2.clients",
+    }
+    inputs = oracle_inputs(org, ontology)
+    check_inventory(suite.probes, *inputs, suite.derivation.today)
+    check_truth(suite.probes, *inputs, suite.derivation.today)
+    monkeypatch.setenv("EVALOGY_OUT", str(org / "raw"))
+    check_reachable(suite)
+
+
+def test_second_public_reference_field_makes_the_join_ambiguous(function_case):
+    from tests.helpers.derived import check_inventory, oracle_inputs
+
+    def change(structure, governance, instances, plan):
+        structure["properties"]["engagement_ref"] = {"owner": "engagement", "value_type": "text", "sources": ["crm"]}
+        instances["E3"]["properties"]["engagement_ref"] = "C1"
+
+    suite, rows, ontology, org = function_case({FUNCTION: {"owner": "client", "value_type": "count", "expression": SUM}}, change=change)
+    check_inventory(suite.probes, *oracle_inputs(org, ontology), suite.derivation.today)
+    assert rows[FUNCTION]["excluded"]["ambiguous_public_join"] == ["C1"]
+    assert [p.expected_answer for p in suite.probes if p.family == "function_result"] == ["10"]
 
 
 @pytest.mark.parametrize(("answer", "accepted"), [
