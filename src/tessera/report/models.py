@@ -3,11 +3,20 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Literal
 
 # Canonical conflict-type order, mirroring the taxonomy in `tessera.models.ConflictType`.
 # Single source of truth: every renderer (scorecard, JSON serializer, leaderboard) orders
 # its category columns by this list, so the Markdown report and the API JSON never diverge.
 CANONICAL_ORDER = ["none", "resolvable", "unresolvable", "void"]
+
+FailureCause = Literal[
+    "no_committed_answer",
+    "value_where_refusal_expected",
+    "refusal_where_answer_expected",
+    "wrong_value",
+    "missing_evidence",
+]
 
 
 class ReportError(Exception):
@@ -32,6 +41,7 @@ class ProbeEpoch:
     answer: str
     expected_answer: str | None
     answer_format_ok: bool | None = None  # det-2+ only; None when the log predates it
+    failure_cause: FailureCause | None = None
 
 
 @dataclass(frozen=True)

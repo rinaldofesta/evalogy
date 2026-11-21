@@ -11,6 +11,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from tessera.models import Derivation
+from tessera.report.models import FailureCause
 
 
 class ReportHeader(BaseModel):
@@ -63,6 +64,7 @@ class ReportFailure(BaseModel):
     expected_sources: list[str]
     missing: list[str]
     answer_format_ok: bool | None = None  # det-2+ only; null on older logs
+    failure_cause: FailureCause | None = Field(None, exclude_if=lambda value: value is None)
 
 
 class ReportProbe(BaseModel):

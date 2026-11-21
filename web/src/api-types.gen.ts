@@ -809,6 +809,8 @@ export interface components {
             epoch: number;
             /** Expected Sources */
             expected_sources: string[];
+            /** Failure Cause */
+            failure_cause?: ("no_committed_answer" | "value_where_refusal_expected" | "refusal_where_answer_expected" | "wrong_value" | "missing_evidence") | null;
             /** Missing */
             missing: string[];
             /** Passed */

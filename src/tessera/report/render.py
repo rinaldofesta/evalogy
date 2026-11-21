@@ -87,6 +87,8 @@ def render_appendix(probes: list[ProbeReliability], header: RunHeader) -> str:
                      f"provenance{'✓' if e.provenance_ok else '✗'} "
                      f"refusal{'✓' if e.refusal_ok else '✗'}")
             lines.append(f"- epoch {e.epoch} FAIL — {marks}")
+            if e.failure_cause is not None:
+                lines.append(f"  - cause: {e.failure_cause.replace('_', ' ')}")
             lines.append(f'  - answer: "{e.answer}"')
             missing = sorted(set(e.expected_sources) - set(e.consulted))
             consulted = ", ".join(e.consulted) if e.consulted else "(none)"
@@ -172,6 +174,7 @@ def render_markdown(report: dict, *, protocol: dict | None = None) -> str:
                 answer=failure.get("answer", ""),
                 expected_answer="",
                 answer_format_ok=failure.get("answer_format_ok"),
+                failure_cause=failure.get("failure_cause"),
             )
             for failure in item["failures"]
         )

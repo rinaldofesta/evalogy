@@ -30,6 +30,7 @@ def _epoch_to_dict(e: ProbeEpoch) -> dict:
         "expected_sources": list(e.expected_sources),
         "missing": sorted(set(e.expected_sources) - set(e.consulted)),
         "answer_format_ok": e.answer_format_ok,
+        **({"failure_cause": e.failure_cause} if e.failure_cause is not None else {}),
     }
 
 

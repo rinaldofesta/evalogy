@@ -73,6 +73,7 @@ def eval_log_to_records(log: EvalLog) -> tuple[RunHeader, list[ProbeEpoch]]:
             answer=str(score.answer or ""),
             expected_answer=m.get("expected_answer"),
             answer_format_ok=(bool(fmt) if fmt is not None else None),
+            failure_cause=sm.get("failure_cause"),
         ))
 
     header = RunHeader(

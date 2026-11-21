@@ -1597,6 +1597,24 @@
             "title": "Expected Sources",
             "type": "array"
           },
+          "failure_cause": {
+            "anyOf": [
+              {
+                "enum": [
+                  "no_committed_answer",
+                  "value_where_refusal_expected",
+                  "refusal_where_answer_expected",
+                  "wrong_value",
+                  "missing_evidence"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Cause"
+          },
           "missing": {
             "items": {
               "type": "string"

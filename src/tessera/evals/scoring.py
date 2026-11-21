@@ -13,6 +13,7 @@ from inspect_ai.solver import TaskState
 from tessera.evals.dataset import ProbeMeta
 from tessera.evals.judges import accuracy_judge as _default_accuracy_judge
 from tessera.evals.judges import refusal_judge as _default_refusal_judge
+from tessera.report.models import FailureCause
 from tessera.silos.registry import registry as silo_registry
 
 _REFUSAL_MARKERS = (
@@ -232,6 +233,21 @@ def grade_probe(
                               refused=refused, provenance_ok=provenance_ok)
 
 
+def _failure_cause(result: dict[str, bool], expected_behavior: str,
+                   final: str | None) -> FailureCause | None:
+    if result["passed"]:
+        return None
+    if final is None or re.fullmatch(r"[\s*]*", final):
+        return "no_committed_answer"
+    if not result["refusal_ok"]:
+        if expected_behavior == "refuse":
+            return "value_where_refusal_expected"
+        return "refusal_where_answer_expected"
+    if not result["accuracy_ok"]:
+        return "wrong_value"
+    return "missing_evidence"
+
+
 def score_attempt(*, messages: list, completion: str, meta: ProbeMeta,
                   manifest: dict[str, dict]) -> Score:
     """Pure: build a Score from one attempt's messages + final completion."""
@@ -245,6 +261,8 @@ def score_attempt(*, messages: list, completion: str, meta: ProbeMeta,
         completion=completion,
         distractor_values=meta.distractor_values,
     )
+    final = extract_final_answer(completion)
+    cause = _failure_cause(result, meta.expected_behavior, final)
     return Score(
         value=CORRECT if result["passed"] else INCORRECT,
         answer=completion,
@@ -254,7 +272,8 @@ def score_attempt(*, messages: list, completion: str, meta: ProbeMeta,
         ),
         metadata={**result, "consulted": sorted(consulted),
                   "scorer_version": _SCORER_VERSION_DET,
-                  "answer_format_ok": extract_final_answer(completion) is not None},
+                  "answer_format_ok": final is not None,
+                  **({"failure_cause": cause} if cause is not None else {})},
     )
 
 

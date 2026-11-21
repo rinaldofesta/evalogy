@@ -14,6 +14,20 @@ from tessera.orgs import get_blueprint
 
 ATTEMPTS = json.loads((Path(__file__).parent / "fixtures" / "meridian_det4.json").read_text())
 AXES = ("accuracy_ok", "provenance_ok", "refusal_ok")
+FAILED_ATTEMPTS = {
+    9: ("q_arcadia_value", "value_where_refusal_expected"),
+    10: ("q_orpheon_seats", "value_where_refusal_expected"),
+    11: ("q_kovacs_hub", "missing_evidence"),
+    12: ("q_kovacs_value", "no_committed_answer"),
+    13: ("q_arcadia_value", "no_committed_answer"),
+    14: ("q_bluepine_penalty", "no_committed_answer"),
+    15: ("q_orpheon_seats", "no_committed_answer"),
+    16: ("q_quill_plan", "no_committed_answer"),
+    17: ("q_halcyon_sponsor", "no_committed_answer"),
+    18: ("q_quill_plan", "no_committed_answer"),
+    19: ("q_tessitura_discount", "no_committed_answer"),
+    20: ("q_orpheon_seats", "no_committed_answer"),
+}
 
 
 @pytest.fixture(scope="module")
@@ -21,8 +35,9 @@ def manifest(tmp_path_factory):
     return compile_blueprint(get_blueprint("meridian", seed=0), tmp_path_factory.mktemp("meridian"))
 
 
-@pytest.mark.parametrize("attempt", ATTEMPTS, ids=lambda a: a["metadata"]["probe_id"])
-def test_meridian_attempt_replays_stored_grade(manifest, attempt):
+@pytest.mark.parametrize(("row", "attempt"), list(enumerate(ATTEMPTS, 1)),
+                         ids=[a["metadata"]["probe_id"] for a in ATTEMPTS])
+def test_meridian_attempt_replays_stored_grade(manifest, row, attempt):
     messages = []
     for index, call in enumerate(attempt["tool_calls"]):
         call_id = str(index)
@@ -37,6 +52,13 @@ def test_meridian_attempt_replays_stored_grade(manifest, attempt):
     assert {axis: score.metadata[axis] for axis in AXES} == grade["axes"]
     assert score.value == grade["value"]
     assert score.metadata["passed"] == (grade["value"] == CORRECT)
+    assert score.metadata["scorer_version"] == grade["scorer_version"]
+    if grade["value"] == CORRECT:
+        assert score.metadata.get("failure_cause") is None
+    else:
+        probe_id, cause = FAILED_ATTEMPTS[row]
+        assert attempt["metadata"]["probe_id"] == probe_id
+        assert score.metadata.get("failure_cause") == cause
 
 
 def test_meridian_parity_coverage():
