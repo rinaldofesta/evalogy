@@ -1,6 +1,7 @@
 """Project the reference suite onto the coverage of a reduced ontology."""
 
 from dataclasses import dataclass
+from datetime import date
 
 from tessera.models import Blueprint, Probe
 
@@ -21,6 +22,25 @@ def non_removable_elements(ontology: Ontology) -> dict[str, str]:
 
 def removable_elements(ontology: Ontology) -> set[str]:
     return {name for _, name, _ in ontology.elements()} - non_removable_elements(ontology).keys()
+
+
+def coverage_on(ontology: Ontology, day: date) -> frozenset[str]:
+    held = set()
+    for _, name, element in ontology.elements():
+        period = element.period
+        if period and period.start:
+            if period.start > day:
+                continue
+            held.add(name + "@start")
+        held.add(name)
+        if period and period.end and period.end <= day:
+            held.add(name + "@end")
+    return frozenset(held)
+
+
+def stale_ontology(ontology: Ontology, day: date) -> ReducedOntology:
+    held = coverage_on(ontology, day)
+    return ReducedOntology(coverage_on(ontology, date.max) - held, held)
 
 
 def reduce_ontology(ontology: Ontology, element: str) -> ReducedOntology:
@@ -49,7 +69,9 @@ def reduce_ontology(ontology: Ontology, element: str) -> ReducedOntology:
                 or (isinstance(rule.criterion, list) and element in rule.criterion)
             ):
                 removed.add(name)
-    return ReducedOntology(frozenset(removed), elements - removed)
+    known = coverage_on(ontology, date.max)
+    missing = frozenset(key for key in known if key.partition("@")[0] in removed)
+    return ReducedOntology(missing, known - missing)
 
 
 def restrict_suite(suite: Blueprint, coverage: frozenset[str]) -> list[Probe]:

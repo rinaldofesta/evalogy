@@ -9,7 +9,7 @@ from typing import Literal
 
 from . import read_document
 from .formats import Artifact, Date, Identifier
-from .structure import OneOf, Property, Structure
+from .structure import OneOf, Ontology, Property, Structure, ended_by, in_force_on
 
 Value = str | int | float
 OBJECTS_PER_TYPE = 3
@@ -74,6 +74,9 @@ class ConflictPlan(Artifact):
 class CleanInstances(Artifact):
     instances: dict[Identifier, CleanInstance]
     today: Date = DRAW_EPOCH
+
+    def first_record_day(self) -> date:
+        return min((day for obj in self.instances.values() for day in obj.dates.values()), default=self.today)
 
     def validate_structure(self, structure: Structure, plan: ConflictPlan | None = None) -> None:
         if plan is not None:
@@ -165,6 +168,43 @@ def lookup_paths(structure: Structure, clean: CleanInstances, start: str) -> Ite
                 yield from walk(target, (*path, (current, name)), visited | {end})
 
     yield from walk(start, (), {clean.instances[start].object_type})
+
+
+def probe_days(ontology: Ontology, clean: CleanInstances) -> Iterator[tuple[date | None, set[str]]]:
+    structure = ontology.structure
+    yield None, set(structure.properties)
+    first = clean.first_record_day()
+    dates: dict[date, set[str]] = defaultdict(set)
+    for name, prop in structure.properties.items():
+        periods = [prop.period]
+        if ontology.governance and sum(structure.sources[s].kind == "records" for s in prop.sources) >= 2:
+            periods.extend(rule.period for rule in ontology.governance.precedence_rules.values()
+                           if rule.scope_id in (None, name, prop.owner) and not ended_by(rule.period, first))
+        for period in periods:
+            if period is None:
+                continue
+            for boundary in (period.start, period.end):
+                if boundary is None:
+                    continue
+                if first <= boundary <= clean.today:
+                    dates[boundary].add(name)
+                if first < boundary and boundary - timedelta(days=1) <= clean.today:
+                    dates[boundary - timedelta(days=1)].add(name)
+    yield from sorted(dates.items())
+
+
+def visible_instances(structure: Structure, clean: CleanInstances, day: date) -> CleanInstances:
+    instances = {}
+    for key, obj in clean.instances.items():
+        dates = {s: d for s, d in obj.dates.items() if d <= day}
+        links = {}
+        for name, targets in obj.links.items():
+            link = structure.links[name]
+            if link.period is None or (in_force_on(link.period, day)
+                    and any(in_force_on(link.period, dates[s]) for s in dates.keys() & set(link.sources))):
+                links[name] = targets
+        instances[key] = obj.model_copy(update={"dates": dates, "links": links})
+    return CleanInstances(instances=instances, today=day)
 
 
 def load_clean_instances(path: Path, structure: Structure, plan: ConflictPlan | None = None) -> CleanInstances:

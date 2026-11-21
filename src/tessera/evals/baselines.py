@@ -1,6 +1,7 @@
 """Score fixed strategies against public in-memory tool results."""
 
 import json
+import re
 from collections import Counter
 
 from inspect_ai.model import ChatMessageAssistant, ChatMessageTool
@@ -11,9 +12,9 @@ from tessera.evals.dataset import ProbeMeta, blueprint_to_dataset
 from tessera.evals.scoring import score_attempt
 from tessera.evals.task import _prompt_for
 from tessera.mcp.raw_corpus import list_identifiers, read_identifier
-from tessera.models import Blueprint
+from tessera.models import Blueprint, parse_calendar_date
 from tessera.ontology.formats import ClauseRecord, StructuredRecord
-from tessera.ontology.strategies import STRATEGIES, public_sources, question_evidence
+from tessera.ontology.strategies import STRATEGIES, public_sources, question_date, question_evidence
 from tessera.orgs import validate_derived_run
 
 EVIDENCE = ("Reading a document credits its clauses as consulted. This shows the agent opened the evidence. "
@@ -21,7 +22,7 @@ EVIDENCE = ("Reading a document credits its clauses as consulted. This shows the
             "opening everything and taking the first source goes on this suite.")
 
 
-def public_reads(prompt, plugins):
+def public_reads(prompt, plugins, day=None):
     messages = []
 
     def record_call(tool, arguments, result):
@@ -34,10 +35,13 @@ def public_reads(prompt, plugins):
 
     def read(silo, label, reader, model):
         corpus = [model.model_validate(row) for row in plugins.get(silo, [])]
+        visible = {row.id for row in corpus if day is None or row.date <= day}
         opened = []
         for source in groups.get(label, []):
             listed = record_call(f"list_{silo}", {"source": source}, list_identifiers(corpus, source))
             for identifier in json.loads(listed):
+                if identifier not in visible:
+                    continue
                 result = record_call(reader, {"identifier": identifier}, read_identifier(corpus, identifier))
                 opened.append(model.model_validate_json(result))
         return opened
@@ -56,7 +60,10 @@ def baseline_report(suite: Blueprint) -> dict:
     if any(c.silo not in ("records", "documents") for c in suite.claims):
         raise ValueError("derived baselines require records and documents silos")
     artifacts = build_artifacts(suite)
-    records, documents, messages = public_reads(_prompt_for(suite, "baseline"), artifacts.get("plugins", {}))
+    prompt = _prompt_for(suite, "baseline")
+    match = re.search(r"Today is ([0-9-]+)\.", prompt)
+    today = parse_calendar_date(match[1]) if match else None
+    reads = {}
     families = {p.probe_id: p.family for p in suite.probes}
     if not all(families.values()):
         raise ValueError("derived baselines require a family on every probe")
@@ -65,7 +72,11 @@ def baseline_report(suite: Blueprint) -> dict:
     for sample in blueprint_to_dataset(suite):
         meta = ProbeMeta.model_validate(sample.metadata)
         try:
-            evidence = question_evidence(sample.input, records, documents)
+            day = question_date(sample.input) or today
+            if day not in reads:
+                reads[day] = public_reads(prompt, artifacts.get("plugins", {}), day)
+            records, documents, messages = reads[day]
+            evidence = question_evidence(sample.input, records, documents, today=today)
             for name, decide in STRATEGIES.items():
                 value = decide(evidence)
                 answer = "ANSWER: " + ("cannot determine" if value is None else str(value))

@@ -1,5 +1,6 @@
 import json
 from collections import Counter, defaultdict
+from datetime import date, timedelta
 
 from tests.helpers.ontology import (
     ABSENT,
@@ -37,8 +38,21 @@ def check_outcome(probe, value):
     assert probe.expected_behavior == ("refuse" if value is None else "answer"), probe.question
 
 
-def check_truth(probes, structure, instances, plan, rules):
+def active(declaration, day):
+    period = declaration.get("period", {})
+    return period.get("start", "") <= day < period.get("end", "~")
+
+
+def recorded_values(prop, declaration, identifier, obj, plan, day):
+    values = plan.get(identifier, {}).get(prop, {})
+    return {source: values.get(source, obj["properties"].get(prop)) for source in declaration["sources"]
+            if source in obj["dates"] and obj["dates"][source] <= day and active(declaration, obj["dates"][source])
+            and (source in values or prop in obj["properties"])}
+
+
+def check_truth(probes, structure, instances, plan, rules, today="9999-12-31"):
     for probe in probes:
+        day = probe.as_of or today
         owner, name, label = question_parts(probe.question)
         types = [t.replace(" ", "_") for t in reversed(owner.split(" linked to the "))]
         owner = types[0]
@@ -54,19 +68,23 @@ def check_truth(probes, structure, instances, plan, rules):
         prop, = [p for p, declaration in structure["properties"].items() if declaration["owner"] == owner
                  and p.removeprefix(owner + "_").replace("_", " ") == label]
         distractors = None
-        if prop in obj["properties"]:
-            value = obj["properties"][prop]
-        elif prop in plan.get(identifier, {}):
-            values = plan[identifier][prop]
-            value = oracle_value(owner, prop, values, obj["dates"], rules)
+        declaration = structure["properties"][prop]
+        values = recorded_values(prop, declaration, identifier, obj, plan, day)
+        if not active(declaration, day):
+            assert declaration["period"]["end"] <= day and probe.family == "retired_property"
+            distractors = sorted(set(map(str, values.values())))
+            value = None
+        elif len(set(values.values())) > 1:
+            current = {key: rule for key, rule in rules.items() if active(rule, day)}
+            value = oracle_value(owner, prop, values, obj["dates"], current)
             distractors = sorted({str(candidate) for candidate in values.values() if candidate != value})
         else:
-            value = None
+            value = next(iter(values.values()), None)
         check_outcome(probe, value)
         assert probe.distractor_values == distractors, probe.question
 
 
-def check_inventory(probes, structure, instances, plan, rules):
+def expected_on(structure, instances, plan, rules, day, targets, as_of):
     required = set()
     names = {}
     name_sources = {}
@@ -74,18 +92,20 @@ def check_inventory(probes, structure, instances, plan, rules):
     for identifier, obj in instances.items():
         obj_type = structure["object_types"][obj["object_type"]]
         naming = obj_type.get("naming_property", obj_type["key_property"])
-        if naming in obj["properties"]:
+        visible = {s for s, when in obj["dates"].items() if when <= day}
+        if naming in obj["properties"] and (as_of is None or
+                (visible if naming == obj_type["key_property"] else visible.intersection(structure["properties"][naming]["sources"]))):
             names[identifier] = str(obj["properties"][naming])
-        name_sources[identifier] = set(obj["dates"])
+        name_sources[identifier] = visible.copy()
         if naming != obj_type["key_property"]:
             name_sources[identifier].intersection_update(structure["properties"][naming]["sources"])
-        public_links = [k for k in obj.get("links", {}) if set(structure["links"][k]["sources"]).intersection(obj["dates"])]
+        public_links = [k for k in obj.get("links", {}) if active(structure["links"][k], day)
+                        and any(s in visible and active(structure["links"][k], obj["dates"][s]) for s in structure["links"][k]["sources"])]
         ends = Counter(structure["links"][k]["to_type"] for k in public_links)
         for link in public_links:
-            targets = obj["links"][link]
             decl = structure["links"][link]
             if decl["cardinality"] in ("one_to_one", "many_to_one") and ends[decl["to_type"]] == 1:
-                target, = targets
+                target, = obj["links"][link]
                 incoming[target].append(identifier)
     copies = Counter(names.values())
 
@@ -95,20 +115,26 @@ def check_inventory(probes, structure, instances, plan, rules):
             return
         types = [instances[i]["object_type"] for i in path]
         if len(set(types)) == len(types):
-            required.add((" linked to the ".join(t.replace("_", " ") for t in types), names[start], label, family))
+            required.add((" linked to the ".join(t.replace("_", " ") for t in types), names[start], label, family, as_of))
 
     for identifier, row in instances.items():
         owner = row["object_type"]
         identity = structure["object_types"][owner]
         for prop, declaration in structure["properties"].items():
-            if declaration["owner"] != owner or prop in (identity["key_property"], identity.get("naming_property")):
+            if prop not in targets or declaration["owner"] != owner or prop in (identity["key_property"], identity.get("naming_property")):
                 continue
             label = prop.removeprefix(owner + "_").replace("_", " ")
-            if prop in plan.get(identifier, {}):
-                value = oracle_value(owner, prop, plan[identifier][prop], row["dates"], rules)
+            values = recorded_values(prop, declaration, identifier, row, plan, day)
+            if not active(declaration, day):
+                if declaration["period"].get("end", "~") <= day and any(
+                    row["dates"].get(s, "~") <= day for s in declaration["sources"]
+                ):
+                    require([identifier], label, "retired_property")
+            elif len(set(values.values())) > 1:
+                value = oracle_value(owner, prop, values, row["dates"], {k: r for k, r in rules.items() if active(r, day)})
                 require([identifier], label, UNRESOLVED if value is None else RESOLVED)
             elif len(declaration["sources"]) == 1 and structure["sources"][declaration["sources"][0]]["kind"] == "records":
-                if prop not in row["properties"]:
+                if not values:
                     require([identifier], label, ABSENT)
                     continue
                 require([identifier], label, FAMILY if declaration["sources"][0] in name_sources[identifier] else JOIN)
@@ -116,9 +142,33 @@ def check_inventory(probes, structure, instances, plan, rules):
                     require([identifier, middle], label, LINKED)
                     for start in incoming[middle]:
                         require([identifier, middle, start], label, LINKED)
-    observed = [(*question_parts(p.question), p.family) for p in probes]
+    return required
+
+
+def check_inventory(probes, structure, instances, plan, rules, today="9999-12-31"):
+    first = min((d for obj in instances.values() for d in obj["dates"].values()), default=today)
+    targets = {prop for prop, declaration in structure["properties"].items()
+               if declaration.get("period", {}).get("end", "~") > first}
+    required = expected_on(structure, instances, plan, rules, today, targets, None)
+    for prop in targets:
+        declaration = structure["properties"][prop]
+        changes = set(declaration.get("period", {}).values())
+        if sum(structure["sources"][s]["kind"] == "records" for s in declaration["sources"]) >= 2:
+            for rule in rules.values():
+                if (rule.get("period", {}).get("end", "~") > first
+                        and rule["scope"] in ("all", {"property": prop}, {"object_type": declaration["owner"]})):
+                    changes.update(rule.get("period", {}).values())
+        days = {date.fromisoformat(change) for change in changes}
+        days.update(d - timedelta(days=1) for d in list(days) if d > date.min)
+        for when in days:
+            day = when.isoformat()
+            if first <= day <= today:
+                required.update(expected_on(structure, instances, plan, rules, day, {prop}, day))
+    observed = [(*question_parts(p.question), p.family, p.as_of) for p in probes]
+    for p in probes:
+        assert p.question.startswith(f"As of {p.as_of}, what was " if p.as_of else "What is ")
     assert len(observed) == len(set(observed))
-    assert set(observed) == required
+    assert set(observed) == required, (set(observed) - required, required - set(observed))
 
 
 def structure_dependencies(probe, structure, instances):
@@ -156,16 +206,22 @@ def check_reachable(suite):
     for probe in suite.probes:
         try:
             evidence = question_evidence(probe.question, records, documents)
-            value, clause = rule_decision(evidence)
+            value, clauses = rule_decision(evidence)
         except ValueError as exc:
             raise AssertionError(str(exc)) from exc
         _, name, _ = question_parts(probe.question)
-        named = sorted((r for r in records if name in map(str, r.fields.values())), key=lambda r: r.source)
+        day = probe.as_of or suite.derivation.today
+        visible = [r for r in records if r.date.isoformat() <= day]
+        named = sorted((r for r in visible if name in map(str, r.fields.values())), key=lambda r: r.source)
         assert named, probe.question
         check_outcome(probe, value)
+        if probe.family == "retired_property":
+            assert len(clauses) == 1 and probe.expected_sources == clauses and not probe.references
+            assert probe.distractor_values == sorted({str(evidence.value(source)) for source in evidence.rows})
+            continue
         if not evidence.rows:
             assert probe.family == ABSENT and not probe.references, probe.question
-            opened = {f"{r.id}#{field}": v for r in records for field, v in r.fields.items()}
+            opened = {f"{r.id}#{field}": v for r in visible for field, v in r.fields.items()}
             assert probe.expected_sources and all(u in opened for u in probe.expected_sources)
             assert any(str(opened[u]) == name for u in probe.expected_sources)
             continue
@@ -177,6 +233,5 @@ def check_reachable(suite):
             row = named[0]
             field, = [k for k, v in row.fields.items() if str(v) == name]
             units.add(f"{row.id}#{field}")
-        if clause is not None:
-            units.add(clause)
+        units.update(clauses)
         assert sorted(probe.references) == sorted(probe.expected_sources) == sorted(units)

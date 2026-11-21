@@ -1,11 +1,12 @@
 """Count probe opportunities from the clean organisation, independently of emitted probes."""
 
 from collections import Counter, defaultdict
+from datetime import date
 from typing import Literal
 
 from pydantic import Field
 
-from . import applicable_precedence_rule
+from . import applicable_precedence_rule, ended_rules
 from .formats import Artifact
 from .instances import (
     CleanInstances,
@@ -14,19 +15,22 @@ from .instances import (
     Value,
     link_exclusions,
     lookup_paths,
+    probe_days,
+    visible_instances,
 )
-from .structure import ObjectType, Ontology, PrecedenceRule, Structure
+from .structure import Ontology, PrecedenceRule, Structure, ended_by, in_force_on
 
 LOOKUP_NO_LINK = "lookup_no_link"
 LOOKUP_OVER_LINKS = "lookup_over_links"
 JOIN_ACROSS_SOURCES = "join_across_sources"
 ABSENT_VALUE = "absent_value"
+RETIRED_PROPERTY = "retired_property"
 CONFLICT_RESOLVED = "conflict_resolved"
 CONFLICT_UNRESOLVED = "conflict_unresolved"
 
 Reason = LinkExclusion | Literal[
     "key_or_naming_property", "name_missing_or_not_unique", "name_not_in_records",
-    "absent_multiple_sources",
+    "absent_multiple_sources", "property_not_started", "ended_before_first_record",
     "source_has_no_record", "sources_agree", "no_eligible_link_target",
 ]
 
@@ -35,7 +39,10 @@ class ElementCoverage(Artifact):
     kind: str
     eligible: int = 0
     probes_by_family: dict[str, int] = {}
+    probes_by_date: dict[str, dict[str, int]] = Field(default_factory=dict, exclude_if=lambda value: not value)
     excluded: dict[Reason, list[str]] = {}
+    probe_ids: list[str] | None = Field(default=None, exclude_if=lambda value: value is None)
+    dated_exclusions: dict[str, dict[Reason, list[str]]] = Field(default_factory=dict, exclude_if=lambda value: not value)
     excluded_targets: dict[str, list[str]] = Field(default_factory=dict, exclude_if=lambda value: not value)
 
 
@@ -60,21 +67,31 @@ def _winner(rule: PrecedenceRule | None, values: dict[str, Value], newest: set[V
     return next((values[s] for s in rule.criterion if s in values), None)
 
 
-def _exclusion(structure: Structure, owner: ObjectType, prop: str, unique: bool, name_sources: set[str],
-               sources: set[str], conflict: bool, absent: bool) -> Reason | None:
+def _exclusion(structure: Structure, prop: str, unique: bool, name_sources: set[str], day: date, first_record: date,
+               recorded: set[str], present: set[str], conflict: bool, has_value: bool) -> Reason | None:
+    declaration = structure.properties[prop]
+    owner = structure.object_types[declaration.owner]
     if prop in (owner.key_property, owner.naming_property):
         return "key_or_naming_property"
+    if ended_by(declaration.period, first_record):
+        return "ended_before_first_record"
     if not unique:
         return "name_missing_or_not_unique"
     if not name_sources:
         return "name_not_in_records"
+    period = declaration.period
+    if period and period.start and day < period.start:
+        return "property_not_started"
+    if period and period.end and period.end <= day:
+        return None if recorded else "source_has_no_record"
+    sources = declaration.sources
     if not conflict:
-        if absent and len(sources) > 1:
+        if not has_value and len(sources) > 1:
             return "absent_multiple_sources"
         if any(structure.sources[s].kind != "records" for s in sources):
             return "source_not_materialised_as_records"
         if len(sources) > 1:
-            return "sources_agree"
+            return "source_has_no_record" if len(present) < 2 else "sources_agree"
     return None
 
 
@@ -88,116 +105,178 @@ def coverage_inventory(ontology: Ontology, clean: CleanInstances, plan: Conflict
                             ("link", structure.links.keys()), ("source", structure.sources.keys()), ("rule", rules.keys()))
         for name in sorted(group)
     }
+    has_periods = ontology.has_periods()
+    first_record = clean.first_record_day()
+    for _, element_id, definition in ontology.elements():
+        if definition.period:
+            expired_rule = element_id in rules and ended_by(definition.period, first_record)
+            if expired_rule:
+                elements[element_id].excluded["ended_before_first_record"] = []
+            for boundary in ("start", "end"):
+                if getattr(definition.period, boundary):
+                    elements[f"{element_id}@{boundary}"] = ElementCoverage(
+                        kind="boundary", probe_ids=[], excluded={"ended_before_first_record": []} if expired_rule else {},
+                    )
     counts = Discrimination(older_wins_by_rule=dict.fromkeys(rules, 0),
                             answer_and_refusal=dict.fromkeys(structure.properties, False))
-    names = Counter(str(name) for obj in clean.instances.values()
-                    if (name := obj.properties.get(structure.object_types[obj.object_type].naming_property)) is not None)
     answered: set[str] = set()
     refused: set[str] = set()
     covered_by: dict[str, set[str]] = defaultdict(set)
     excluded_by: dict[str, dict[str, set[Reason]]] = defaultdict(dict)
 
-    def count_probe(family: str, owners: list[tuple[str, str]]) -> None:
+    def count_probe(family: str, owners: list[tuple[str, str]], suffix: str, as_of: date | None) -> None:
         for element, instance in owners:
             covered_by[element].add(instance)
         for element in {element for element, _ in owners}:
+            probe_ids = elements[element].probe_ids
+            if probe_ids is not None:
+                key = f"{family}.{suffix}"
+                probe_ids.append(f"{key}.{as_of}" if as_of else key)
             families = elements[element].probes_by_family
             families[family] = families.get(family, 0) + 1
+            if has_periods:
+                dated = elements[element].probes_by_date.setdefault(str(as_of) if as_of else "today", {})
+                dated[family] = dated.get(family, 0) + 1
 
-    for identifier, obj in sorted(clean.instances.items()):
-        owner = structure.object_types[obj.object_type]
-        naming = owner.naming_property
-        name = obj.properties.get(naming)
-        unique = name is not None and names[str(name)] == 1
-        name_sources = set(obj.dates)
-        if naming != owner.key_property:
-            name_sources.intersection_update(structure.properties[naming].sources)
-        conflicts = plan.conflicts.get(identifier, {}) if plan else {}
-        reasons: dict[str, set[Reason]] = defaultdict(set)
-        excluded_links = link_exclusions(structure, obj)
-        for step in obj.links:
-            why_link: Reason = excluded_links[step] if step in excluded_links else "no_eligible_link_target"
-            for element in (step, obj.object_type, *structure.links[step].sources):
-                reasons[element].add(why_link)
-        for prop, declaration in sorted(structure.properties.items()):
-            if declaration.owner != obj.object_type:
-                continue
-            absent = prop not in obj.properties and prop not in conflicts
-            if absent and prop in (naming, owner.key_property):
-                continue
-            declared = set(obj.dates if prop == owner.key_property else structure.properties[prop].sources)
-            values = conflicts.get(prop, {})
-            sources = set(values) if values else declared
-            if absent:
-                sources = declared.intersection(obj.dates)
-            dependencies = {obj.object_type, prop, *sources}
-            if name is not None:
-                dependencies.add(naming)
-            if len(name_sources) == 1:
-                dependencies.update(name_sources)
-            applicable = applicable_precedence_rule(ontology, prop, clean.today) if values else None
-            if applicable and governance:
-                dependencies.update((applicable[0], governance.documents_source))
-            for source in declared - sources if values else ():
-                reasons[source].add("source_has_no_record" if structure.sources[source].kind == "records"
-                                    else "source_not_materialised_as_records")
-            reason = _exclusion(structure, owner, prop, unique, name_sources, declared, bool(values), absent)
-            if reason is not None:
-                for element in dependencies:
-                    reasons[element].add(reason)
-                continue
-            family = LOOKUP_NO_LINK
-            if absent:
-                family = ABSENT_VALUE
-                source, = declared
-                dependencies.add(source if source in name_sources else min(name_sources))
-            elif not values and declared.isdisjoint(name_sources):
-                family = JOIN_ACROSS_SOURCES
-                dependencies.add(min(name_sources))
-            if values:
-                latest = max(obj.dates[s] for s in values)
-                newest = {v for s, v in values.items() if obj.dates[s] == latest}
-                winner = _winner(applicable[1] if applicable else None, values, newest)
-                family = CONFLICT_UNRESOLVED if winner is None else CONFLICT_RESOLVED
-                if winner is not None:
-                    counts.winner_not_first_source += winner != values[min(values)]
-                    if winner not in newest and applicable:
-                        counts.winner_not_most_recent += 1
-                        counts.older_wins_by_rule[applicable[0]] += 1
-            if family in (CONFLICT_UNRESOLVED, ABSENT_VALUE):
-                counts.refusals += 1
-                refused.add(prop)
-            else:
-                answered.add(prop)
-            count_probe(family, [(element, identifier) for element in dependencies])
-        for element, why in reasons.items():
-            excluded_by[element][identifier] = why
-        if not unique or not name_sources:
-            continue
-        for path, target in lookup_paths(structure, clean, identifier):
-            if not path:
-                continue
-            steps = [step for _, step in path]
-            other = clean.instances[target]
-            target_type = structure.object_types[other.object_type]
-            if plan:
-                for prop in sorted(plan.conflicts.get(target, {})):
-                    skipped = elements[steps[-1]].excluded_targets
-                    skipped.setdefault("linked_property_in_conflict", []).append(".".join((identifier, *steps, prop)))
-            owners = [(obj.object_type, identifier), (naming, identifier), (other.object_type, target)]
-            if len(name_sources) == 1:
-                owners.append((min(name_sources), identifier))
-            for origin, step in path:
-                link = structure.links[step]
-                source = min(s for s in link.sources if s in clean.instances[origin].dates)
-                owners.extend([(link.from_type, origin), (step, origin), (source, origin)])
-            for prop in other.properties:
-                if prop in (target_type.key_property, target_type.naming_property):
+    schedule = list(probe_days(ontology, clean))
+    linked_dates: dict[tuple[str, str, str], set[date | None]] = defaultdict(set)
+    for as_of, targets in schedule:
+        day = as_of or clean.today
+        visible = visible_instances(structure, clean, day)
+        names = Counter(str(obj.properties[naming]) for obj in visible.instances.values()
+                        if (naming := structure.object_types[obj.object_type].naming_property) in obj.properties
+                        and (as_of is None or (naming == structure.object_types[obj.object_type].key_property and obj.dates)
+                             or set(structure.properties[naming].sources).intersection(obj.dates)))
+        for identifier, obj in sorted(visible.instances.items()):
+            owner = structure.object_types[obj.object_type]
+            naming = owner.naming_property
+            name = obj.properties.get(naming)
+            unique = name is not None and names[str(name)] <= 1
+            name_sources = set(obj.dates)
+            if naming != owner.key_property:
+                name_sources.intersection_update(structure.properties[naming].sources)
+            conflicts = plan.conflicts.get(identifier, {}) if plan else {}
+            reasons: dict[str, set[Reason]] = defaultdict(set)
+            excluded_links = link_exclusions(structure, obj)
+            for step in obj.links:
+                why_link: Reason = excluded_links[step] if step in excluded_links else "no_eligible_link_target"
+                for element in (step, obj.object_type, *structure.links[step].sources):
+                    reasons[element].add(why_link)
+            for prop, declaration in sorted(structure.properties.items()):
+                if declaration.owner != obj.object_type or prop not in targets:
                     continue
-                holding = structure.properties[prop].sources
-                if len(holding) == 1 and structure.sources[holding[0]].kind == "records":
-                    count_probe(LOOKUP_OVER_LINKS, [*owners, (prop, target), (holding[0], target)])
+                declared = set(obj.dates if prop == owner.key_property else declaration.sources)
+                recorded = declared.intersection(obj.dates)
+                present = {s for s in recorded if in_force_on(declaration.period, obj.dates[s])}
+                all_values = conflicts.get(prop, {})
+                values = {s: v for s, v in all_values.items() if s in present}
+                conflict = len(set(values.values())) > 1
+                absent = not present or (prop not in obj.properties and not values)
+                if absent and prop in (naming, owner.key_property):
+                    continue
+                dependencies = {obj.object_type, prop}
+                if name is not None:
+                    dependencies.add(naming)
+                if len(name_sources) == 1:
+                    dependencies.update(name_sources)
+                applicable = applicable_precedence_rule(ontology, prop, day) if conflict else None
+                if applicable and governance:
+                    dependencies.update((applicable[0], governance.documents_source))
+                    if applicable[1].period and applicable[1].period.start:
+                        dependencies.add(applicable[0] + "@start")
+                elif conflict and governance and in_force_on(declaration.period, day):
+                    ends = ended_rules(ontology, prop, day, first_record)
+                    if ends:
+                        dependencies.update([*ends, governance.documents_source])
+                sources = set(values) if all_values else declared
+                if absent:
+                    sources = recorded
+                for source in declared - sources if all_values else ():
+                    reasons[source].add("source_has_no_record" if structure.sources[source].kind == "records"
+                                        else "source_not_materialised_as_records")
+                retired = bool(declaration.period and declaration.period.end and declaration.period.end <= day)
+                reason = _exclusion(structure, prop, unique, name_sources, day, first_record, recorded, present,
+                                    conflict, bool(all_values) or prop in obj.properties)
+                if not retired:
+                    dependencies.update(sources)
+                if reason is not None:
+                    if as_of:
+                        by_reason = elements[prop].dated_exclusions.setdefault(as_of.isoformat(), {})
+                        by_reason.setdefault(reason, []).append(identifier)
+                    for element in dependencies:
+                        reasons[element].add(reason)
+                    continue
+                family = LOOKUP_NO_LINK
+                if retired and governance:
+                    family = RETIRED_PROPERTY
+                    dependencies.update((prop + "@end", governance.documents_source))
+                elif absent:
+                    family = ABSENT_VALUE
+                    source, = declared
+                    dependencies.add(source if source in name_sources else min(name_sources))
+                elif not values and declared.isdisjoint(name_sources):
+                    family = JOIN_ACROSS_SOURCES
+                    dependencies.add(min(name_sources))
+                if conflict and not retired:
+                    latest = max(obj.dates[s] for s in values)
+                    newest = {v for s, v in values.items() if obj.dates[s] == latest}
+                    winner = _winner(applicable[1] if applicable else None, values, newest)
+                    family = CONFLICT_UNRESOLVED if winner is None else CONFLICT_RESOLVED
+                    if winner is not None:
+                        counts.winner_not_first_source += winner != values[min(values)]
+                        if winner not in newest and applicable:
+                            counts.winner_not_most_recent += 1
+                            counts.older_wins_by_rule[applicable[0]] += 1
+                if family in (CONFLICT_UNRESOLVED, ABSENT_VALUE, RETIRED_PROPERTY):
+                    counts.refusals += 1
+                    refused.add(prop)
+                else:
                     answered.add(prop)
+                count_probe(family, [(element, identifier) for element in dependencies], f"{identifier}.{prop}", as_of)
+            for element, why in reasons.items():
+                excluded_by[element].setdefault(identifier, set()).update(why)
+            if not unique or not name_sources:
+                continue
+            for path, target in lookup_paths(structure, visible, identifier):
+                if not path:
+                    continue
+                steps = [step for _, step in path]
+                other = visible.instances[target]
+                target_type = structure.object_types[other.object_type]
+                if plan:
+                    for prop, candidates in sorted(plan.conflicts.get(target, {}).items()):
+                        if prop not in targets or not in_force_on(structure.properties[prop].period, day):
+                            continue
+                        if len({v for s, v in candidates.items() if s in other.dates and
+                                in_force_on(structure.properties[prop].period, other.dates[s])}) < 2:
+                            continue
+                        skipped = elements[steps[-1]].excluded_targets
+                        suffix = ".".join((identifier, *steps, prop))
+                        skipped.setdefault("linked_property_in_conflict", []).append(f"{suffix}.{as_of}" if as_of else suffix)
+                owners = [(obj.object_type, identifier), (naming, identifier), (other.object_type, target)]
+                if len(name_sources) == 1:
+                    owners.append((min(name_sources), identifier))
+                for origin, step in path:
+                    link = structure.links[step]
+                    source = min(s for s in link.sources if s in visible.instances[origin].dates
+                                 and in_force_on(link.period, visible.instances[origin].dates[s]))
+                    owners.extend([(link.from_type, origin), (step, origin), (source, origin)])
+                for prop in other.properties:
+                    if prop not in targets or prop in (target_type.key_property, target_type.naming_property):
+                        continue
+                    holding = structure.properties[prop].sources
+                    period = structure.properties[prop].period
+                    if (len(holding) == 1 and holding[0] in other.dates and in_force_on(period, day)
+                            and in_force_on(period, other.dates[holding[0]])):
+                        suffix = ".".join((identifier, *steps, prop))
+                        linked_dates[steps[-1], prop, suffix].add(as_of)
+                        count_probe(LOOKUP_OVER_LINKS, [*owners, (prop, target), (holding[0], target)], suffix, as_of)
+                        answered.add(prop)
+    for (link_id, prop, suffix), produced in sorted(linked_dates.items()):
+        for as_of, targets in schedule:
+            if as_of and prop in targets and as_of not in produced:
+                missing = elements[link_id].dated_exclusions.setdefault(as_of.isoformat(), {})
+                missing.setdefault("no_eligible_link_target", []).append(suffix)
     for element, row in elements.items():
         covered = covered_by[element]
         row.eligible = len(covered | excluded_by[element].keys())
@@ -213,9 +292,6 @@ def coverage_inventory(ontology: Ontology, clean: CleanInstances, plan: Conflict
 def non_discriminating_rules(ontology: Ontology, clean: CleanInstances, plan: ConflictPlan | None) -> list[str]:
     if ontology.governance is None:
         return []
-    if ontology.has_periods():
-        return sorted(name for name, rule in ontology.governance.precedence_rules.items()
-                      if rule.criterion != "most_recent")
     counts = coverage_inventory(ontology, clean, plan).discrimination.older_wins_by_rule
     return sorted(name for name, rule in ontology.governance.precedence_rules.items()
                   if rule.criterion != "most_recent" and not counts[name])

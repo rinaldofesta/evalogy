@@ -639,6 +639,8 @@ export interface components {
          */
         Probe: {
             answer_contract?: components["schemas"]["AnswerContract"] | null;
+            /** As Of */
+            as_of?: string | null;
             conflict_type: components["schemas"]["ConflictType"];
             /** Depends On */
             depends_on?: string[] | null;

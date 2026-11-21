@@ -68,3 +68,16 @@ def applicable_precedence_rule(ontology: Ontology, property_id: str, day: date) 
                 if rule.scope == scope and in_force_on(rule.period, day):
                     return name, rule
     return None
+
+
+def ended_rules(ontology: Ontology, prop: str, day: date, first_record: date) -> list[str]:
+    """The last published end in each covering scope explains why no rule there still applies."""
+    latest: dict[str | None, tuple[date, str]] = {}
+    if ontology.governance:
+        for name, rule in ontology.governance.precedence_rules.items():
+            if rule.scope_id in (None, prop, ontology.structure.properties[prop].owner):
+                if rule.period and rule.period.end and first_record < rule.period.end <= day:
+                    end = rule.period.end
+                    if rule.scope_id not in latest or latest[rule.scope_id][0] < end:
+                        latest[rule.scope_id] = end, name
+    return sorted(name + "@end" for _, name in latest.values())

@@ -2,7 +2,16 @@ import json
 from collections import Counter
 
 from tests.helpers.cli import cli, success
-from tests.helpers.ontology import ABSENT, BOREA, FAMILY, JOIN, LINKED, RESOLVED, UNRESOLVED
+from tests.helpers.ontology import (
+    ABSENT,
+    BOREA,
+    DATED_BOREA,
+    FAMILY,
+    JOIN,
+    LINKED,
+    RESOLVED,
+    UNRESOLVED,
+)
 from tests.helpers.restricted import PAYMENT
 
 
@@ -161,3 +170,38 @@ def test_public_link_field_can_differ_between_origin_types():
     evidence = question_evidence('What is the code of the client linked to the project named "Review"?', records, [])
     assert rule_follower(evidence) == "AL"
     assert evidence.link_units == ["0#buyer"]
+
+
+def test_baselines_read_borea_at_the_question_date(dated_case):
+    from tessera.evals.baselines import baseline_report
+
+    suite, _, _ = dated_case
+    rows = baseline_report(suite)["strategies"]
+    assert {s: row["passed"] for s, row in rows.items()} == {
+        "most_recent": 21, "never_refuse": 23, "always_refuse_conflict": 17,
+        "read_all_apply_none": 17, "rule_follower": 26,
+    }
+    assert all(row["total"] == 26 for row in rows.values())
+
+
+def test_rule_follower_passes_every_dated_draw(tmp_path):
+    totals = Counter()
+    for seed in range(100):
+        org, path = tmp_path / str(seed), tmp_path / f"{seed}.json"
+        success("ontology", "generate", DATED_BOREA / "ontology", "--seed", seed, "--out", org)
+        totals.update(success("ontology", "derive", DATED_BOREA / "ontology", org, "--out", path)["counts"])
+        row = success("ontology", "baselines", path)["strategies"]["rule_follower"]
+        assert row["passed"] == row["total"] > 0, seed
+    assert totals == {FAMILY: 365, UNRESOLVED: 154, RESOLVED: 348, JOIN: 273, "retired_property": 336, LINKED: 273}
+
+
+def test_all_strategies_use_latest_visible_record_in_each_source():
+    from tessera.ontology.formats import StructuredRecord
+    from tessera.ontology.strategies import STRATEGIES, question_evidence
+
+    records = [StructuredRecord(id=f"r{i}", source="crm", date=day,
+                                fields={"client_id": "C1", "name": "Alder", "terms": value})
+               for i, (day, value) in enumerate([("2026-03-01", 60), ("2026-01-01", 15), ("2026-02-01", 30)])]
+    question = 'As of 2026-02-01, what was the terms of the client named "Alder"?'
+    evidence = question_evidence(question, records, [])
+    assert {decide(evidence) for decide in STRATEGIES.values()} == {30}

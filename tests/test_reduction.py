@@ -79,7 +79,7 @@ def test_restriction_property(check_case):
 
 
 def test_worked_removals(derived):
-    """R3 and stale dates, permissions, actions and functions need later tickets."""
+    """The period-free reference fixture isolates source and rule removals."""
     suite, _, _ = derived
     ontology = load_ontology(BOREA / "ontology")
     erp_units = {c.claim_id for c in suite.claims if c.source == "erp"}
@@ -90,3 +90,30 @@ def test_worked_removals(derived):
     ]:
         kept = restrict_suite(suite, reduce_ontology(ontology, element).coverage)
         assert {p.probe_id for p in suite.probes} - {p.probe_id for p in kept} == excluded
+
+
+@pytest.mark.parametrize("dated_case", [None, 71, 22], indirect=True)
+def test_projection_by_missing_dependency_for_every_element_and_stale_date(dated_case):
+    from datetime import date
+
+    from tests.helpers.ontology import DATED_BOREA
+
+    from tessera.ontology.reduction import stale_ontology
+
+    suite, _, _ = dated_case
+    ontology = load_ontology(DATED_BOREA / "ontology")
+    projections = [reduce_ontology(ontology, name) for name in removable_elements(ontology)]
+    for day in ("2025-12-31", "2026-03-01", "2026-04-01", "2026-05-01", "2026-06-30", "2026-07-01", "2026-09-01"):
+        projection = stale_ontology(ontology, date.fromisoformat(day))
+        missing = set()
+        for _, key, element in ontology.elements():
+            if element.period and element.period.start and str(element.period.start) > day:
+                missing.update([key, key + "@start"])
+            if element.period and element.period.end and str(element.period.end) > day:
+                missing.add(key + "@end")
+        assert projection.removed_elements == missing
+        projections.append(projection)
+    for projection in projections:
+        assert restrict_suite(suite, projection.coverage) == [
+            p for p in suite.probes if projection.removed_elements.isdisjoint(p.depends_on)
+        ]

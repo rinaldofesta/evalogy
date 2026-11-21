@@ -2,6 +2,7 @@ import hashlib
 import json
 from collections import Counter
 from copy import deepcopy
+from shutil import copytree
 
 import pytest
 from tests.helpers.derived import (
@@ -14,6 +15,7 @@ from tests.helpers.derived import (
 from tests.helpers.ontology import (
     ABSENT,
     BOREA,
+    DATED_BOREA,
     FAMILY,
     JOIN,
     LINKED,
@@ -26,6 +28,7 @@ from tests.helpers.ontology import (
 )
 
 from tessera.compiler import compile_blueprint
+from tessera.evals.baselines import baseline_report
 from tessera.models import Blueprint
 from tessera.ontology import load_ontology
 from tessera.ontology.reduction import reduce_ontology, restrict_suite
@@ -55,7 +58,7 @@ def test_worked_example(derived, organisation, tmp_path):
                and "difficulty_factors" not in p.model_dump() for p in lookups)
     assert suite.derivation.organisation_digest == digests["organisation"]
     assert suite.derivation.ontology_digest == success(invoke("validate", BOREA / "ontology"))["digest"]
-    assert suite.derivation.deriver_version == "7"
+    assert suite.derivation.deriver_version == "8"
     assert suite.derivation.today == "2026-09-01"
     assert result == {"ok": True, "digest": hashlib.sha256(path.read_bytes()).hexdigest(),
                       "counts": {FAMILY: 2, RESOLVED: 3, UNRESOLVED: 1, LINKED: 3, JOIN: 3, ABSENT: 4}, "skipped_objects": 0,
@@ -777,3 +780,233 @@ def test_parallel_links_do_not_ask_the_same_question_about_two_clients(tmp_path,
     for step in (link, "engagement_client"):
         assert inventory["elements"][step]["excluded"]["ambiguous_link_to_type"] == ["E3"]
     assert {p.probe_id.split(".")[1] for p in probes if p.family == LINKED} == {"E1", "E2"}
+
+
+@pytest.mark.parametrize(("end", "start"), [
+    ("2026-01-03", "2026-01-05"),
+    ("2026-01-10", "2026-01-10"),
+    ("2026-01-03", "2026-07-01"),
+])
+def test_rule_ended_by_first_record(tmp_path, end, start):
+    ontology = copytree(DATED_BOREA / "ontology", tmp_path / "ontology")
+    path = ontology / "governance.json"
+    governance = json.loads(path.read_bytes())
+    rules = governance["precedence_rules"]
+    rules["R2"]["period"]["end"] = end
+    rules["R3"]["period"]["start"] = start
+    path.write_text(json.dumps(governance))
+    org, out = tmp_path / "org", tmp_path / "suite.json"
+    success(invoke("generate", ontology, "--clean-instances", DATED_BOREA / "clean-instances.json",
+                   "--conflict-plan", DATED_BOREA / "conflict-plan.json", "--out", org))
+    elements = success(derive(ontology, org, out))["inventory"]["elements"]
+    suite = Blueprint.model_validate_json(out.read_bytes())
+    follower = baseline_report(suite)["strategies"]["rule_follower"]
+    assert follower["failures"] == {}
+    rate = "engagement_day_rate_eur"
+    assert {p.probe_id: p.expected_answer for p in suite.probes if not p.as_of and rate in p.depends_on} == {
+        f"{RESOLVED}.E1.{rate}": "1100", f"{RESOLVED}.E3.{rate}": "950",
+    }
+    check_inventory(suite.probes, *oracle_inputs(org, ontology), suite.derivation.today)
+    records = json.loads((org / "raw/records/records.json").read_bytes())
+    first = min(r["date"] for r in records)
+    assert first == "2026-01-10"
+    assert any(p.as_of for p in suite.probes)
+    assert all((p.as_of or suite.derivation.today) >= first for p in suite.probes)
+    docs = json.loads((org / "raw/documents/documents.json").read_bytes())
+    assert docs[0]["date"] == first
+    rate_clauses = [(d["date"], c) for d in docs for c in d["clauses"] if "day rate eur" in c]
+    (day, clause), = rate_clauses
+    opening = "For" if start <= first else f"From {start}, for"
+    assert day == max(first, start)
+    assert clause.startswith(opening + " the day rate eur") and "in this order: erp, crm" in clause
+    lineage = json.loads((org / "private/manifest.json").read_bytes())["lineage"]
+    expired = {"R2", "R2@start", "R2@end"}
+    assert expired.isdisjoint(e["element"] for e in lineage)
+    assert all(expired.isdisjoint(p.depends_on) for p in suite.probes)
+    for key in expired:
+        assert elements[key]["probes_by_family"] == {}
+        assert "ended_before_first_record" in elements[key]["excluded"]
+    removed = reduce_ontology(load_ontology(ontology), "R2")
+    assert restrict_suite(suite, removed.coverage) == suite.probes
+    if start > first:
+        gap = [p for p in suite.probes if p.as_of == "2026-06-30" and rate in p.depends_on]
+        assert len(gap) == 2 and all(p.family == UNRESOLVED for p in gap)
+
+
+@pytest.mark.parametrize("end", ["2026-01-03", "2026-01-10"])
+def test_property_retired_by_first_record(tmp_path, end):
+    ontology = copytree(DATED_BOREA / "ontology", tmp_path / "ontology")
+    path = ontology / "structure.json"
+    structure = json.loads(path.read_bytes())
+    prop = "engagement_discount_pct"
+    structure["properties"][prop]["period"]["end"] = end
+    path.write_text(json.dumps(structure))
+    org, out = tmp_path / "org", tmp_path / "suite.json"
+    success(invoke("generate", ontology, "--clean-instances", DATED_BOREA / "clean-instances.json",
+                   "--conflict-plan", DATED_BOREA / "conflict-plan.json", "--out", org))
+    docs = json.loads((org / "raw/documents/documents.json").read_bytes())
+    assert all("discount pct" not in c for d in docs for c in d["clauses"])
+    records = json.loads((org / "raw/records/records.json").read_bytes())
+    assert all("discount_pct" not in r["fields"] for r in records)
+    lineage = json.loads((org / "private/manifest.json").read_bytes())["lineage"]
+    assert {prop, prop + "@end"}.isdisjoint(e["element"] for e in lineage)
+    elements = success(derive(ontology, org, out))["inventory"]["elements"]
+    suite = Blueprint.model_validate_json(out.read_bytes())
+    assert all(prop not in p.depends_on for p in suite.probes)
+    check_inventory(suite.probes, *oracle_inputs(org, ontology), suite.derivation.today)
+    assert elements[prop]["excluded"]["ended_before_first_record"] == ["E1", "E2", "E3"]
+    assert elements[prop]["probes_by_family"] == elements[prop + "@end"]["probes_by_family"] == {}
+
+
+def test_boundary_days_of_the_worked_example(dated_case):
+    """Q5/Q6 and Q9/Q8 use the days around each change; permissions (Q7), functions (Q11) and actions (Q12–Q14) follow later."""
+    suite, _, inventory = dated_case
+    claims = {c.claim_id: c for c in suite.claims}
+    rate, discount = "engagement_day_rate_eur", "engagement_discount_pct"
+    for obj, title, before, after in [("E1", "Pricing review", "1200", "1100"), ("E3", "Route study", "950", "950")]:
+        probes = {p.as_of: p for p in suite.probes if p.probe_id.startswith(f"{RESOLVED}.{obj}.{rate}")}
+        assert probes.keys() == {None, "2026-06-30", "2026-07-01"}
+        for day, p in probes.items():
+            rule = "R2" if day == "2026-06-30" else "R3"
+            assert p.expected_answer == (before if rule == "R2" else after)
+            assert set(p.depends_on) == {"crm", "erp", "handbook", "engagement", "engagement_title", rate, rule, rule + "@start"}
+            opening = f"As of {day}, what was" if day else "What is"
+            assert p.question == f'{opening} the day rate eur of the engagement named "{title}"?'
+            assert p.probe_id == f"{RESOLVED}.{obj}.{rate}" + (f".{day}" if day else "")
+            assert [claims[u].predicate for u in p.expected_sources[:2]] == ["day_rate_eur"] * 2
+            clause, = p.expected_sources[2:]
+            assert ("most recently" if rule == "R2" else "From 2026-07-01") in claims[clause].value
+    terms, = [p for p in suite.probes if "client_payment_terms_days" in p.depends_on]
+    assert terms.as_of is None and terms.expected_answer == "60" and "as_of" not in terms.model_dump()
+    for obj in ("E1", "E2", "E3"):
+        probes = {p.as_of: p for p in suite.probes if p.probe_id.split(".")[1:3] == [obj, discount]}
+        assert probes.keys() == {None, "2026-03-31", "2026-04-01"}
+        before = probes["2026-03-31"]
+        assert (before.family, before.expected_answer) == ((FAMILY, "5") if obj == "E1" else (ABSENT, None))
+        for day in (None, "2026-04-01"):
+            p = probes[day]
+            assert (p.family, p.conflict_type, p.expected_behavior) == ("retired_property", "void", "refuse")
+            assert p.distractor_values == (["5"] if obj == "E1" else [])
+            assert p.answer_contract.value_type == "percent" and p.difficulty_factors == {"validity": 1}
+            assert set(p.depends_on) == {"crm", "handbook", "engagement", "engagement_title", discount, discount + "@end"}
+            clause, = p.expected_sources
+            assert "retired from 2026-04-01" in claims[clause].value
+    for element, row in inventory["elements"].items():
+        assert row["probes_by_family"] == Counter(p.family for p in suite.probes if element in p.depends_on)
+
+
+@pytest.mark.parametrize("dated_case", [None, 71, 22], indirect=True)
+def test_dated_truth_inventory_and_public_evidence(dated_case, tmp_path, monkeypatch):
+    suite, org, inventory = dated_case
+    inputs = oracle_inputs(org, DATED_BOREA / "ontology")
+    today = json.loads((org / "clean/instances.json").read_bytes())["today"]
+    check_truth(suite.probes, *inputs, today)
+    check_inventory(suite.probes, *inputs, today)
+    for element, row in inventory["elements"].items():
+        probes = [p for p in suite.probes if element in p.depends_on]
+        assert row["probes_by_family"] == Counter(p.family for p in probes)
+        assert row.get("probes_by_date", {}) == {
+            day: Counter(p.family for p in probes if (p.as_of or "today") == day)
+            for day in {p.as_of or "today" for p in probes}
+        }
+        if "@" in element:
+            assert sorted(row.get("probe_ids", [])) == sorted(p.probe_id for p in probes)
+    out = tmp_path / "compiled"
+    compile_blueprint(suite, out)
+    monkeypatch.setenv("TESSERA_OUT", str(out))
+    check_reachable(suite)
+
+
+@pytest.mark.parametrize("change", ["rule start", "record date", "retirement document", "leftover"])
+def test_dated_checks_reject_changed_inputs(dated_case, tmp_path, monkeypatch, change):
+    suite, org, _ = dated_case
+    inputs = oracle_inputs(org, DATED_BOREA / "ontology")
+    _, instances, _, rules = inputs
+    today = json.loads((org / "clean/instances.json").read_bytes())["today"]
+    if change == "rule start":
+        rules["R3"]["period"]["start"] = "2026-07-02"
+    elif change == "record date":
+        instances["E1"]["dates"]["erp"] = "2026-07-01"
+    elif change == "leftover":
+        instances["E1"]["properties"]["engagement_discount_pct"] = 6
+    else:
+        out = tmp_path / "compiled"
+        compile_blueprint(suite, out)
+        monkeypatch.setenv("TESSERA_OUT", str(out))
+        docs = out / "documents/documents.json"
+        docs.write_text(json.dumps([d for d in json.loads(docs.read_bytes()) if d["date"] != "2026-04-01"]))
+        with pytest.raises(AssertionError):
+            check_reachable(suite)
+        return
+    probes = [p for p in suite.probes if p.family == "retired_property"] if change == "leftover" else suite.probes
+    with pytest.raises(AssertionError):
+        check_truth(probes, *inputs, today)
+    if change != "leftover":
+        with pytest.raises(AssertionError):
+            check_inventory(suite.probes, *inputs, today)
+
+
+def test_unreplaced_rule_end_requires_its_announcement(borea, tmp_path, monkeypatch):
+    governance = borea / "governance.json"
+    data = json.loads(governance.read_bytes())
+    data["precedence_rules"]["R2"]["period"] = {"end": "2026-07-01"}
+    governance.write_text(json.dumps(data))
+    org, path = tmp_path / "org", tmp_path / "suite.json"
+    success(invoke("generate", borea, "--clean-instances", BOREA / "clean-instances.json",
+                   "--conflict-plan", BOREA / "conflict-plan.json", "--out", org))
+    inventory = success(derive(borea, org, path))["inventory"]
+    suite = Blueprint.model_validate_json(path.read_bytes())
+    probes = [p for p in suite.probes if "engagement_day_rate_eur" in p.depends_on]
+    assert len(probes) == 6
+    for p in probes:
+        if p.as_of == "2026-06-30":
+            assert p.family == RESOLVED and "R2" in p.depends_on and "R2@end" not in p.depends_on
+        else:
+            assert p.family == UNRESOLVED and "R2@end" in p.depends_on and "R2" not in p.depends_on
+            assert any("no longer applies" in str(c.value) for c in suite.claims if c.claim_id in p.expected_sources)
+    assert inventory["elements"]["R2@end"]["probes_by_family"] == {UNRESOLVED: 4}
+    monkeypatch.setenv("TESSERA_OUT", str(org / "raw"))
+    check_reachable(suite)
+    assert success(invoke("baselines", path))["strategies"]["rule_follower"]["failures"] == {}
+
+
+def test_property_start_limits_linked_fields_and_names_by_date(borea, tmp_path, monkeypatch):
+    structure = borea / "structure.json"
+    data = json.loads(structure.read_bytes())
+    data["properties"]["client_account_owner"]["period"] = {"start": "2026-03-10"}
+    structure.write_text(json.dumps(data))
+    clean = json.loads((BOREA / "clean-instances.json").read_bytes())
+    clean["instances"]["C1"]["dates"]["crm"] = "2026-03-10"
+    path, org, out = tmp_path / "clean.json", tmp_path / "org", tmp_path / "suite.json"
+    path.write_text(json.dumps(clean))
+    success(invoke("generate", borea, "--clean-instances", path, "--conflict-plan", BOREA / "conflict-plan.json", "--out", org))
+    inventory = success(derive(borea, org, out))["inventory"]
+    suite = Blueprint.model_validate_json(out.read_bytes())
+    probes = [p for p in suite.probes if "client_account_owner" in p.depends_on]
+    assert {p.as_of for p in probes} == {None, "2026-03-10"}
+    for day in (None, "2026-03-10"):
+        assert Counter(p.family for p in probes if p.as_of == day) == {LINKED: 2, FAMILY: 1, ABSENT: 2}
+    assert inventory["elements"]["engagement_client"]["dated_exclusions"]["2026-03-09"] == {
+        "no_eligible_link_target": [f"{obj}.engagement_client.client_account_owner" for obj in ("E1", "E2")]
+    }
+    assert "C2" in inventory["elements"]["client_account_owner"]["dated_exclusions"]["2026-03-09"]["property_not_started"]
+    inputs = oracle_inputs(org, borea)
+    check_inventory(suite.probes, *inputs, clean["today"])
+    check_truth(suite.probes, *inputs, clean["today"])
+    monkeypatch.setenv("TESSERA_OUT", str(org / "raw"))
+    check_reachable(suite)
+
+
+def test_visible_conflict_sources_in_the_dated_inventory(borea, tmp_path):
+    data = json.loads((BOREA / "clean-instances.json").read_bytes())
+    data["instances"]["E1"]["dates"]["erp"] = "2026-07-01"
+    path, org, out = tmp_path / "clean.json", tmp_path / "org", tmp_path / "suite.json"
+    path.write_text(json.dumps(data))
+    gov = borea / "governance.json"
+    policy = json.loads(gov.read_bytes())
+    policy["precedence_rules"]["R2"]["period"] = {"end": "2026-07-01"}
+    gov.write_text(json.dumps(policy))
+    success(invoke("generate", borea, "--clean-instances", path, "--conflict-plan", BOREA / "conflict-plan.json", "--out", org))
+    coverage = success(derive(borea, org, out))["inventory"]["elements"]["engagement_day_rate_eur"]
+    assert coverage["dated_exclusions"]["2026-06-30"] == {"source_has_no_record": ["E1"], "sources_agree": ["E2"]}
+    assert coverage["dated_exclusions"]["2026-07-01"] == {"sources_agree": ["E2"]}

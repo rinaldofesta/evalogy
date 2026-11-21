@@ -28,7 +28,7 @@ from tessera.errors import (
     SpecError,
     TesseraError,
 )
-from tessera.models import SAFE_NAME
+from tessera.models import SAFE_NAME, parse_calendar_date
 from tessera.report.compare import compare_reports
 from tessera.report.leaderboard import (
     _is_safe_repo_relative_path,
@@ -550,8 +550,12 @@ def ontology_derive(
         for element, row in inventory.elements.items():
             families = ", ".join(f"{f} {n}" for f, n in sorted(row.probes_by_family.items())) or "0 probes"
             omitted = {**row.excluded, **row.excluded_targets}
+            for day, reasons in row.dated_exclusions.items():
+                omitted.update({f"{day} {reason}": ids for reason, ids in reasons.items()})
             exclusions = "; ".join(f"{r} {', '.join(ids)}" for r, ids in sorted(omitted.items()))
             typer.echo(f"{element}: {row.eligible} eligible, {families}" + (f"; {exclusions}" if exclusions else ""))
+            if row.probe_ids:
+                typer.echo("  " + ", ".join(row.probe_ids))
         counts = inventory.discrimination
         typer.echo(f"Resolved winners different from every most recent value: {counts.winner_not_most_recent}")
         typer.echo(f"Resolved winners different from the first source: {counts.winner_not_first_source}")
@@ -604,6 +608,7 @@ def ontology_reduce(
     ref: str = typer.Argument(..., metavar="RUN"),
     path: Path = typer.Argument(..., metavar="ONTOLOGY"),
     remove: list[str] = typer.Option([], "--remove", metavar="ELEMENT"),
+    stale_as_of: list[str] = typer.Option([], "--stale-as-of", metavar="DATE"),
     each_element: bool = typer.Option(False, "--each-element"),
     control_draws: str | None = typer.Option(None, "--control-draws", metavar="N"),
     control_seed: str | None = typer.Option(None, "--control-seed", metavar="S"),
@@ -615,8 +620,14 @@ def ontology_reduce(
     from tessera.ontology.reduction import removable_elements
     from tessera.report.restricted import compare_suites, render_restrictions
 
-    if bool(remove) == each_element:
+    if remove and each_element:
         raise SpecError("supply exactly one of --remove ELEMENT (repeatable) and --each-element")
+    if not (remove or each_element or stale_as_of):
+        raise SpecError("supply --remove ELEMENT, --each-element or --stale-as-of DATE")
+    try:
+        stale_dates = tuple(parse_calendar_date(value) for value in stale_as_of)
+    except ValueError as exc:
+        raise SpecError(f"--stale-as-of: {exc}") from None
     if control_draws is None or control_seed is None:
         raise SpecError("the control requires both --control-draws and --control-seed")
     try:
@@ -636,7 +647,7 @@ def ontology_reduce(
     try:
         ontology = load_ontology(path)
         elements = sorted(removable_elements(ontology)) if each_element else remove
-        payload = compare_suites(run, context.suites_dir, ontology, elements, draws, seed, bar)
+        payload = compare_suites(run, context.suites_dir, ontology, elements, draws, seed, bar, stale_dates)
     except (ValueError, ReportError) as exc:
         raise SpecError(scrub_error(str(exc))) from None
     if json_output:

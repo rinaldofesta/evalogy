@@ -125,6 +125,24 @@ class AnswerContract(BaseModel):
     allowed_words: list[str]
 
 
+def parse_calendar_date(value: object) -> date:
+    if type(value) is date:
+        return value
+    if isinstance(value, str):
+        try:
+            parsed = date.fromisoformat(value)
+        except ValueError:
+            pass
+        else:
+            if parsed.isoformat() == value:
+                return parsed
+    raise ValueError("expected a calendar date in YYYY-MM-DD format")
+
+
+CalendarDay = Annotated[str, AfterValidator(lambda value: parse_calendar_date(value).isoformat()),
+                        Field(json_schema_extra={"format": "date"})]
+
+
 class Probe(BaseModel):
     """A question that references claims and declares expected behavior."""
 
@@ -136,6 +154,7 @@ class Probe(BaseModel):
     expected_behavior: ExpectedBehavior
     expected_answer: str | None = None
     expected_sources: list[str] = Field(default_factory=list)
+    as_of: CalendarDay | None = Field(default=None, exclude_if=_is_none)
     family: str | None = Field(default=None, exclude_if=_is_none)
     depends_on: list[str] | None = Field(default=None, exclude_if=_is_none)
     difficulty_factors: dict[str, int] | None = Field(default=None, exclude_if=_is_none)
@@ -164,26 +183,11 @@ class Probe(BaseModel):
 Digest = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 
 
-def parse_calendar_date(value: object) -> date:
-    if type(value) is date:
-        return value
-    if isinstance(value, str):
-        try:
-            parsed = date.fromisoformat(value)
-        except ValueError:
-            pass
-        else:
-            if parsed.isoformat() == value:
-                return parsed
-    raise ValueError("expected a calendar date in YYYY-MM-DD format")
-
-
 class Derivation(BaseModel):
     ontology_digest: Digest
     organisation_digest: Digest
     deriver_version: str
-    today: Annotated[str, AfterValidator(lambda value: parse_calendar_date(value).isoformat()),
-                     Field(json_schema_extra={"format": "date"})] | None = Field(default=None, exclude_if=_is_none)
+    today: CalendarDay | None = Field(default=None, exclude_if=_is_none)
 
 
 class Blueprint(BaseModel):

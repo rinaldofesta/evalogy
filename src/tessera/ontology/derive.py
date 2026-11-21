@@ -20,10 +20,17 @@ from tessera.models import (
     ResolutionRule,
 )
 
-from . import applicable_precedence_rule, read_document
-from .formats import Artifact, canonical_bytes
+from . import applicable_precedence_rule, ended_rules, read_document
+from .formats import Artifact, LineageEntry, canonical_bytes
 from .generate import project_organisation, raw_files
-from .instances import CleanInstances, ConflictPlan, Value, lookup_paths
+from .instances import (
+    CleanInstances,
+    ConflictPlan,
+    Value,
+    lookup_paths,
+    probe_days,
+    visible_instances,
+)
 from .inventory import (
     ABSENT_VALUE,
     CONFLICT_RESOLVED,
@@ -31,12 +38,13 @@ from .inventory import (
     JOIN_ACROSS_SOURCES,
     LOOKUP_NO_LINK,
     LOOKUP_OVER_LINKS,
+    RETIRED_PROPERTY,
     Inventory,
     coverage_inventory,
 )
-from .structure import Ontology
+from .structure import Ontology, in_force_on
 
-DERIVER_VERSION = "7"
+DERIVER_VERSION = "8"
 
 
 class OrganisationDigests(Artifact):
@@ -89,16 +97,18 @@ def _verified_files(directory: Path, ontology: Ontology) -> tuple[dict[str, byte
 
 def _conflict_probe(
     ontology: Ontology, identifier: str, prop: str, naming: str, question: str,
-    fields: dict[str, Claim], clauses: dict[str, str], today: date,
+    fields: dict[str, Claim], clauses: dict[str, str], day: date, first_record: date,
 ) -> Probe:
     dependencies = [ontology.structure.properties[prop].owner, naming, prop]
     units = [fields[source].claim_id for source in sorted(fields)]
     winner = None
     resolution = None
-    applicable = applicable_precedence_rule(ontology, prop, today)
+    applicable = applicable_precedence_rule(ontology, prop, day)
     if applicable is not None:
         rule_id, rule = applicable
         dependencies.append(rule_id)
+        if rule.period and rule.period.start:
+            dependencies.append(rule_id + "@start")
         if rule_id not in clauses:
             raise ValueError(f"missing clause lineage for {rule_id}")
         units.append(clauses[rule_id])
@@ -112,6 +122,11 @@ def _conflict_probe(
             winner = next((fields[s] for s in rule.criterion if s in fields), None)
             if winner is not None:
                 resolution = ResolutionRule.named_source_wins
+
+    else:
+        for boundary in ended_rules(ontology, prop, day, first_record):
+            dependencies.append(boundary)
+            units.append(clauses[boundary])
 
     family = CONFLICT_RESOLVED if winner is not None else CONFLICT_UNRESOLVED
     answer = str(winner.value) if winner is not None else None
@@ -177,8 +192,6 @@ def derive_with_inventory(ontology: Ontology, directory: Path) -> tuple[Blueprin
         raise ValueError("raw data is not what the clean instances and the conflict plan generate")
     if files["private/manifest.json"] != canonical_bytes(manifest.model_dump(mode="json", exclude_none=True)):
         raise ValueError("manifest differs from the generated lineage")
-    if ontology.has_periods():
-        raise ValueError("this organisation has existence periods: dated derivation is not available yet")
     if not records:
         raise ValueError("organisation has no raw records to derive a suite from")
     claims = [
@@ -193,19 +206,43 @@ def derive_with_inventory(ontology: Ontology, directory: Path) -> tuple[Blueprin
         for doc in documents for n, clause in enumerate(doc.clauses, 1)
     )
     by_unit = {claim.claim_id: claim for claim in claims}
-    clauses = {e.element: e.evidence_unit for e in manifest.lineage if e.clean_record is None}
+    probes = []
+    skipped = 0
+    first_record = clean.first_record_day()
+    for as_of, targets in probe_days(ontology, clean):
+        day = as_of or clean.today
+        visible = visible_instances(structure, clean, day)
+        variants, omitted = _probes_on(ontology, visible, as_of, targets, by_unit, manifest.lineage, first_record)
+        probes.extend(variants)
+        if as_of is None:
+            skipped = omitted
+    derivation = Derivation(ontology_digest=ontology.digest(), organisation_digest=digest,
+                            deriver_version=DERIVER_VERSION, today=clean.today.isoformat())
+    return Blueprint(claims=claims, probes=probes, derivation=derivation), skipped, coverage_inventory(ontology, clean, plan)
+
+
+def _probes_on(ontology: Ontology, clean: CleanInstances, as_of: date | None, targets: set[str],
+               by_unit: dict[str, Claim], lineage: list[LineageEntry], first_record: date) -> tuple[list[Probe], int]:
+    structure = ontology.structure
+    day = clean.today
+    cutoff = day.isoformat()
+    clauses = {e.element: e.evidence_unit for e in lineage
+               if e.clean_record is None and (by_unit[e.evidence_unit].asserted_at or "") <= cutoff}
     evidence: dict[str, dict[str, dict[str, Claim]]] = {}
-    for entry in manifest.lineage:
+    for entry in lineage:
         if entry.clean_record is None or (entry.element not in structure.properties and entry.element not in structure.links):
             continue
         claim = by_unit.get(entry.evidence_unit)
         if claim is None or claim.silo != "records" or claim.source is None:
             raise ValueError(f"missing field for {entry.evidence_unit}")
+        if (claim.asserted_at or "") > cutoff:
+            continue
         fields = evidence.setdefault(entry.clean_record, {}).setdefault(entry.element, {})
         previous = fields.get(claim.source)
         if previous is None or (claim.asserted_at or "") > (previous.asserted_at or ""):
             fields[claim.source] = claim
-    names = Counter(str(name) for obj in clean.instances.values()
+    names = Counter(str(name) for key, obj in clean.instances.items()
+                    if (as_of is None or structure.object_types[obj.object_type].naming_property in evidence.get(key, {}))
                     if (name := obj.properties.get(structure.object_types[obj.object_type].naming_property)) is not None)
 
     probes = []
@@ -242,21 +279,34 @@ def derive_with_inventory(ontology: Ontology, directory: Path) -> tuple[Blueprin
             identity = structure.object_types[target_owner]
             prefix = ".".join((identifier, *(step for _, step in path)))
             for prop, declaration in sorted(structure.properties.items()):
-                if declaration.owner != target_owner or prop in (identity.key_property, identity.naming_property):
+                if prop not in targets or declaration.owner != target_owner or prop in (identity.key_property, identity.naming_property):
                     continue
                 field = structure.field_name(target_owner, prop)
                 label = field.replace("_", " ")
-                question = f"What is the {label} of the {description}?"
+                opening = f"As of {day}, what was" if as_of else "What is"
+                question = f"{opening} the {label} of the {description}?"
                 fields = evidence.get(target, {}).get(prop, {})
-                if len({claim.value for claim in fields.values()}) > 1:
+                if not in_force_on(declaration.period, day):
+                    end = declaration.period.end if declaration.period else None
+                    if (path or end is None or not first_record < end <= day
+                            or not set(declaration.sources).intersection(target_obj.dates)):
+                        continue
+                    boundary = prop + "@end"
+                    probe = Probe(
+                        probe_id=f"{RETIRED_PROPERTY}.{identifier}.{prop}", family=RETIRED_PROPERTY, question=question,
+                        conflict_type=ConflictType.void, expected_behavior=ExpectedBehavior.refuse,
+                        expected_sources=[clauses[boundary]], depends_on=[owner, naming, prop, boundary],
+                        difficulty_factors={"validity": 1}, distractor_values=sorted({str(c.value) for c in fields.values()}),
+                    )
+                elif len({claim.value for claim in fields.values()}) > 1:
                     if path:
                         continue
-                    probe = _conflict_probe(ontology, identifier, prop, naming, question, fields, clauses, clean.today)
+                    probe = _conflict_probe(ontology, identifier, prop, naming, question, fields, clauses, day, first_record)
                 else:
                     if len(declaration.sources) != 1 or structure.sources[declaration.sources[0]].kind != "records":
                         continue
                     source, = declaration.sources
-                    candidate = _structure_probe(prefix, prop, question, source, target_obj.properties.get(prop),
+                    candidate = _structure_probe(prefix, prop, question, source, fields[source].value if source in fields else None,
                                                  fields, path_units, path_deps, name_fields, properties[obj_type.key_property])
                     if candidate is None:
                         continue
@@ -273,10 +323,11 @@ def derive_with_inventory(ontology: Ontology, directory: Path) -> tuple[Blueprin
                     if name_source not in dependencies:
                         dependencies.append(name_source)
                 probe.depends_on = dependencies
+                if as_of is not None:
+                    probe.as_of = as_of.isoformat()
+                    probe.probe_id += "." + probe.as_of
                 probes.append(probe)
-    derivation = Derivation(ontology_digest=ontology.digest(), organisation_digest=digest,
-                            deriver_version=DERIVER_VERSION, today=clean.today.isoformat())
-    return Blueprint(claims=claims, probes=probes, derivation=derivation), skipped, coverage_inventory(ontology, clean, plan)
+    return probes, skipped
 
 
 def derive_suite(ontology: Ontology, directory: Path) -> tuple[Blueprint, int]:

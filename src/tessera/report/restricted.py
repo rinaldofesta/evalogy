@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 from collections import Counter, defaultdict
+from datetime import date
 from io import BytesIO
 from itertools import combinations
 from pathlib import Path
@@ -15,7 +16,14 @@ from tessera.evals.scoring import DERIVED_SCORER_VERSION
 from tessera.models import Blueprint
 from tessera.ontology.control import control_losses
 from tessera.ontology.derive import DERIVER_VERSION
-from tessera.ontology.reduction import non_removable_elements, reduce_ontology, restrict_suite
+from tessera.ontology.reduction import (
+    ReducedOntology,
+    coverage_on,
+    non_removable_elements,
+    reduce_ontology,
+    restrict_suite,
+    stale_ontology,
+)
 from tessera.ontology.structure import Ontology
 from tessera.orgs import get_blueprint
 from tessera.report.aggregate import overall_mean_rate, overall_pass_k_rate, reduce_by_probe
@@ -125,12 +133,12 @@ def _inventory(ids: list[str]) -> dict:
 
 
 def compare_suites(run: RunRecord, suites_dir: Path, ontology: Ontology, elements: list[str],
-                   draws: int, seed: int, pass_bar: float | None) -> dict:
+                   draws: int, seed: int, pass_bar: float | None, stale_dates: tuple[date, ...] = ()) -> dict:
     suite, outcomes = _reference_run(run, suites_dir, ontology)
     families: dict[str, list[str]] = defaultdict(list)
     sources = {c.claim_id: c.source for c in suite.claims}
     direct: set[str] = set()
-    all_elements = {name for _, name, _ in ontology.elements()}
+    all_elements = coverage_on(ontology, date.max)
     for probe in sorted(suite.probes, key=lambda p: (p.family or "", p.probe_id)):
         if not probe.family:
             raise ValueError(f"missing family for probe {probe.probe_id!r}")
@@ -147,8 +155,11 @@ def compare_suites(run: RunRecord, suites_dir: Path, ontology: Ontology, element
     failures = {p.probe_id: len(p.failures) for p in outcomes}
     removals = []
     exclusions: list[tuple[str, set[str]]] = []
-    for element in elements:
-        reduced = reduce_ontology(ontology, element)
+    projections: list[tuple[str, date | None, ReducedOntology]] = [
+        (name, None, reduce_ontology(ontology, name)) for name in elements
+    ]
+    projections.extend((f"stale-as-of:{day}", day, stale_ontology(ontology, day)) for day in stale_dates)
+    for element, day, reduced in projections:
         kept = {p.probe_id for p in restrict_suite(suite, reduced.coverage)}
         exclusions.append((element, failures.keys() - kept))
         restricted = _result([p for p in outcomes if p.probe_id in kept]) if kept else None
@@ -164,7 +175,9 @@ def compare_suites(run: RunRecord, suites_dir: Path, ontology: Ontology, element
             flips["pass_bar"] = ((restricted["pass_k_rate"] >= pass_bar) != (reference["pass_k_rate"] >= pass_bar)
                                  if restricted else None)
         removals.append({
-            "element": element, "had_direct_probes": element in direct, "removed_elements": sorted(reduced.removed_elements), "families": inventory,
+            "element": element, **({"stale_as_of": day.isoformat()} if day else {}),
+            "had_direct_probes": bool(direct & reduced.removed_elements) if day else element in direct,
+            "removed_elements": sorted(reduced.removed_elements), "families": inventory,
             "excluded_count": lost["probes"], "evaluable": bool(kept), "reference": reference, "restricted": restricted,
             "reference_detections": totals, "detections_lost": lost, "flips": flips,
             "control": control_losses(families, counts, failures, failed_attempts=lost["failed_attempts"],
@@ -188,7 +201,8 @@ def render_restrictions(report: dict) -> str:
     lines = [report["measurement"], report["non_additivity"], f"Run {report['run']}"]
     lines.extend(report["non_removable"].values())
     for row in report["removals"]:
-        lines.extend(["", f"Remove {row['element']} ({', '.join(row['removed_elements'])})"])
+        label = f"Stale as of {row['stale_as_of']}" if "stale_as_of" in row else f"Remove {row['element']}"
+        lines.extend(["", f"{label} ({', '.join(row['removed_elements'])})"])
         for family, inventory in row["families"].items():
             for group, probes in inventory.items():
                 lines.append(f"  {family} {group} {probes['count']}: {', '.join(probes['ids']) or 'none'}")

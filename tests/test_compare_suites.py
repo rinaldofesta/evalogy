@@ -8,7 +8,7 @@ import pytest
 from inspect_ai.log import EvalError, ProvenanceData, invalidate_samples, write_eval_log
 from inspect_ai.model import ModelOutput
 from tests.helpers.cli import cli, success
-from tests.helpers.ontology import BOREA, FAMILY, RESOLVED, UNRESOLVED
+from tests.helpers.ontology import BOREA, DATED_BOREA, FAMILY, RESOLVED, UNRESOLVED
 from tests.helpers.restricted import (
     NON_ADDITIVITY,
     ONTOLOGY,
@@ -363,6 +363,7 @@ def test_integrity(stored_run, tmp_path, fault, message):
 
 
 @pytest.mark.parametrize(("args", "message"), [
+    (["--stale-as-of", "2026-02-29", "--control-seed", 0, "--control-draws", 1], "--stale-as-of"),
     (["--each-element", "--remove", "R1", "--control-seed", 0, "--control-draws", 1], "exactly one"),
     (["--each-element", "--control-seed", 0], "--control-draws"),
     (["--each-element", "--control-draws", 1], "--control-seed"),
@@ -410,3 +411,25 @@ def test_zero_loss_distinguishes_direct_coverage(stored_run):
     text = cli("ontology", "reduce", run.id, ONTOLOGY, *args).stdout
     assert all(reason in text for reason in payload["non_removable"].values())
     assert "Direct reference probes: no" in text and "Direct reference probes: yes" in text
+
+
+def test_stale_borea_and_element_rows_share_one_reference_run(stored_run):
+    run, _, _ = stored_run("most_recent", fixture=DATED_BOREA)
+    result = reduce_cli(run.id, "--stale-as-of", "2026-05-01", "--stale-as-of", "2026-03-01",
+                        "--remove", "R3", "--control-draws", 5, "--control-seed", 1, ontology=DATED_BOREA / "ontology")
+    assert result.exit_code == 0, result.output
+    report = json.loads(result.stdout)
+    removal, may, march = report["removals"]
+    assert [may["stale_as_of"], march["stale_as_of"]] == ["2026-05-01", "2026-03-01"]
+    rates = {f"conflict_resolved.{obj}.engagement_day_rate_eur{suffix}"
+             for obj in ("E1", "E3") for suffix in ("", ".2026-07-01")}
+    discounts = {f"retired_property.{obj}.engagement_discount_pct{suffix}"
+                 for obj in ("E1", "E2", "E3") for suffix in ("", ".2026-04-01")}
+    for row, expected in [(removal, rates), (may, rates), (march, rates | discounts)]:
+        assert {id for group in row["families"].values() for id in group["excluded"]["ids"]} == expected
+        assert "lookup_no_link.E1.engagement_discount_pct.2026-03-31" in row["families"][FAMILY]["kept"]["ids"]
+        assert set(row["control"]) == {"by_size", "by_family"}
+    assert set(removal["removed_elements"]) == {"R3", "R3@start"}
+    assert set(may["removed_elements"]) == {"R3", "R3@start", "R2@end"}
+    assert set(march["removed_elements"]) == set(may["removed_elements"]) | {"engagement_discount_pct@end"}
+    assert report["overlap"]["distinct_failed_attempts"] == 8

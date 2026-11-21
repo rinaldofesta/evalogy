@@ -462,15 +462,14 @@ def test_public_today_is_verified_during_regeneration(organisation, tmp_path):
     assert result.exit_code == 3 and "raw data is not what" in result.output
 
 
-def test_dated_organisation_cannot_produce_probes(tmp_path):
+def test_dated_organisation_publishes_suite_and_inventory(tmp_path):
     org, out = tmp_path / "org", tmp_path / "suite.json"
     result = generate(org, "--clean-instances", str(DATED_BOREA / "clean-instances.json"),
                       "--conflict-plan", str(PLAN), ontology=DATED_BOREA / "ontology")
     assert result.exit_code == 0, result.output
     result = derive(DATED_BOREA / "ontology", org, out)
-    assert result.exit_code == 3
-    assert "this organisation has existence periods: dated derivation is not available yet" in result.output
-    assert not out.exists() and not out.with_suffix(".coverage").exists()
+    assert result.exit_code == 0, result.output
+    assert read(out)["probes"] and read(out.with_suffix(".coverage"))["elements"]
 
 
 @pytest.mark.parametrize(("group", "name"), [("object_types", "client"), ("sources", "crm")])
@@ -533,7 +532,7 @@ def test_cannot_publish_an_announcement_after_today(tmp_path):
     assert not out.exists()
 
 
-def test_replacement_before_first_record_states_its_boundary_in_the_initial_policy(borea, tmp_path):
+def test_replacement_before_first_record_is_the_only_initial_rule_for_its_scope(borea, tmp_path):
     path = borea / "governance.json"
     governance = read(path)
     rules = governance["precedence_rules"]
@@ -549,11 +548,13 @@ def test_replacement_before_first_record_states_its_boundary_in_the_initial_poli
     assert result.exit_code == 0, result.output
     policy, = read(org / "raw/documents/documents.json")
     assert policy["date"] == "2026-01-10"
-    assert policy["clauses"][3].startswith("From 2026-01-05, for the day rate eur of an engagement, ")
-    unit = policy["id"] + "#4"
+    assert len(policy["clauses"]) == 3
+    assert policy["clauses"][2].startswith("For the day rate eur of an engagement, ")
+    assert "replaces" not in policy["clauses"][2]
+    unit = policy["id"] + "#3"
     lineage = read(org / "private/manifest.json")["lineage"]
     assert {e["element"] for e in lineage if e["evidence_unit"] == unit} == {
-        "revision", "R2@end", "revision@start", "handbook",
+        "revision", "handbook",
     }
 
 

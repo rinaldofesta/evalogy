@@ -28,12 +28,12 @@ NON_ADDITIVITY = "Rows for different removals are not additive because one faile
 
 
 def build_stored_run(tmp_path, home, agent="intermittent", seed=None, handwritten=False, old_causes=False,
-                     missing_source_version=None, deriver_version=None):
+                     missing_source_version=None, deriver_version=None, fixture=BOREA):
     org = tmp_path / "organisation"
-    args = ["--clean-instances", BOREA / "clean-instances.json", "--conflict-plan", BOREA / "conflict-plan.json"]
-    success("ontology", "generate", ONTOLOGY, *(args if seed is None else ["--seed", seed]), "--out", org)
+    args = ["--clean-instances", fixture / "clean-instances.json", "--conflict-plan", fixture / "conflict-plan.json"]
+    success("ontology", "generate", fixture / "ontology", *(args if seed is None else ["--seed", seed]), "--out", org)
     suite_file = home / "suites/borea.json"
-    success("ontology", "derive", ONTOLOGY, org, "--out", suite_file)
+    success("ontology", "derive", fixture / "ontology", org, "--out", suite_file)
     suite = Blueprint.model_validate_json(suite_file.read_bytes())
     artifacts = build_artifacts(suite)
     records, documents, messages = public_reads(_prompt_for(suite, "baseline"), artifacts["plugins"])

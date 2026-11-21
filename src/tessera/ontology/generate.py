@@ -26,6 +26,7 @@ from .structure import (
     Scope,
     Source,
     Structure,
+    ended_by,
     in_force_on,
 )
 
@@ -127,10 +128,12 @@ def _governance_documents(
 ) -> list[ClauseRecord]:
     governance = ontology.governance
     structure = ontology.structure
+    first_day = min((r.date for r in records), default=None)
     retirements = [
         (name, element.owner if isinstance(element, Property) else element.from_type, element.period.end)
         for _, name, element in structure.elements()
         if isinstance(element, (Property, Link)) and element.period and element.period.end
+        if not (isinstance(element, Property) and first_day is not None and ended_by(element.period, first_day))
     ]
     if governance is None:
         if retirements:
@@ -155,11 +158,12 @@ def _governance_documents(
 
     rules = governance.precedence_rules
     if rules:
-        if not records:
+        if first_day is None:
             raise ValueError("cannot date the governance document: organisation has no raw records")
-        first = document("precedence_rules", min(r.date for r in records))
+        first = document("precedence_rules", first_day)
         add_clause(first, "A rule about one property applies before a rule about every property of an object type, "
                    "which applies before a rule about every property. When no rule applies to a property, no source decides.")
+        rules = {name: rule for name, rule in rules.items() if not ended_by(rule.period, first_day)}
         ends = {(rule.scope_id, rule.period.end): name for name, rule in rules.items() if rule.period and rule.period.end}
         starts = {(rule.scope_id, rule.period.start) for rule in rules.values() if rule.period and rule.period.start}
         for name, rule in sorted(rules.items()):
@@ -170,8 +174,8 @@ def _governance_documents(
             doc = document(f"{name}@start", later_start) if later_start else first
             elements = [name]
             replaced = ends.get((rule.scope_id, start)) if start else None
-            clause = _rule_clause(rule, phrase, start if replaced else later_start)
-            if later_start or replaced:
+            clause = _rule_clause(rule, phrase, later_start)
+            if later_start:
                 elements.append(f"{name}@start")
             if replaced:
                 clause += f" This replaces the earlier rule for {phrase}."

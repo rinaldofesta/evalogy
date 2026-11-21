@@ -40,6 +40,10 @@ def in_force_on(period: ExistencePeriod | None, day: date) -> bool:
                               and (period.end is None or day < period.end))
 
 
+def ended_by(period: ExistencePeriod | None, day: date) -> bool:
+    return period is not None and period.end is not None and period.end <= day
+
+
 def _check_contained(period: ExistencePeriod | None, owner: ExistencePeriod | None, location: str) -> None:
     if owner is not None and (
         (owner.start is not None and (period is None or period.start is None or period.start < owner.start))

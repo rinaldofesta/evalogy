@@ -983,6 +983,18 @@
               }
             ]
           },
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
           "conflict_type": {
             "$ref": "#/components/schemas/ConflictType"
           },

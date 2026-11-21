@@ -7,7 +7,7 @@ from functools import partial
 from shutil import copytree
 
 import pytest
-from tests.helpers.ontology import BOREA, derive, invoke, success
+from tests.helpers.ontology import BOREA, DATED_BOREA, derive, invoke, success
 from tests.helpers.restricted import build_stored_run
 
 from tessera.models import Blueprint
@@ -76,3 +76,14 @@ def stored_run(tmp_path, monkeypatch):
     home = tmp_path / "home"
     monkeypatch.setenv("TESSERA_HOME", str(home))
     return partial(build_stored_run, tmp_path, home)
+
+
+@pytest.fixture
+def dated_case(tmp_path, request):
+    seed = getattr(request, "param", None)
+    org, path = tmp_path / "org", tmp_path / "suite.json"
+    args = (["--clean-instances", DATED_BOREA / "clean-instances.json", "--conflict-plan", DATED_BOREA / "conflict-plan.json"]
+            if seed is None else ["--seed", seed])
+    success(invoke("generate", DATED_BOREA / "ontology", *args, "--out", org))
+    result = success(derive(DATED_BOREA / "ontology", org, path))
+    return Blueprint.model_validate_json(path.read_bytes()), org, result["inventory"]

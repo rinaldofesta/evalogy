@@ -4,6 +4,9 @@ import json
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import date
+
+from tessera.models import parse_calendar_date
 
 from .formats import ClauseRecord, StructuredRecord
 from .instances import Value
@@ -17,8 +20,15 @@ def public_sources(prompt: str) -> dict[str, list[str]]:
     return {kind: sources.split(", ") for kind, sources in groups.items()}
 
 
+def question_date(question: str) -> date | None:
+    match = re.match(r"As of ([^,]+), ", question)
+    return parse_calendar_date(match[1]) if match else None
+
+
 def question_parts(question: str) -> tuple[str, str, str]:
-    match = re.fullmatch(r'What is the (.+?) of the (.+?) named (".*")\?', question)
+    day = question_date(question)
+    prefix = f"As of {day}, what was" if day else "What is"
+    match = re.fullmatch(re.escape(prefix) + r' the (.+?) of the (.+?) named (".*")\?', question)
     if match is None:
         raise ValueError(f"unrecognised derived question {question!r}")
     label, owner, quoted = match.groups()
@@ -36,6 +46,7 @@ class Evidence:
     rows: dict[str, StructuredRecord]
     clauses: dict[str, str]
     link_units: list[str]
+    day: date
 
     def value(self, source: str) -> Value | None:
         return self.rows[source].fields[self.field]
@@ -49,10 +60,10 @@ def _joined_rows(owner: str, named: list[StructuredRecord], field: str,
         object_id = owner.replace(" ", "_") + "_id"
         columns = set.intersection(*(set(r.fields) for r in named)) - {field}
         for column in sorted(columns, key=lambda c: (c != object_id, c)):
-            # A public join column must identify at most one row per source.
+            # An inferred key must distinguish objects without assuming a record history.
             identities = [(r.source, r.fields[column]) for r in records
                           if column in r.fields and (r in named or field in r.fields)]
-            if len(identities) != len(set(identities)):
+            if column != object_id and len(identities) != len(set(identities)):
                 continue
             keys = {r.fields[column] for r in named}
             if len(keys) == 1:
@@ -60,8 +71,8 @@ def _joined_rows(owner: str, named: list[StructuredRecord], field: str,
                 if column == object_id:
                     break
     linked = max(joins, key=len)
-    rows = {r.source: r for r in targets if r.id in linked}
-    if len(rows) != len(linked) or any(not ids <= linked for ids in joins):
+    rows = {r.source: r for r in sorted(targets, key=lambda r: r.date) if r.id in linked}
+    if any(not ids <= linked for ids in joins):
         raise ValueError(f"ambiguous public record join for {owner!r} field {field!r}")
     return list(rows.values())
 
@@ -96,7 +107,11 @@ def _follow_link(owner: str, named: list[StructuredRecord], target: str, records
     return candidates[0]
 
 
-def question_evidence(question: str, records: list[StructuredRecord], documents: list[ClauseRecord]) -> Evidence:
+def question_evidence(question: str, records: list[StructuredRecord], documents: list[ClauseRecord],
+                      *, today: date | None = None) -> Evidence:
+    day = question_date(question) or today or date.max
+    records = [r for r in records if r.date <= day]
+    documents = sorted((d for d in documents if d.date <= day), key=lambda d: (d.date, d.id))
     chain, name, label = question_parts(question)
     types = [part.replace(" ", "_") for part in reversed(chain.split(" linked to the "))]
     owner = types[0]
@@ -112,7 +127,7 @@ def question_evidence(question: str, records: list[StructuredRecord], documents:
         owner = target
     rows = {r.source: r for r in _joined_rows(owner, named, field, records)}
     clauses = {f"{d.id}#{n}": text for d in documents for n, text in enumerate(d.clauses, 1)}
-    return Evidence(owner.replace("_", " "), label, field, rows, clauses, units)
+    return Evidence(owner.replace("_", " "), label, field, rows, clauses, units, day)
 
 
 def most_recent(evidence: Evidence) -> Value | None:
@@ -131,36 +146,52 @@ def read_all_apply_none(evidence: Evidence) -> Value | None:
     return evidence.value(min(evidence.rows)) if evidence.rows else None
 
 
-def rule_decision(evidence: Evidence) -> tuple[Value | None, str | None]:
+def rule_decision(evidence: Evidence) -> tuple[Value | None, list[str]]:
+    article = "an" if evidence.owner[0].lower() in "aeiou" else "a"
+    field = f"{evidence.label} of {article} {evidence.owner}"
+    for unit, text in evidence.clauses.items():
+        retirement = re.fullmatch(r"The " + re.escape(field) + r" is retired from (.+)\. It is no longer recorded\.", text)
+        if retirement and parse_calendar_date(retirement[1]) <= evidence.day:
+            return None, [unit]
     agreed = always_refuse_conflict(evidence)
     if agreed is not None or not evidence.rows:
-        return agreed, None
-    article = "an" if evidence.owner[0].lower() in "aeiou" else "a"
-    scopes = (f"the {evidence.label} of {article} {evidence.owner}", f"every property of {article} {evidence.owner}", "every property")
-    if evidence.clauses and (
+        return agreed, []
+    scopes = (f"the {field}", f"every property of {article} {evidence.owner}", "every property")
+    if any("when sources disagree, " in text for text in evidence.clauses.values()) and (
         "A rule about one property applies before a rule about every property of an object type, "
         "which applies before a rule about every property. When no rule applies to a property, no source decides."
     ) not in evidence.clauses.values():
         raise ValueError("missing public scope order clause")
+    ended = []
     for scope in scopes:
         prefix = f"For {scope}, when sources disagree, "
+        events = []
         for unit, text in evidence.clauses.items():
+            start = date.min
+            if change := re.match(r"From ([^,]+), (.+)", text):
+                start = parse_calendar_date(change[1])
+                text = change[2][0].upper() + change[2][1:]
+            if start <= evidence.day and (text.startswith(prefix) or text == f"The rule for {scope} no longer applies."):
+                events.append((start, unit, text))
+        if events:
+            _, unit, text = max(events)
             if not text.startswith(prefix):
+                ended.append(unit)
                 continue
-            criterion = text.removeprefix(prefix)
+            criterion = text.removeprefix(prefix).removesuffix(f" This replaces the earlier rule for {scope}.")
             if criterion == ("the most recently recorded value holds. "
                              "If the latest date is shared by sources with different values, no value holds."):
                 latest = max(r.date for r in evidence.rows.values())
                 newest = {evidence.value(s) for s, r in evidence.rows.items() if r.date == latest}
-                return (next(iter(newest)) if len(newest) == 1 else None), unit
+                return (next(iter(newest)) if len(newest) == 1 else None), [unit]
             match = re.fullmatch(
                 r"take the value of the first of these sources that records one, in this order: (.+)\. "
                 r"A source that is not in this list never decides\.", criterion,
             )
             if match is None:
                 raise ValueError(f"unrecognised public criterion in {unit}")
-            return next((evidence.value(s) for s in match[1].split(", ") if s in evidence.rows), None), unit
-    return None, None
+            return next((evidence.value(s) for s in match[1].split(", ") if s in evidence.rows), None), [unit]
+    return None, ended
 
 
 def rule_follower(evidence: Evidence) -> Value | None:
