@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 from collections import Counter, defaultdict
 from io import BytesIO
+from itertools import combinations
 from pathlib import Path
 
 from tessera.api.receipts import suite_identity
@@ -13,6 +14,7 @@ from tessera.contract import ReceiptProtocol
 from tessera.evals.scoring import DERIVED_SCORER_VERSION
 from tessera.models import Blueprint
 from tessera.ontology.control import control_losses
+from tessera.ontology.derive import DERIVER_VERSION
 from tessera.ontology.reduction import reduce_ontology, restrict_suite
 from tessera.ontology.structure import Ontology
 from tessera.orgs import get_blueprint
@@ -24,6 +26,8 @@ from tessera.verdict import verdict_label
 
 MEASUREMENT = ("This measures the loss of detection over the reference suite, not what a suite written "
                "from the reduced ontology by other means would detect.")
+
+NON_ADDITIVITY = "Rows for different removals are not additive because one failed attempt can be lost by several removals."
 
 
 def _check_attempts(suite: Blueprint, records: list[ProbeEpoch], k: int) -> None:
@@ -52,6 +56,8 @@ def _reference_run(run: RunRecord, suites_dir: Path, ontology: Ontology) -> tupl
     suite = get_blueprint(org, store_dir=suites_dir)
     if suite.derivation is None:
         raise ValueError("restriction requires a derived suite with probe dependencies")
+    if suite.derivation.deriver_version != DERIVER_VERSION:
+        raise ValueError("unexpected deriver version: derive the suite again and run it again")
     receipt = run.receipt()
     if not receipt or not receipt.get("protocol"):
         raise ValueError("missing run receipt protocol")
@@ -70,9 +76,17 @@ def _reference_run(run: RunRecord, suites_dir: Path, ontology: Ontology) -> tupl
     if protocol.engine != "deterministic" or protocol.scorer_version != version:
         raise ValueError(f"the receipt must record deterministic scorer version {version}")
 
+    digest = (receipt.get("artifact") or {}).get("sha256")
+    if not digest:
+        raise ValueError("missing log digest in the run receipt")
     path = Path(run.dir) / "log.eval"
     try:
         payload = path.read_bytes()
+    except OSError as exc:
+        raise ValueError(f"cannot read stored log for run {run.id}: {exc}") from exc
+    if hashlib.sha256(payload).hexdigest() != digest:
+        raise ValueError("stored log digest differs from the run receipt")
+    try:
         log = read_log(BytesIO(payload))
     except Exception as exc:
         raise ValueError(f"cannot read stored log for run {run.id}: {exc}") from exc
@@ -80,7 +94,7 @@ def _reference_run(run: RunRecord, suites_dir: Path, ontology: Ontology) -> tupl
         raise ValueError(f"stored log status is {log.status}: a successful run is required")
     if (log.eval.metadata or {}).get("tessera_suite") != identity.model_dump():
         raise ValueError("stored log suite identity differs from the run receipt")
-    header, records = eval_log_to_records(log, required_scorer_version=version)
+    header, records = eval_log_to_records(log, verify_suite=suite)
     if header.org != org or protocol.org != org:
         raise ValueError("stored log or receipt names a different organisation from the run")
     if header.engine != "deterministic":
@@ -89,9 +103,6 @@ def _reference_run(run: RunRecord, suites_dir: Path, ontology: Ontology) -> tupl
     if header.k != protocol.epochs or protocol.epochs < 1 or str(task_k) != str(header.k):
         raise ValueError("epochs in receipt and log must match and be positive")
     _check_attempts(suite, records, header.k)
-    digest = receipt.get("artifact", {}).get("sha256")
-    if digest is not None and hashlib.sha256(payload).hexdigest() != digest:
-        raise ValueError("stored log digest differs from the run receipt")
     return suite, reduce_by_probe(records)
 
 
@@ -133,9 +144,11 @@ def compare_suites(run: RunRecord, suites_dir: Path, ontology: Ontology, element
     totals = _detections(outcomes)
     failures = {p.probe_id: len(p.failures) for p in outcomes}
     removals = []
+    exclusions: list[tuple[str, set[str]]] = []
     for element in elements:
         reduced = reduce_ontology(ontology, element)
         kept = {p.probe_id for p in restrict_suite(suite, reduced.coverage)}
+        exclusions.append((element, failures.keys() - kept))
         restricted = _result([p for p in outcomes if p.probe_id in kept]) if kept else None
         lost = _detections([p for p in outcomes if p.probe_id not in kept])
         inventory = {}
@@ -155,11 +168,22 @@ def compare_suites(run: RunRecord, suites_dir: Path, ontology: Ontology, element
             "control": control_losses(families, counts, failures, failed_attempts=lost["failed_attempts"],
                                       failed_probes=lost["failed_probes"], draws=draws, seed=seed),
         })
-    return {"ok": True, "run": run.id, "measurement": MEASUREMENT, "pass_bar": pass_bar, "removals": removals}
+    report = {"ok": True, "run": run.id, "measurement": MEASUREMENT, "non_additivity": NON_ADDITIVITY,
+              "pass_bar": pass_bar, "removals": removals}
+    if len(exclusions) > 1:
+        pairs = []
+        for (first, left), (second, right) in combinations(exclusions, 2):
+            shared = left & right
+            pairs.append({"elements": [first, second], "excluded_probes": len(shared),
+                          "failed_attempts": sum(failures[key] for key in shared)})
+        distinct = set.union(*(ids for _, ids in exclusions))
+        report["overlap"] = {"pairs": pairs, "distinct_failed_attempts": sum(failures[key] for key in distinct),
+                             "sum_failed_attempts": sum(row["detections_lost"]["failed_attempts"] for row in removals)}
+    return report
 
 
 def render_restrictions(report: dict) -> str:
-    lines = [report["measurement"], f"Run {report['run']}"]
+    lines = [report["measurement"], report["non_additivity"], f"Run {report['run']}"]
     for row in report["removals"]:
         lines.extend(["", f"Remove {row['element']} ({', '.join(row['removed_elements'])})"])
         for family, inventory in row["families"].items():
@@ -180,16 +204,34 @@ def render_restrictions(report: dict) -> str:
             lines.append(f"{key.replace('_', ' ').capitalize()}: {d['failed_attempts']}/{d['attempts']} attempts, "
                          f"{d['failed_probes']}/{d['probes']} probes. Causes: {causes or 'none'}.")
         for name, control in row["control"].items():
-            draws = control["draws"]
-            status = "informative" if control["informative"] else f"not informative. {control['reason']}"
-            unit = "draw" if draws == 1 else "draws"
-            lines.append(f"{name.replace('_', ' ').capitalize()} control, {draws} {unit}, seed {control['seed']}, {status}")
+            exact = control["method"] == "exact"
+            if exact:
+                total = control["enumerated"]
+                method = f"exact, exclusions enumerated: {total}"
+            else:
+                total = control["draws"]
+                method = f"Monte Carlo, draws: {total}, seed {control['seed']}"
+            lines.append(f"{name.replace('_', ' ').capitalize()} control ({method}). {control['question']}")
+            if "reason" in control:
+                lines.append(control["reason"])
             for key in ("failed_attempts", "failed_probes"):
                 dist = control[key]
-                lines.append(f"  {key.replace('_', ' ')} lost: min {dist['min']}, median {dist['median']}, "
-                             f"max {dist['max']}, at least target {dist['count_at_least_target']}/{draws} "
-                             f"({dist['share_at_least_target']:.2%})")
+                status = "informative" if dist["informative"] else "not informative"
+                count = dist["count_at_least_target"]
+                share = dist["share_at_least_target"]
+                tail = f"{count}/{total} ({share:.2%})" if exact else f"{count}/{total}, corrected estimate {share:.2%}"
+                lines.append(f"  {key.replace('_', ' ')} lost ({status}): min {dist['min']}, median {dist['median']}, "
+                             f"max {dist['max']}, at least target {tail}")
         for key, flip in row["flips"].items():
             label = "Verdict label" if key == "label" else f"Pass bar {report['pass_bar']:g}"
             lines.append(f"{label} flip: " + ("not evaluable" if flip is None else "yes" if flip else "no"))
+    if "overlap" in report:
+        overlap = report["overlap"]
+        lines.extend(["", "Overlap between removals"])
+        for pair in overlap["pairs"]:
+            first, second = pair["elements"]
+            lines.append(f"{first} and {second}: shared excluded probes: {pair['excluded_probes']}, "
+                         f"shared failed attempts: {pair['failed_attempts']}")
+        lines.append(f"Distinct failed attempts lost: {overlap['distinct_failed_attempts']}, "
+                     f"sum over rows: {overlap['sum_failed_attempts']}.")
     return "\n".join(lines)

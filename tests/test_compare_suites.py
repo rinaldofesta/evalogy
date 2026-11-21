@@ -1,117 +1,30 @@
 import json
 from pathlib import Path
+from random import Random
 from shutil import copytree
 from zipfile import ZipFile
 
 import pytest
-from inspect_ai.log import EvalError, EvalSample, write_eval_log
-from inspect_ai.model import ChatMessageAssistant, ChatMessageTool
-from inspect_ai.tool import ToolCall
+from inspect_ai.log import EvalError, ProvenanceData, invalidate_samples, write_eval_log
+from inspect_ai.model import ModelOutput
 from tests.helpers.cli import cli, success
-from tests.helpers.eval_log import _eval_log
-from tests.helpers.ontology import BOREA, FAMILY, RESOLVED, UNRESOLVED, oracle_value, question_parts
+from tests.helpers.ontology import BOREA, FAMILY, RESOLVED, UNRESOLVED
+from tests.helpers.restricted import (
+    NON_ADDITIVITY,
+    ONTOLOGY,
+    PAYMENT,
+    SCOPE,
+    reduce_cli,
+    report,
+    update_log_digest,
+)
 
-from tessera.api.receipts import suite_identity
-from tessera.evals.dataset import ProbeMeta, blueprint_to_dataset
-from tessera.evals.scoring import score_attempt
-from tessera.models import Blueprint
+from tessera.ontology.control import control_losses, draw_control
+from tessera.ontology.derive import DERIVER_VERSION
 from tessera.report.compare import compare_report_sets, compare_reports
-from tessera.store import RunStore
 
-ONTOLOGY = BOREA / "ontology"
-PAYMENT = "conflict_resolved.C1.client_payment_terms_days"
-SCOPE = ("This measures the loss of detection over the reference suite, not what a suite written "
-         "from the reduced ontology by other means would detect.")
-
-
-def read_messages(rows, tool):
-    messages = []
-    for row in rows:
-        call = ToolCall(id=row["id"], function=tool, arguments={"identifier": row["id"]})
-        messages.extend([ChatMessageAssistant(content="", tool_calls=[call]),
-                         ChatMessageTool(content=json.dumps(row), tool_call_id=call.id)])
-    return messages
-
-
-@pytest.fixture
-def stored_run(tmp_path, monkeypatch):
-    home = tmp_path / "home"
-    monkeypatch.setenv("TESSERA_HOME", str(home))
-    store = RunStore(home)
-
-    def build(agent="intermittent", seed=None, handwritten=False, old_causes=False, missing_source_version=None):
-        org = tmp_path / "organisation"
-        args = ["--clean-instances", BOREA / "clean-instances.json", "--conflict-plan", BOREA / "conflict-plan.json"]
-        success("ontology", "generate", ONTOLOGY, *(args if seed is None else ["--seed", seed]), "--out", org)
-        suite_file = home / "suites/borea.json"
-        success("ontology", "derive", ONTOLOGY, org, "--out", suite_file)
-        suite = Blueprint.model_validate_json(suite_file.read_bytes())
-        if handwritten:
-            suite.derivation = None
-            for p in suite.probes:
-                p.depends_on = None
-            suite_file.write_text(suite.model_dump_json(by_alias=True))
-        if missing_source_version is not None:
-            suite.derivation.deriver_version = missing_source_version
-            payment = next(p for p in suite.probes if p.probe_id == PAYMENT)
-            payment.depends_on.remove("handbook")
-            suite_file.write_text(suite.model_dump_json(by_alias=True))
-        records = json.loads((org / "raw/records/records.json").read_bytes())
-        rules = json.loads((ONTOLOGY / "governance.json").read_bytes())["precedence_rules"]
-        messages = read_messages(records, "read_record")
-        if agent != "no_document":
-            documents = json.loads((org / "raw/documents/documents.json").read_bytes())
-            messages += read_messages(documents, "read_document")
-
-        samples = []
-        for sample in blueprint_to_dataset(suite):
-            meta = ProbeMeta(**sample.metadata)
-            owner, name, label = question_parts(sample.input)
-            key = owner + "_id"
-            naming = "name" if owner == "client" else "title"
-            identifier, = {r["fields"][key] for r in records if r["fields"].get(naming) == name}
-            field = label.replace(" ", "_")
-            rows = [r for r in records if r["fields"].get(key) == identifier and field in r["fields"]]
-            values = {r["source"]: r["fields"][field] for r in rows}
-            dates = {r["source"]: r["date"] for r in rows}
-            value = rows[0]["fields"][field]
-            if len(set(values.values())) > 1:
-                value = oracle_value(owner, owner + "_" + field, values, dates, rules)
-                if agent == "newest" or (agent == "never_refuse" and value is None):
-                    value = max(rows, key=lambda row: row["date"])["fields"][field]
-            for epoch in (1, 2):
-                answer = "cannot determine" if value is None else str(value)
-                if agent == "intermittent" and sample.id == PAYMENT and epoch == 1:
-                    answer = "30"
-                score = score_attempt(messages=messages, completion="ANSWER: " + answer, meta=meta, manifest={})
-                if old_causes:
-                    score.metadata.pop("failure_cause", None)
-                samples.append(EvalSample(id=sample.id, input=sample.input, target=sample.target, epoch=epoch,
-                                          messages=messages, metadata=sample.metadata, scores={"deterministic_reliability_scorer": score}))
-        path = tmp_path / "scripted.eval"
-        log = _eval_log(samples, judge="deterministic", epochs=2, grader=None, location=str(path))
-        log.status = "success"
-        log.eval.task_args["org"] = "borea"
-        log.eval.metadata = {"tessera_suite": suite_identity(suite).model_dump()}
-        write_eval_log(log, str(path))
-        record = store.import_log(path)
-        return record, log, suite_file
-    return build
-
-
-def reduce_cli(ref, *args, ontology=ONTOLOGY):
-    return cli("ontology", "reduce", ref, ontology, *args, "--json")
-
-
-def report(ref, *elements, bar=None, each=False):
-    args = ["--each-element"] if each else [item for e in elements for item in ("--remove", e)]
-    if bar is not None:
-        args.extend(["--pass-bar", bar])
-    result = reduce_cli(ref, *args, "--control-draws", 5, "--control-seed", 1)
-    assert result.exit_code == 0, result.output
-    payload = json.loads(result.stdout)
-    assert payload["ok"] and payload["measurement"] == SCOPE
-    return {r["element"]: r for r in payload["removals"]}
+FAMILY_QUESTION = "Among probes of the same families, does this removal lose more than a random exclusion of the same size?"
+SIZE_QUESTION = "Does this removal lose more than a random exclusion of the same size from the whole suite?"
 
 
 def test_reference_matches_stored_report(stored_run):
@@ -123,7 +36,11 @@ def test_reference_matches_stored_report(stored_run):
     legacy = {**current, "header": {**current["header"], "model": "another-model", "scorer_version": "det-4"}}
     comparison = compare_reports(legacy, current, intervention="model")
     assert not comparison["compatible"] and comparison["unexpected_dimensions"] == ["scorer_version"]
-    assert report(run.id, "R1")["R1"]["reference"] == {
+    rows = report(run.id, "R1", "erp")
+    assert rows["erp"]["detections_lost"] == {"failed_attempts": 1, "attempts": 8, "failed_probes": 1, "probes": 4,
+                                             "by_cause": {"wrong_value": 1}}
+    assert rows["erp"]["families"][UNRESOLVED]["excluded"]["ids"] == ["conflict_unresolved.C1.client_billing_contact"]
+    assert rows["R1"]["reference"] == {
         "pass_k_rate": overall["pass_k_rate"], "mean_rate": overall["mean_rate"], "label": stored["verdict"]["label"],
     }
 
@@ -161,9 +78,10 @@ def test_paired_rates_losses_control_and_flips(stored_run):
                                       "by_cause": {"wrong_value": 1}}
     assert row["reference_detections"] == {**row["detections_lost"], "attempts": 12, "probes": 6}
     control = row["control"]["by_family"]
-    assert control["informative"] is True and control["draws"] == 5
-    # Of five draws among three resolved probes, only the first and fourth select C1.
-    expected = {"min": 0, "median": 0, "max": 1, "count_at_least_target": 2, "share_at_least_target": 2 / 5}
+    assert control["method"] == "exact" and control["enumerated"] == 3 and "draws" not in control
+    assert control["question"] == FAMILY_QUESTION
+    expected = {"informative": True, "min": 0, "median": 0, "max": 1,
+                "count_at_least_target": 1, "share_at_least_target": 1 / 3}
     assert control["failed_attempts"] == control["failed_probes"] == expected
     assert rows["chat"]["excluded_count"] == 0
     assert rows["chat"]["restricted"] == row["reference"]
@@ -175,12 +93,12 @@ def test_paired_rates_losses_control_and_flips(stored_run):
                                  ("handbook", 1, ["by_family"])]:
         for form in forms:
             forced = rows[element]["control"][form]
-            assert forced["informative"] is False and forced["reason"]
-            assert forced["draws"] == 1
+            assert forced["method"] == "exact" and forced["enumerated"] == 1 and forced["reason"]
+            assert "draws" not in forced
             assert forced["failed_attempts"] == forced["failed_probes"] == {
-                "min": loss, "median": loss, "max": loss, "count_at_least_target": 1, "share_at_least_target": 1}
+                "informative": False, "min": loss, "median": loss, "max": loss, "count_at_least_target": 1, "share_at_least_target": 1}
     by_size = rows["handbook"]["control"]["by_size"]
-    assert by_size["informative"] is True and by_size["draws"] == 5
+    assert by_size["enumerated"] == 20 and by_size["failed_attempts"]["informative"] is True
     all_rows = report(run.id, each=True)
     elements = json.loads((ONTOLOGY / "public_source_log.json").read_bytes())["modelling_choices"]
     assert all_rows.keys() == set(elements) - {"client_id", "client_name", "engagement_id", "engagement_title"}
@@ -190,10 +108,74 @@ def test_paired_rates_losses_control_and_flips(stored_run):
 def test_by_size_share_for_one_exclusion(stored_run):
     run, _, _ = stored_run()
     control = report(run.id, "R1")["R1"]["control"]["by_size"]
-    # With seed 1 the five draws pick indices 0, 5, 4, 1, 2. Only probe 0 failed.
-    assert control["informative"] is True and control["draws"] == 5
+    assert control["question"] == SIZE_QUESTION
+    assert control["method"] == "exact" and control["enumerated"] == 6 and "draws" not in control
     assert control["failed_attempts"] == control["failed_probes"] == {
-        "min": 0, "median": 0, "max": 1, "count_at_least_target": 1, "share_at_least_target": 1 / 5}
+        "informative": True, "min": 0, "median": 0, "max": 1, "count_at_least_target": 1, "share_at_least_target": 1 / 6}
+
+
+@pytest.mark.parametrize(("values", "informative", "share"), [
+    ([1, 1, 1], (False, False), 1), ([1, 2, 3], (True, False), 1), ([1, 0, 0], (True, True), 1 / 3),
+])
+def test_exact_control_statistics(values, informative, share):
+    failures = dict(zip("abc", values, strict=True))
+    controls = control_losses({"family": list(failures)}, {"family": 1}, failures,
+                              failed_attempts=1, failed_probes=1, draws=5, seed=5)
+    for control in controls.values():
+        assert control["method"] == "exact" and control["enumerated"] == 3 and "draws" not in control
+        attempts, probes = control["failed_attempts"], control["failed_probes"]
+        assert (attempts["informative"], probes["informative"]) == informative
+        assert attempts["share_at_least_target"] == probes["share_at_least_target"] == share
+
+
+def test_exact_limit_and_family_quotas():
+    families = {str(i): [f"{i}.a", f"{i}.b"] for i in range(12)}
+    failures = {key: int(key.endswith(".a")) for ids in families.values() for key in ids}
+    controls = control_losses(families, dict.fromkeys(families, 1), failures,
+                              failed_attempts=12, failed_probes=12, draws=1, seed=0)
+    exact = controls["by_family"]
+    assert exact["method"] == "exact" and exact["enumerated"] == 4096
+    assert exact["failed_attempts"] == exact["failed_probes"] == {
+        "informative": True, "min": 0, "median": 6, "max": 12, "count_at_least_target": 1,
+        "share_at_least_target": 1 / 4096,
+    }
+    assert controls["by_size"]["method"] == "monte_carlo"
+
+
+def test_monte_carlo_tail_and_streams():
+    ids = [f"probe-{i:02}" for i in range(16)]
+    failures = {key: int(i < 8) for i, key in enumerate(ids)}
+    families, quotas = {"family": ids}, {"family": 8}
+    controls = control_losses(families, quotas, failures, failed_attempts=6, failed_probes=6, draws=25, seed=5)
+    for name, control in controls.items():
+        rng = Random(f"5:{name}")
+        losses = [sum(failures[k] for k in draw_control(families, quotas, rng)) for _ in range(25)]
+        hits = sum(loss >= 6 for loss in losses)
+        assert control["method"] == "monte_carlo" and control["draws"] == 25 and control["seed"] == 5
+        assert "enumerated" not in control
+        assert control["failed_attempts"] == control["failed_probes"]
+        assert control["failed_attempts"]["count_at_least_target"] == hits
+        assert control["failed_attempts"]["share_at_least_target"] == (hits + 1) / 26
+    assert controls["by_size"]["failed_attempts"] != controls["by_family"]["failed_attempts"]
+    single = control_losses(families, quotas, failures, failed_attempts=8, failed_probes=8, draws=1, seed=5)
+    for control in single.values():
+        stat = control["failed_attempts"]
+        assert stat["min"] == stat["max"] and stat["informative"]
+        assert stat["count_at_least_target"] == 0 and stat["share_at_least_target"] == 0.5
+
+
+def test_overlap_counts_each_failed_attempt_once(stored_run):
+    run, _, _ = stored_run()
+    result = reduce_cli(run.id, "--remove", "R1", "--remove", "erp", "--remove", "handbook",
+                        "--control-draws", 5, "--control-seed", 1)
+    assert result.exit_code == 0, result.output
+    overlap = json.loads(result.stdout)["overlap"]
+    assert overlap == {
+        "pairs": [{"elements": ["R1", "erp"], "excluded_probes": 1, "failed_attempts": 1},
+                  {"elements": ["R1", "handbook"], "excluded_probes": 1, "failed_attempts": 1},
+                  {"elements": ["erp", "handbook"], "excluded_probes": 3, "failed_attempts": 1}],
+        "distinct_failed_attempts": 1, "sum_failed_attempts": 3,
+    }
 
 
 @pytest.mark.parametrize(("agent", "failed", "losses"), [
@@ -237,13 +219,14 @@ def test_text_output_and_read_only_store(stored_run):
     result = cli("ontology", "reduce", run.id, ONTOLOGY, "--remove", "crm", "--remove", "chat", "--remove", "R1",
                  "--control-draws", 5, "--control-seed", 1)
     assert result.exit_code == 0, result.output
-    for phrase in [SCOPE, "not evaluable", "No probes excluded.", "By family", "By size", "1 draw",
-                   "not informative", "2/5 (40.00%)", "1/5 (20.00%)"]:
+    for phrase in [SCOPE, "not evaluable", "No probes excluded.", "By family", "By size", "exact", NON_ADDITIVITY,
+                   FAMILY_QUESTION, SIZE_QUESTION, "not informative", "1/3 (33.33%)", "1/6 (16.67%)",
+                   "crm and R1", "Distinct failed attempts lost: 1", "sum over rows: 2"]:
         assert phrase in result.stdout
     assert contents() == before
 
 
-@pytest.mark.parametrize("version", ["1", "2", "3"])
+@pytest.mark.parametrize("version", ["1", "2", "3", DERIVER_VERSION])
 def test_missing_evidence_source_requires_deriving_again(stored_run, version):
     run, _, _ = stored_run(missing_source_version=version)
     result = reduce_cli(run.id, "--remove", "handbook", "--control-draws", 5, "--control-seed", 1)
@@ -253,10 +236,63 @@ def test_missing_evidence_source_requires_deriving_again(stored_run, version):
 
 def test_stored_log_without_causes(stored_run):
     run, _, _ = stored_run(old_causes=True)
-    row = report(run.id, "erp")["erp"]
-    assert row["detections_lost"] == {"failed_attempts": 1, "attempts": 8, "failed_probes": 1, "probes": 4,
-                                      "by_cause": {"unknown": 1}}
-    assert row["families"][UNRESOLVED]["excluded"]["ids"] == ["conflict_unresolved.C1.client_billing_contact"]
+    result = reduce_cli(run.id, "--remove", "erp", "--control-draws", 5, "--control-seed", 1)
+    assert result.exit_code == 3
+    message = json.loads(result.stdout)["error"]["message"]
+    assert PAYMENT in message and "attempt 1" in message and "failure_cause" in message
+
+
+@pytest.mark.parametrize(("fault", "field"), [
+    ("Acme", "input"), ("target", "target"), ("metadata", "metadata"), ("invalidated", "invalidated"),
+    ("contradictory", "passed"), ("grade", "value"), ("completion", "value"), ("tool reads", "provenance_ok"),
+    ("accuracy_ok", "accuracy_ok"), ("refusal_ok", "refusal_ok"), ("cause", "failure_cause"),
+    ("nonboolean axis", "accuracy_ok"),
+])
+def test_verify_attempt_with_matching_log_digest(stored_run, fault, field):
+    run, log, _ = stored_run()
+    sample = next(s for s in log.samples if s.id == PAYMENT and s.epoch == 1)
+    score, = sample.scores.values()
+    if fault == "Acme":
+        sample.input = "Who is the account owner of Acme?"
+        sample.target = sample.metadata["expected_answer"] = "Jones"
+        sample.output = ModelOutput.from_content("scripted", "ANSWER: Jones")
+        sample.scores = next(s.scores for s in log.samples if s.id == PAYMENT and s.epoch == 2)
+    elif fault == "invalidated":
+        sample.uuid = "invalid-attempt"
+        log = invalidate_samples(log, [sample.uuid], ProvenanceData(author="test"))
+    elif fault == "target":
+        sample.target = "Jones"
+    elif fault == "metadata":
+        sample.metadata["expected_answer"] = "Jones"
+    elif fault == "contradictory":
+        assert score.value == "I" and score.metadata["accuracy_ok"] is False
+        score.metadata["passed"] = True
+    elif fault == "grade":
+        score.value = "C"
+    elif fault == "completion":
+        sample.output = ModelOutput.from_content("scripted", "ANSWER: 60")
+    elif fault == "tool reads":
+        sample.messages = []
+    elif fault == "cause":
+        score.metadata["failure_cause"] = "missing_evidence"
+    elif fault == "nonboolean axis":
+        score.metadata["accuracy_ok"] = 0
+    else:
+        score.metadata[fault] = not score.metadata[fault]
+    write_eval_log(log, str(Path(run.dir) / "log.eval"))
+    update_log_digest(run)
+    result = reduce_cli(run.id, "--remove", "R1", "--control-draws", 5, "--control-seed", 1)
+    assert result.exit_code == 3
+    message = json.loads(result.stdout)["error"]["message"]
+    assert PAYMENT in message and "attempt 1" in message and field in message
+
+
+def test_stale_deriver_with_complete_dependencies(stored_run):
+    run, _, _ = stored_run(deriver_version="4")
+    result = reduce_cli(run.id, "--remove", "R1", "--control-draws", 5, "--control-seed", 1)
+    assert result.exit_code == 3
+    message = json.loads(result.stdout)["error"]["message"]
+    assert "derive the suite again" in message and "run it again" in message
 
 
 @pytest.mark.parametrize(("fault", "message"), [
@@ -264,7 +300,7 @@ def test_stored_log_without_causes(stored_run):
     ("out of range", "outside"), ("error", "missing outcome"), ("no score", "missing outcome"),
     ("task k", "epochs"), ("changed log", "log digest"), ("log identity", "log suite identity"),
     ("receipt k", "epochs"), ("receipt scorer", "scorer version"), ("mixed scorer", "scorer version"),
-    ("legacy scorer", "scorer version"),
+    ("legacy scorer", "scorer version"), ("absent digest", "log digest"),
     ("suite", "suite digest"), ("ontology", "ontology digest"), ("handwritten", "derived suite"),
     ("organisation", "organisation digest"), ("running", "running"), ("failed", "failed"),
 ])
@@ -276,6 +312,7 @@ def test_integrity(stored_run, tmp_path, fault, message):
         with ZipFile(directory / "log.eval", "a") as archive:
             entry = next(name for name in archive.namelist() if name.startswith("samples/") and name.endswith(".json"))
             archive.writestr("samples/duplicate.json", archive.read(entry))
+        update_log_digest(run)
     elif fault in {"missing", "unknown", "out of range", "error", "no score", "mixed scorer",
                    "task k", "changed log", "log identity"}:
         sample = log.samples[-1]
@@ -298,9 +335,13 @@ def test_integrity(stored_run, tmp_path, fault, message):
         else:
             next(iter(sample.scores.values())).metadata["scorer_version"] = "foreign"
         write_eval_log(log, str(directory / "log.eval"))
-    elif fault in {"receipt k", "receipt scorer", "legacy scorer", "organisation"}:
+        if fault != "changed log":
+            update_log_digest(run)
+    elif fault in {"receipt k", "receipt scorer", "legacy scorer", "organisation", "absent digest"}:
         receipt = run.receipt()
-        if fault == "organisation":
+        if fault == "absent digest":
+            receipt["artifact"]["sha256"] = None
+        elif fault == "organisation":
             receipt["protocol"]["derivation"]["organisation_digest"] = "0" * 64
         elif fault == "receipt k":
             receipt["protocol"]["epochs"] = 3
@@ -336,10 +377,6 @@ def test_invalid_options(args, message):
 
 
 def test_control_draws_match_each_family():
-    from random import Random
-
-    from tessera.ontology.control import draw_control
-
     families = {FAMILY: ["a", "b", "c"], RESOLVED: ["d", "e"], UNRESOLVED: ["f"]}
     counts = {FAMILY: 2, RESOLVED: 1, UNRESOLVED: 0}
     rng = Random(33)
@@ -350,10 +387,6 @@ def test_control_draws_match_each_family():
 
 
 def test_control_rejects_the_uneven_remainder():
-    from random import Random
-
-    from tessera.ontology.control import draw_control
-
     class Draws(Random):
         values = iter([1 - 2**-53, 0.0])
 

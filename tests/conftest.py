@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import os
+from functools import partial
 from shutil import copytree
 
 import pytest
 from tests.helpers.ontology import BOREA, derive, invoke, success
+from tests.helpers.restricted import build_stored_run
 
 from tessera.models import Blueprint
 
@@ -67,3 +69,10 @@ def check_case(request, tmp_path):
     path = tmp_path / "suite.json"
     success(derive(BOREA / "ontology", org, path))
     return Blueprint.model_validate_json(path.read_bytes()), org
+
+
+@pytest.fixture
+def stored_run(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    monkeypatch.setenv("TESSERA_HOME", str(home))
+    return partial(build_stored_run, tmp_path, home)

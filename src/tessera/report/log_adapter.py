@@ -6,11 +6,18 @@ top-level fields (no `_log` internals).
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import IO
 
-from inspect_ai.log import EvalLog, read_eval_log
+from inspect_ai.dataset import Sample
+from inspect_ai.log import EvalLog, EvalSample, read_eval_log
+from inspect_ai.scorer import Score
 
+from tessera.compiler import build_artifacts
+from tessera.evals.dataset import ProbeMeta, blueprint_to_dataset
+from tessera.evals.scoring import score_attempt
+from tessera.models import Blueprint
 from tessera.report.models import ProbeEpoch, ReportError, RunHeader
 
 _AXIS_KEYS = {"passed", "accuracy_ok", "provenance_ok", "refusal_ok"}
@@ -41,9 +48,33 @@ def _grader_id(model_roles) -> str | None:
     return getattr(gr, "model", None) or str(gr)
 
 
-def eval_log_to_records(log: EvalLog, *, required_scorer_version: str | None = None) -> tuple[RunHeader, list[ProbeEpoch]]:
+def _verify_attempt(sample: EvalSample, expected: Sample, score: Score | None, manifest: dict) -> None:
+    attempt = f"{sample.id!r}, attempt {sample.epoch}"
+    if sample.invalidation is not None:
+        raise ReportError(f"invalidated sample for {attempt}")
+    if sample.error or score is None:
+        raise ReportError(f"missing outcome for {attempt}")
+    if sample.input != expected.input:
+        raise ReportError(f"input differs from suite for {attempt}")
+    if sample.target != expected.target:
+        raise ReportError(f"target differs from suite for {attempt}")
+    if json.dumps(sample.metadata, sort_keys=True) != json.dumps(expected.metadata, sort_keys=True):
+        raise ReportError(f"probe metadata differs from suite for {attempt}")
+
+    replay = score_attempt(messages=sample.messages, completion=sample.output.completion,
+                           meta=ProbeMeta.model_validate(expected.metadata), manifest=manifest)
+    if score.value != replay.value:
+        raise ReportError(f"score value differs on replay for {attempt}")
+    for key in ("passed", "accuracy_ok", "provenance_ok", "refusal_ok", "failure_cause", "scorer_version"):
+        stored = (score.metadata or {}).get(key)
+        verified = (replay.metadata or {}).get(key)
+        if type(stored) is not type(verified) or stored != verified:
+            raise ReportError(f"{key.replace('scorer_version', 'scorer version')} differs on replay for {attempt}")
+
+
+def eval_log_to_records(log: EvalLog, *, verify_suite: Blueprint | None = None) -> tuple[RunHeader, list[ProbeEpoch]]:
     if not log.samples:
-        if required_scorer_version is not None:
+        if verify_suite is not None:
             raise ReportError("missing outcomes: log contains no samples")
         raise ReportError("log contains no samples")
 
@@ -53,19 +84,19 @@ def eval_log_to_records(log: EvalLog, *, required_scorer_version: str | None = N
 
     records: list[ProbeEpoch] = []
     scorer_version: str | None = None
+    if verify_suite is not None:
+        dataset = {sample.id: sample for sample in blueprint_to_dataset(verify_suite)}
+        manifest = build_artifacts(verify_suite)["manifest"]
     for s in log.samples:
         score = _select_score(s.scores or {})
+        if verify_suite is not None:
+            if s.id not in dataset:
+                raise ReportError(f"outcome for unknown probe {s.id!r}, attempt {s.epoch}")
+            _verify_attempt(s, dataset[s.id], score, manifest)
         if score is None or not score.metadata or not _AXIS_KEYS.issubset(score.metadata):
-            if required_scorer_version is not None:
-                raise ReportError(f"missing outcome for {s.id!r}, attempt {s.epoch}: no reliability score")
             raise ReportError("not a Tessera reliability log (no axis metadata in scores)")
         m = s.metadata or {}
         sm = score.metadata
-        if required_scorer_version is not None:
-            if s.error or type(sm["passed"]) is not bool:
-                raise ReportError(f"missing outcome for {s.id!r}, attempt {s.epoch}: errored sample or invalid pass flag")
-            if sm.get("scorer_version") != required_scorer_version:
-                raise ReportError(f"unexpected scorer version for {s.id!r}, attempt {s.epoch}")
         scorer_version = scorer_version or sm.get("scorer_version")
         fmt = sm.get("answer_format_ok")
         records.append(ProbeEpoch(
