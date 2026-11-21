@@ -13,6 +13,10 @@ def canonical_bytes(value: object) -> bytes:
     return (json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\n").encode("ascii")
 
 
+SCOPE_ORDER = ("A rule about one property applies before a rule about every property of an object type, "
+               "which applies before a rule about every property. When no rule applies to a property, no source decides.")
+
+
 class Artifact(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
 

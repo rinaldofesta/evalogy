@@ -10,6 +10,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from .formats import (
+    SCOPE_ORDER,
     Artifact,
     ClauseRecord,
     Identifier,
@@ -18,6 +19,7 @@ from .formats import (
     canonical_bytes,
 )
 from .instances import BindingValue, CleanInstances, ConflictPlan, Value, planned_value
+from .noise import Noise, apply_noise
 from .structure import (
     Action,
     Function,
@@ -228,8 +230,7 @@ def _governance_documents(
             raise ValueError("cannot date the governance document: organisation has no raw records")
         first = document("precedence_rules", first_day)
         if rules:
-            add_clause(first, "A rule about one property applies before a rule about every property of an object type, "
-                       "which applies before a rule about every property. When no rule applies to a property, no source decides.")
+            add_clause(first, SCOPE_ORDER)
         rules = {name: rule for name, rule in rules.items() if not ended_by(rule.period, first_day)}
         ends = {(rule.scope_id, rule.period.end): name for name, rule in rules.items() if rule.period and rule.period.end}
         starts = {(rule.scope_id, rule.period.start) for rule in rules.values() if rule.period and rule.period.start}
@@ -262,7 +263,8 @@ def _governance_documents(
             prefix = f'The action "{name.replace("_", " ")}" may be performed'
             field = structure.field_name(action.owner, action.precondition.property).replace("_", " ")
             values = " or ".join(_clause_value(v) for v in action.precondition.values)
-            add_clause(first, f"{prefix} on {_owner_phrase(action.owner)} only when its {field} is {values}.", name)
+            comparison = "is" if isinstance(action.precondition.values[0], str) else "has numeric value"
+            add_clause(first, f"{prefix} on {_owner_phrase(action.owner)} only when its {field} {comparison} {values}.", name)
             allowed = {p.role: key for key, p in governance.permissions.items() if name in p.actions}
             who = "only by: " + ", ".join(sorted(allowed)) if allowed else "by nobody"
             add_clause(first, f"{prefix} {who}.", name, *sorted(allowed.values()))
@@ -304,6 +306,7 @@ def raw_files(records: list[StructuredRecord], documents: list[ClauseRecord], me
 
 def write_organisation(
     out: Path, ontology: Ontology, clean: CleanInstances, plan: ConflictPlan | None = None, *, salt: str | None = None,
+    noise: Noise | None = None,
 ) -> dict[str, str]:
     out = out.absolute()
     if out.is_symlink() or (out.exists() and (not out.is_dir() or any(out.iterdir()))):
@@ -314,10 +317,14 @@ def write_organisation(
     if salt is None:
         salt = _digest(canonical_bytes(instances) + plan_bytes)
     records, documents, messages, manifest = project_organisation(ontology, clean, plan, salt)
+    if noise:
+        apply_noise(noise, ontology, clean, salt, records, manifest, plan)
     artifacts = raw_files(records, documents, messages, clean.today)
     artifacts["clean/instances.json"] = clean_bytes
     artifacts["private/salt.json"] = canonical_bytes(salt)
     artifacts["private/manifest.json"] = canonical_bytes(manifest.model_dump(mode="json", exclude_none=True))
+    if noise:
+        artifacts["private/noise.json"] = noise.canonical_bytes()
     if plan_bytes:
         artifacts["private/conflict-plan.json"] = plan_bytes
     digests = {}

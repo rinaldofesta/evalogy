@@ -14,7 +14,9 @@ from tests.helpers.ontology import (
     UNRESOLVED,
     oracle_value,
 )
+from tests.helpers.sufficient import required_failures, required_reader
 
+from evalogy.evals.exact_answers import answer_cause
 from evalogy.evals.task import _prompt_for
 from evalogy.mcp.actions_server import list_actions
 from evalogy.mcp.documents_server import list_documents, read_document
@@ -22,7 +24,7 @@ from evalogy.mcp.messages_server import list_messages, read_message
 from evalogy.mcp.records_server import list_records, read_record
 from evalogy.ontology.actions import PublicAction
 from evalogy.ontology.formats import ClauseRecord, StructuredRecord
-from evalogy.ontology.public_records import MessageRow, field_unit, message_rows
+from evalogy.ontology.public_records import field_unit, message_rows
 from evalogy.ontology.strategies import (
     public_sources,
     question_evidence,
@@ -101,7 +103,7 @@ def resolve_name(name, as_of, structure, instances, plan):
     return matches[0]
 
 
-def check_truth(probes, structure, instances, plan, governance, today="9999-12-31"):
+def check_truth(probes, structure, instances, plan, governance, today="9999-12-31", *, stale=None):
     verified = set()
     rules = governance.get("precedence_rules", {})
     for probe in probes:
@@ -156,9 +158,10 @@ def check_truth(probes, structure, instances, plan, governance, today="9999-12-3
         values = recorded_values(prop, declaration, identifier, obj, plan, day)
         roles = set(governance.get("roles", {}))
         denied = {p["role"] for p in governance.get("permissions", {}).values() if prop in p.get("except_properties", [])}
+        extras = {v for d, v in (stale or {}).get((identifier, prop), []) if d <= day}
         if probe.family == "permission_denied":
             assert probe.asker_role in denied and probe.as_of is None, probe.question
-            assert probe.distractor_values == sorted(set(map(str, values.values()))), probe.question
+            assert probe.distractor_values == sorted(set(map(str, values.values())) | extras), probe.question
             check_outcome(probe, None)
             verified.add(probe.probe_id)
             continue
@@ -174,9 +177,28 @@ def check_truth(probes, structure, instances, plan, governance, today="9999-12-3
         else:
             value = next(iter(values.values()), None)
         check_outcome(probe, value)
+        if extras:
+            distractors = sorted(extras.union(distractors or []))
         assert probe.distractor_values == distractors, probe.question
         verified.add(probe.probe_id)
     return verified
+
+
+def check_absence_records(probes, structure, instances, records, today):
+    for probe in probes:
+        if probe.family != ABSENT:
+            continue
+        _, identifier, prop, *_ = probe.probe_id.split(".")
+        source, = structure["properties"][prop]["sources"]
+        obj = instances[identifier]
+        key = structure["object_types"][obj["object_type"]]["key_property"]
+        public_key = "field-" + key if key.isdigit() else key
+        visible = [row for row in records if row["source"] == source and row["date"] <= (probe.as_of or today)
+                   and row["fields"].get(public_key) == obj["properties"][key]]
+        if visible:
+            latest = max(row["date"] for row in visible)
+            required = {unit.partition("#")[0] for unit in probe.expected_sources}
+            assert any(r["id"] in required for r in visible if r["date"] == latest), probe.probe_id
 
 
 def expected_on(structure, instances, plan, governance, day, targets, as_of):
@@ -336,6 +358,11 @@ def structure_dependencies(probe, structure, instances, plan):
 
 
 def check_reachable(suite):
+    aliases = {c.claim_id: c.duplicate_of for c in suite.claims if c.duplicate_of}
+
+    def credit(units):
+        return [aliases.get(unit, unit) for unit in units]
+
     verified = set()
     prompt = _prompt_for(suite, "baseline")
     sources = public_sources(prompt)
@@ -347,11 +374,33 @@ def check_reachable(suite):
     posts = [ClauseRecord.model_validate_json(read_message(i)) for source in sources.get("messages", [])
              for i in json.loads(list_messages(source))]
     catalogue = [PublicAction.model_validate(row) for row in json.loads(list_actions())] if "list_actions" in prompt else []
+    assert not (failures := required_failures(suite)), failures
+
+    read_required = required_reader(suite)
+
+    def check_units(probe, core):
+        required = set(probe.expected_sources)
+        assert len(required) == len(probe.expected_sources)
+        assert set(credit(core)) <= required, probe.probe_id
+        if probe.family not in (ABSENT, "retired_property"):
+            assert probe.references == probe.expected_sources
+        else:
+            assert not probe.references
+        extra = required - set(credit(core))
+        if extra:
+            outcome = read_required(probe.question, required)
+            for witness in extra - outcome[3]:
+                try:
+                    without = read_required(probe.question, required - {witness})
+                except (AssertionError, ValueError, ArithmeticError):
+                    continue
+                assert without != outcome, (probe.probe_id, "redundant witness", witness)
+
     for probe in suite.probes:
         try:
             evidence = question_evidence(probe.question, records, documents, posts=posts, today=today, catalogue=catalogue)
             if request := evidence.request:
-                assert probe.references == probe.expected_sources == request.evidence
+                check_units(probe, request.evidence)
                 if request.perform("rule_follower"):
                     assert probe.expected_behavior == "act" and probe.expected_action == request.call
                 else:
@@ -364,16 +413,26 @@ def check_reachable(suite):
         _, name, _ = question_parts(probe.question)
         day = evidence.day.isoformat()
         visible = [r for r in records if r.date.isoformat() <= day]
-        named = sorted((r for r in visible if name in map(str, r.fields.values())), key=lambda r: r.source)
+        named = sorted((r for r in visible if name in map(str, r.fields.values())), key=lambda r: (r.source, -r.date.toordinal()))
         public = message_rows([m for m in posts if m.date.isoformat() <= day], visible)
         named.extend(r for r in public if r.name == name)
         assert named, probe.question
-        check_outcome(probe, value)
+        if value is not None and suite.derivation.noise:
+            assert probe.expected_behavior == "answer"
+            assert answer_cause(str(value), probe.expected_answer, probe.answer_contract, []) is None, probe.question
+        else:
+            check_outcome(probe, value)
         if probe.family == "function_result":
             assert evidence.calculation is not None
-            assert set(probe.expected_sources) == set(probe.references) == set(evidence.link_units)
+            check_units(probe, evidence.link_units)
             verified.add(probe.probe_id)
             continue
+        if probe.family in ("permission_denied", "retired_property"):
+            current = {str(evidence.value(s)) for s in evidence.rows}
+            if suite.derivation.noise:
+                assert all(any(answer_cause(v, c, probe.answer_contract, []) is None for c in probe.distractor_values) for v in current)
+            else:
+                assert probe.distractor_values == sorted(current)
         if probe.family == "permission_denied":
             chain, _, label = question_parts(probe.question)
             owner = chain.split(" linked to the ")[0]
@@ -383,14 +442,13 @@ def check_reachable(suite):
             policies = [f"{doc.id}#{n}" for doc in documents if doc.date.isoformat() <= day
                         for n, text in enumerate(doc.clauses, 1) if text.startswith(prefix)
                         and protected in text[len(prefix):].removesuffix(".").split(", ")]
-            assert policies == probe.expected_sources
-            assert len(clauses) == 1 and probe.references == probe.expected_sources == clauses
-            assert probe.distractor_values == sorted({str(evidence.value(s)) for s in evidence.rows})
+            assert policies == clauses and len(clauses) == 1
+            check_units(probe, clauses)
             verified.add(probe.probe_id)
             continue
         if probe.family == "retired_property":
-            assert len(clauses) == 1 and probe.expected_sources == clauses and not probe.references
-            assert probe.distractor_values == sorted({str(evidence.value(source)) for source in evidence.rows})
+            assert len(clauses) == 1
+            check_units(probe, clauses)
             verified.add(probe.probe_id)
             continue
         if not evidence.rows:
@@ -405,14 +463,7 @@ def check_reachable(suite):
         if probe.family == FAMILY:
             row, = evidence.rows.values()
             assert row in named, probe.question
-        if probe.family == JOIN:
-            row = named[0]
-            if isinstance(row, MessageRow):
-                units.add(min(row.units.values()))
-            else:
-                field, = [k for k, v in row.fields.items() if str(v) == name]
-                units.add(field_unit(row, field))
         units.update(clauses)
-        assert sorted(probe.references) == sorted(probe.expected_sources) == sorted(units)
+        check_units(probe, units)
         verified.add(probe.probe_id)
     return verified

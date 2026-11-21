@@ -1,6 +1,7 @@
 """Committed-line grading for ontology-derived suites."""
 
 import re
+from collections.abc import Iterable
 from decimal import Decimal, InvalidOperation
 
 from evalogy.models import AnswerContract
@@ -70,6 +71,33 @@ def _allowed_units(words: list[str]) -> set[str]:
             | {_FIELD_SYMBOLS[word] for word in field_words if word in _FIELD_SYMBOLS})
 
 
+def field_words(field: str) -> list[str]:
+    return re.findall("[a-z0-9]+", field.casefold())
+
+
+def numeric_value(text: str, words: list[str]) -> Decimal | None:
+    numbers, units = _numeric_parts(_fold(text))
+    return numbers[0] if len(numbers) == 1 and units <= _allowed_units(words) else None
+
+
+def source_value(value: str | int | float) -> str | Decimal:
+    return normalized_text_value(value) if isinstance(value, str) else Decimal(str(value))
+
+
+def agreed_value(values: Iterable[str | int | float | None], field: str | None = None) -> str | int | float | None:
+    items = list(values)
+    if not items or items[0] is None:
+        return None
+    keys = {source_value(v) if v is not None else None for v in items}
+    if len(keys) == 1:
+        return items[0]
+    if field is not None and any(isinstance(v, (int, float)) for v in items):
+        numbers = {numeric_value(str(v), field_words(field)) for v in items}
+        if len(numbers) == 1 and None not in numbers:
+            return items[0]
+    return None
+
+
 def contains_candidate(text: str, candidates: list[str], contract: AnswerContract | None) -> bool:
     line = _fold(text)
     if contract and contract.value_type in _NUMERIC_TYPES:
@@ -96,9 +124,9 @@ def answer_cause(final: str | None, expected: str | None, contract: AnswerContra
         raise ValueError("missing answer contract: derive the suite again before running it")
     if contract.value_type in _NUMERIC_TYPES:
         number = Decimal(expected)
-        numbers, units = _numeric_parts(line)
+        numbers, _ = _numeric_parts(line)
         spelling_matches = not canonical_number or [t for t in _TOKENS.findall(line) if _number(t) is not None] == [expected]
-        if numbers == [number] and spelling_matches and units <= _allowed_units(contract.allowed_words):
+        if numeric_value(line, contract.allowed_words) == number and spelling_matches:
             return None
         contains_expected = number in numbers
     else:

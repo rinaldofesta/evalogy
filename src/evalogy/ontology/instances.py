@@ -348,8 +348,8 @@ def draw_conflict_plan(ontology: Ontology, clean: CleanInstances, rng: Random) -
     return plan
 
 
-def draw_organisation(ontology: Ontology, seed: int) -> tuple[CleanInstances, ConflictPlan, str]:
-    rng = Random(seed)
+def draw_organisation(ontology: Ontology, seed: int | Random) -> tuple[CleanInstances, ConflictPlan, str]:
+    rng = seed if isinstance(seed, Random) else Random(seed)
     structure = ontology.structure
     clean = draw_clean_instances(structure, rng)
     plan = draw_conflict_plan(ontology, clean, rng)

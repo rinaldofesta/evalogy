@@ -545,6 +545,17 @@
             "title": "Claim Id",
             "type": "string"
           },
+          "duplicate_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duplicate Of"
+          },
           "predicate": {
             "title": "Predicate",
             "type": "string"
@@ -744,6 +755,13 @@
           "deriver_version": {
             "title": "Deriver Version",
             "type": "string"
+          },
+          "noise": {
+            "default": 0,
+            "maximum": 3.0,
+            "minimum": 0.0,
+            "title": "Noise",
+            "type": "integer"
           },
           "ontology_digest": {
             "pattern": "^[0-9a-f]{64}$",

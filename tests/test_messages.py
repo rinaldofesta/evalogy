@@ -194,7 +194,8 @@ def test_unpublished_message_does_not_move_first_record_day(function_case):
 
 
 @pytest.mark.parametrize("operand_source", ["chat", "erp"])
-def test_message_link_and_operand_join_on_opaque_keys(function_case, monkeypatch, operand_source):
+@pytest.mark.parametrize("noise", [0, 3])
+def test_message_link_and_operand_join_on_opaque_keys(function_case, monkeypatch, operand_source, noise):
     def change(structure, governance, instances, plan):
         for owner, new in [("client", "ref7"), ("engagement", "ref9")]:
             old = structure["object_types"][owner]["key_property"]
@@ -210,6 +211,6 @@ def test_message_link_and_operand_join_on_opaque_keys(function_case, monkeypatch
 
     suite, _, _, org = function_case({"total": {"owner": "client", "value_type": "count", "expression": {
         "op": "sum", "direction": "reverse", "link": "engagement_client", "property": "engagement_days_sold",
-    }}}, change=change)
+    }}}, change=change, noise=noise)
     monkeypatch.setenv("EVALOGY_OUT", str(org / "raw"))
     assert check_reachable(suite) == {p.probe_id for p in suite.probes}

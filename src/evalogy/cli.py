@@ -446,6 +446,7 @@ def ontology_generate(
     seed: str | None = typer.Option(None, "--seed"),
     clean_instances: Path | None = typer.Option(None, "--clean-instances"),
     conflict_plan: Path | None = typer.Option(None, "--conflict-plan"),
+    noise: str = typer.Option("0", "--noise", metavar="LEVEL", help="Cumulative raw record noise level (0 to 3)."),
     require_discriminating: bool = typer.Option(False, "--require-discriminating"),
     json_output: bool = typer.Option(False, "--json"),
 ) -> None:
@@ -458,6 +459,7 @@ def ontology_generate(
         load_clean_instances,
     )
     from evalogy.ontology.inventory import non_discriminating_rules
+    from evalogy.ontology.noise import Noise
 
     try:
         ontology = load_ontology(path)
@@ -478,7 +480,10 @@ def ontology_generate(
         lacking = non_discriminating_rules(ontology, clean, plan)
         if require_discriminating and lacking:
             raise SpecError("no discriminating probe for named-source rules: " + ", ".join(lacking))
-        digests = write_organisation(out, ontology, clean, plan, salt=salt)
+        if noise not in ("0", "1", "2", "3"):
+            raise SpecError("--noise must be 0, 1, 2 or 3")
+        settings = Noise(level=int(noise), seed=int(seed) if seed is not None else None) if noise != "0" else None
+        digests = write_organisation(out, ontology, clean, plan, salt=salt, noise=settings)
     except ValueError as exc:
         raise SpecError(scrub_error(str(exc))) from None
     if json_output:

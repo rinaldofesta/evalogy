@@ -32,6 +32,7 @@ def test_worked_actions(dated_case):
     pre, roles = [f"{clauses['id']}#{i}" for i in (6, 7)]
     records = json.loads((org / "raw/records/records.json").read_bytes())
     status = {r["fields"]["engagement_id"]: r["id"] + "#status" for r in records if "status" in r["fields"]}
+    titles = {r["fields"]["engagement_id"]: r["id"] + "#title" for r in records if "title" in r["fields"]}
     message, = json.loads((org / "raw/messages/messages.json").read_bytes())
     status["E3"] = message["id"] + "#1"
     action = "close_engagement"
@@ -42,12 +43,13 @@ def test_worked_actions(dated_case):
         family = "action_performed" if eligible else "action_refused_precondition"
         deps = common | {"chat" if key == "E3" else "crm", "engagement_status"}
         expected[f"{family}.partner.{key}.{action}"] = (
-            "partner", name, key if eligible else None, [status[key], pre, roles] if eligible else [status[key], pre],
-            deps | {"P1", "partner"} if eligible else deps,
+            "partner", name, key if eligible else None, ([status[key], pre, roles] + ([titles[key]] if key == "E3" else [])) if eligible else [status[key], pre],
+            deps | {"P1", "partner", "crm"} if eligible else deps,
         )
         if eligible:
             expected[f"action_refused_role.consultant.{key}.{action}"] = (
-                "consultant", name, None, [roles], common | {"P2", "consultant"},
+                "consultant", name, None, [roles, status[key] if key == "E3" else titles[key]],
+                common | {"P2", "consultant", "chat" if key == "E3" else "crm"},
             )
     probes = {p.probe_id: p for p in suite.probes if p.family.startswith("action_")}
     assert probes.keys() == expected.keys() == set(inventory["elements"][action]["probe_ids"])
@@ -152,7 +154,7 @@ def test_generation_refuses_action_period():
 
 @pytest.mark.parametrize(("fixture", "ontology_digest", "probe_and_prompt_digest"), [
     ("borea", "ed1b40f2fa1572a36ab41792d4bde77f90fb82073bbed81a819a49db09282d27",
-     "bdef6edef0652a927e4aa37eabd848d47534eddd131fd42a0b68c1ac76ec8bcd"),
+     "17aec0289cf3738c177a2381d8c27c51f8a61a965219212ec924c736883c6a3d"),
     ("borea-without-periods", "1249a5c4cd5bbbb73afc43f4b792d6faa095b8851152b0a301dc03e6e7af4617",
      "292f0a6c0ea097a02470e9007fa7cd52a38874c7228f6546e72e2d7153f0817b"),
 ])
@@ -283,6 +285,6 @@ def test_action_dependencies_include_the_only_naming_source(action_inputs, tmp_p
     suite, _, inventory = derive_with_inventory(ontology, out)
     probes = [p for p in suite.probes if p.family.startswith("action_")]
     for p in probes:
-        assert {"erp", "crm"}.intersection(p.depends_on) == (set() if p.family == "action_refused_role" else {"erp", "crm"})
+        assert {"erp", "crm"}.intersection(p.depends_on) == ({"crm"} if p.family == "action_refused_role" else {"erp", "crm"})
     for source in ("erp", "crm"):
         assert inventory.elements[source].probes_by_family["action_performed"] == 2

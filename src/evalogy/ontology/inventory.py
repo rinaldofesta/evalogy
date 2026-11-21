@@ -1,15 +1,19 @@
 """Count probe opportunities from the clean organisation, independently of emitted probes."""
 
 from collections import Counter, defaultdict
+from collections.abc import Iterable
 from datetime import date
 from typing import Literal
 
 from pydantic import Field
 
-from . import applicable_precedence_rule, ended_rules
+from evalogy.evals.exact_answers import agreed_value, source_value
+
+from . import applicable_precedence_rule, ended_rules, rule_context
 from .actions import ACTION_PERFORMED, ACTION_REFUSED_ROLE, action_roles
 from .formats import Artifact
-from .functions import FunctionExclusion, function_result
+from .functions import FieldRead, FunctionExclusion, function_result
+from .identity import identity_witnesses
 from .instances import (
     BindingValue,
     CleanInstances,
@@ -74,9 +78,9 @@ def _winner(rule: PrecedenceRule | None, values: dict[str, Value], newest: set[V
     if rule is None:
         return None
     if rule.criterion == "declared_authority":
-        return next(iter(binding)) if len(binding) == 1 else None
+        return agreed_value(v for v in values.values() if v in binding)
     if rule.criterion == "most_recent":
-        return next(iter(newest)) if len(newest) == 1 else None
+        return agreed_value(v for v in values.values() if v in newest)
     return next((values[s] for s in rule.criterion if s in values), None)
 
 
@@ -147,7 +151,10 @@ def coverage_inventory(ontology: Ontology, clean: CleanInstances, plan: Conflict
     covered_by: dict[str, set[str]] = defaultdict(set)
     excluded_by: dict[str, dict[str, set[Reason]]] = defaultdict(dict)
 
-    def count_probe(family: str, owners: list[tuple[str, str]], suffix: str, as_of: date | None) -> None:
+    def count_probe(family: str, owners: list[tuple[str, str]], suffix: str, as_of: date | None,
+                    subject: str, reads: Iterable[FieldRead]) -> None:
+        witnesses = identity_witnesses(structure, visible, subject, reads, action_key=family == ACTION_PERFORMED)
+        owners = [*owners, *((source, obj) for obj, source, _ in witnesses)]
         for element, instance in owners:
             covered_by[element].add(instance)
         for element in {element for element, _ in owners}:
@@ -161,7 +168,8 @@ def coverage_inventory(ontology: Ontology, clean: CleanInstances, plan: Conflict
                 dated = elements[element].probes_by_date.setdefault(str(as_of) if as_of else "today", {})
                 dated[family] = dated.get(family, 0) + 1
 
-    def count_property(family: str, owners: list[tuple[str, str]], suffix: str, as_of: date | None) -> bool:
+    def count_property(family: str, owners: list[tuple[str, str]], suffix: str, as_of: date | None,
+                       reads: list[FieldRead]) -> bool:
         prop = suffix.rsplit(".", 1)[1]
         if governance and governance.roles:
             denied = governance.denied_roles(prop)
@@ -171,7 +179,7 @@ def coverage_inventory(ontology: Ontology, clean: CleanInstances, plan: Conflict
                 for role, permission_id in sorted(denied.items()):
                     obj = suffix.partition(".")[0]
                     policy = [(role, obj), (permission_id, obj), (governance.documents_source, obj)]
-                    count_probe(PERMISSION_DENIED, [*structural, *policy], f"{role}.{suffix}", None)
+                    count_probe(PERMISSION_DENIED, [*structural, *policy], f"{role}.{suffix}", None, obj, [])
                     counts.refusals += 1
                     refused.add(prop)
             elif as_of is None:
@@ -183,7 +191,7 @@ def coverage_inventory(ontology: Ontology, clean: CleanInstances, plan: Conflict
                 for element, obj in owners:
                     excluded_by[element].setdefault(obj, set()).add("no_allowed_asker")
                 return False
-        count_probe(family, owners, suffix, as_of)
+        count_probe(family, owners, suffix, as_of, suffix.partition(".")[0], reads)
         if family in (CONFLICT_UNRESOLVED, ABSENT_VALUE, RETIRED_PROPERTY):
             counts.refusals += 1
             refused.add(prop)
@@ -206,7 +214,6 @@ def coverage_inventory(ontology: Ontology, clean: CleanInstances, plan: Conflict
             name = obj.properties.get(naming)
             unique = name is not None and names[str(name)] <= 1
             name_sources = public_names[identifier]
-            first_name = min(name_sources, key=lambda s: (structure.sources[s].kind != "records", s), default="")
             conflicts = plan.conflicts.get(identifier, {}) if plan else {}
             reasons: dict[str, set[Reason]] = defaultdict(set)
             for func_id, function in sorted(functions.items()):
@@ -223,9 +230,7 @@ def coverage_inventory(ontology: Ontology, clean: CleanInstances, plan: Conflict
                         func_reason = result
                     else:
                         owners = [(func_id, identifier), (naming, identifier), *result.owners]
-                        if len(name_sources) == 1:
-                            owners.append((min(name_sources), identifier))
-                        count_probe(FUNCTION_RESULT, owners, f"{identifier}.{func_id}", as_of)
+                        count_probe(FUNCTION_RESULT, owners, f"{identifier}.{func_id}", as_of, identifier, result.reads)
                 if func_reason is not None:
                     if as_of:
                         elements[func_id].dated_exclusions.setdefault(str(as_of), {}).setdefault(func_reason, []).append(identifier)
@@ -246,7 +251,7 @@ def coverage_inventory(ontology: Ontology, clean: CleanInstances, plan: Conflict
                 present = {s for s in recorded if in_force_on(declaration.period, obj.dates[s])}
                 all_values = conflicts.get(prop, {})
                 values = {s: planned_value(v) for s, v in all_values.items() if s in present}
-                conflict = len(set(values.values())) > 1
+                conflict = bool(values) and agreed_value(values.values()) is None
                 absent = not present or (prop not in obj.properties and not values)
                 if as_of is None and governance:
                     for action_id, action in sorted(ontology.actions.items()):
@@ -272,21 +277,20 @@ def coverage_inventory(ontology: Ontology, clean: CleanInstances, plan: Conflict
                                 deps = {action_id, obj.object_type, naming, governance.documents_source, *role_deps}
                                 if action_family != ACTION_REFUSED_ROLE:
                                     deps.update([source, prop])
-                                    if len(name_sources) == 1:
-                                        deps.update(name_sources)
+                                reads = [(identifier, prop, source, value)] if action_family != ACTION_REFUSED_ROLE else []
                                 counts.refusals += action_family != ACTION_PERFORMED
                                 count_probe(action_family, [(dep, identifier) for dep in deps],
-                                            f"{role}.{identifier}.{action_id}", None)
+                                            f"{role}.{identifier}.{action_id}", None, identifier, reads)
                 if absent and prop in (naming, owner.key_property):
                     continue
                 dependencies = {obj.object_type, prop}
                 if name is not None:
                     dependencies.add(naming)
-                if len(name_sources) == 1:
-                    dependencies.update(name_sources)
                 applicable = applicable_precedence_rule(ontology, prop, day) if conflict else None
                 if applicable and governance:
                     dependencies.update((applicable[0], governance.documents_source))
+                    _, ends = rule_context(ontology, prop, applicable[1], day, first_record)
+                    dependencies.update(ends)
                     if applicable[1].period and applicable[1].period.start:
                         dependencies.add(applicable[0] + "@start")
                 elif conflict and governance and in_force_on(declaration.period, day):
@@ -322,10 +326,8 @@ def coverage_inventory(ontology: Ontology, clean: CleanInstances, plan: Conflict
                 elif absent:
                     family = ABSENT_VALUE
                     source, = declared
-                    dependencies.add(source if source in name_sources else first_name)
                 elif not values and declared.isdisjoint(name_sources):
                     family = JOIN_ACROSS_SOURCES
-                    dependencies.add(first_name)
                 winner = None
                 if conflict and not retired:
                     latest = max(obj.dates[s] for s in values)
@@ -334,10 +336,17 @@ def coverage_inventory(ontology: Ontology, clean: CleanInstances, plan: Conflict
                     winner = _winner(applicable[1] if applicable else None, values, newest, binding)
                     family = CONFLICT_UNRESOLVED if winner is None else CONFLICT_RESOLVED
                 owners = [(element, identifier) for element in dependencies]
-                ordinary = count_property(family, owners, f"{identifier}.{prop}", as_of)
+                reads = []
+                if not retired:
+                    if absent and source in recorded:
+                        identity = naming if source in name_sources else owner.key_property
+                        reads.append((identifier, identity, source, obj.properties[identity]))
+                    elif not absent:
+                        reads.extend((identifier, prop, s, values[s] if s in values else obj.properties[prop]) for s in sources)
+                ordinary = count_property(family, owners, f"{identifier}.{prop}", as_of, reads)
                 if ordinary and winner is not None:
-                    counts.winner_not_first_source += winner != values[min(values)]
-                    if winner not in newest and applicable:
+                    counts.winner_not_first_source += source_value(winner) != source_value(values[min(values)])
+                    if source_value(winner) not in {source_value(v) for v in newest} and applicable:
                         counts.winner_not_most_recent += 1
                         counts.older_wins_by_rule[applicable[0]] += 1
             for element, why in reasons.items():
@@ -354,19 +363,20 @@ def coverage_inventory(ontology: Ontology, clean: CleanInstances, plan: Conflict
                     for prop, candidates in sorted(plan.conflicts.get(target, {}).items()):
                         if prop not in targets or not in_force_on(structure.properties[prop].period, day):
                             continue
-                        if len({planned_value(v) for s, v in candidates.items() if s in other.dates and
+                        if len({source_value(planned_value(v)) for s, v in candidates.items() if s in other.dates and
                                 in_force_on(structure.properties[prop].period, other.dates[s])}) < 2:
                             continue
                         skipped = elements[steps[-1]].excluded_targets
                         suffix = ".".join((identifier, *steps, prop))
                         skipped.setdefault("linked_property_in_conflict", []).append(f"{suffix}.{as_of}" if as_of else suffix)
                 owners = [(obj.object_type, identifier), (naming, identifier), (other.object_type, target)]
-                if len(name_sources) == 1:
-                    owners.append((min(name_sources), identifier))
+                edge_reads: list[FieldRead] = []
                 for origin, step in path:
                     link = structure.links[step]
                     source = min(s for s in link.sources if s in visible.instances[origin].dates
                                  and in_force_on(link.period, visible.instances[origin].dates[s]))
+                    end, = visible.instances[origin].links[step]
+                    edge_reads.append((origin, step, source, visible.instances[end].properties[structure.object_types[link.to_type].key_property]))
                     owners.extend([(link.from_type, origin), (step, origin), (source, origin)])
                 for prop in other.properties:
                     if prop not in targets or prop in (target_type.key_property, target_type.naming_property):
@@ -377,7 +387,8 @@ def coverage_inventory(ontology: Ontology, clean: CleanInstances, plan: Conflict
                             and in_force_on(period, other.dates[holding[0]])):
                         suffix = ".".join((identifier, *steps, prop))
                         linked_dates[steps[-1], prop, suffix].add(as_of)
-                        count_property(LOOKUP_OVER_LINKS, [*owners, (prop, target), (holding[0], target)], suffix, as_of)
+                        count_property(LOOKUP_OVER_LINKS, [*owners, (prop, target), (holding[0], target)], suffix, as_of,
+                                       [*edge_reads, (target, prop, holding[0], other.properties[prop])])
     for (link_id, prop, suffix), produced in sorted(linked_dates.items()):
         for as_of, targets in schedule:
             if as_of and prop in targets and as_of not in produced:

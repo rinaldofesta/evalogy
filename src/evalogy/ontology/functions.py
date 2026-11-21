@@ -73,6 +73,7 @@ def function_result(ontology: Ontology, clean: CleanInstances, plan: ConflictPla
         asker = min(allowed)
     reads: set[FieldRead] = set()
     owners = {(function.owner, identifier)}
+    count_targets: list[list[str]] = []
     operands = 0
     results = []
 
@@ -138,6 +139,9 @@ def function_result(ontology: Ontology, clean: CleanInstances, plan: ConflictPla
                 return ambiguity
         operands += len(reached)
         if isinstance(term, Count):
+            if (term.direction == "forward" and structure.field_name(link.from_type, term.link) != link.to_type
+                    and source is not None and structure.sources[source].kind == "records"):
+                count_targets.append(reached)
             results.append(Fraction(len(reached)))
             continue
         prop = structure.properties[term.property]
@@ -158,6 +162,21 @@ def function_result(ontology: Ontology, clean: CleanInstances, plan: ConflictPla
     if isinstance(expr, Binary) and expr.op == "ratio" and not results[1]:
         return "division_by_zero"
     answer = combine(expr.op, results) if isinstance(expr, Binary) else results[0]
+    for targets in count_targets:
+        if any(origin in targets and structure.sources[source].kind == "records" for origin, _, source, _ in reads):
+            continue
+        # A target key identifies an opaque link column before its numbered siblings can be counted.
+        anchors = []
+        for target in targets:
+            obj = clean.instances[target]
+            key = structure.object_types[obj.object_type].key_property
+            source = source_for(target, key)
+            if source is not None:
+                anchors.append((source, target, key, obj.properties[key]))
+        if not anchors:
+            raise ValueError("no public target key identifies the link for the forward count")
+        source, target, key, value = min(anchors)
+        reads.add((target, key, source, value))
     for obj_id, element, source, _ in reads:
         owners.update(((element, obj_id), (source, obj_id)))
         decl = structure.properties[element] if element in structure.properties else structure.links[element]

@@ -670,8 +670,9 @@ def test_refusal_phrase_cannot_be_a_recorded_text_value(tmp_path, in_plan):
     (BOREA, "b9420977002a15c96221e9aa64c9db63e81bb03b0873b76fa601e60d3bb607fe"),
     (DATED_BOREA, "21a7e5d02c37330c4a4fcb2ebeb4663025dc7cb127e3ca78c93cd979615ba1bd"),
 ])
-def test_authored_borea_preserves_organisation_bytes(fixture, digest, tmp_path):
-    result = generate(tmp_path / "org", "--clean-instances", fixture / "clean-instances.json",
+@pytest.mark.parametrize("options", [[], ["--noise", 0]])
+def test_authored_borea_preserves_organisation_bytes(fixture, digest, tmp_path, options):
+    result = generate(tmp_path / "org", *options, "--clean-instances", fixture / "clean-instances.json",
                       "--conflict-plan", fixture / "conflict-plan.json", ontology=fixture / "ontology")
     assert result.exit_code == 0, result.output
     assert json.loads(result.stdout)["digests"]["organisation"] == digest

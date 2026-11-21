@@ -24,7 +24,7 @@ def test_worked_function(dated_case):
     claims = {c.claim_id: c for c in suite.claims}
     for p, operands in zip(probes, (2, 1), strict=True):
         fields = Counter((claims[u].source, claims[u].predicate) for u in p.expected_sources)
-        assert fields == {("crm", "client"): operands, ("erp", "days_sold"): operands}
+        assert fields == {("crm", "client"): operands, ("erp", "days_sold"): operands, ("crm", "name"): 1}
         assert p.references == p.expected_sources
         assert set(p.depends_on) == {FUNCTION, "client", "client_name", "engagement", LINK, DAYS, "erp", "crm"}
         assert p.asker_role == "consultant"
@@ -252,7 +252,11 @@ def test_irregular_type_and_opaque_join_fields(function_case, monkeypatch):
             if LINK in row.get("links", {}):
                 row["links"]["purchaser"] = row["links"].pop(LINK)
 
-    functions = {FUNCTION: {"owner": "client", "value_type": "count", "expression": {**SUM, "link": "purchaser"}}}
+    functions = {
+        FUNCTION: {"owner": "client", "value_type": "count", "expression": {**SUM, "link": "purchaser"}},
+        "clients": {"owner": "person", "value_type": "count",
+                    "expression": {"op": "count", "direction": "forward", "link": "purchaser"}},
+    }
     suite, _, _, org = function_case(functions, change=change)
     probe = next(p for p in suite.probes if p.probe_id == f"function_result.C1.{FUNCTION}")
     assert probe.question.endswith('the sum of the engagement days sold of every person linked to the client named "Alder Foods"?')

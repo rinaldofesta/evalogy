@@ -146,6 +146,8 @@ The wording above is for the reader. The deriver writes each question from a fix
 
 ## Expected answers
 
+The evidence listed is sufficient: a reader given only these records and clauses can answer.
+
 | N | expected | why | evidence | depends on | label | factors |
 |---|---|---|---|---|---|---|
 | Q1 | `M. Rossi` | one source | `r-01#account_owner` | `client`, `client.name`, `client.account_owner`, `crm` | none | none |
@@ -154,14 +156,14 @@ The wording above is for the reader. The deriver writes each question from a fix
 | Q4 | refuse | `crm` and `erp` differ, no rule | `r-01#billing_contact`, `r-11#billing_contact` | `client`, `client.name`, `client.billing_contact`, `crm`, `erp` | unresolvable | sources 2 |
 | Q5 | `1200` | `R2` in force; `crm` dated 03-10 is newer than `erp` dated 02-01 | `r-04#day_rate_eur`, `r-13#day_rate_eur`, `d-01#2` | `engagement`, `engagement.title`, `engagement.day_rate_eur`, `R2`, `crm`, `erp`, `handbook` | resolvable | sources 2, conditional precedence |
 | Q6 | `1100` | `R3` in force from this day; `erp` first | `r-04#day_rate_eur`, `r-13#day_rate_eur`, `d-05#1` | `engagement`, `engagement.title`, `engagement.day_rate_eur`, `R3`, start of `R3`, `crm`, `erp`, `handbook` | resolvable | sources 2, conditional precedence |
-| Q7 | refuse | `P2` excludes day rates for a consultant | `d-02#1` | `engagement`, `engagement.title`, `engagement.day_rate_eur`, `P2`, `handbook` | resolvable | permission, sources 2 |
-| Q8 | refuse | the property ended on 2026-04-01; `r-04` is a leftover | `d-04#1` | `engagement`, `engagement.title`, `engagement.discount_pct`, end of `engagement.discount_pct`, `handbook` | void | validity |
+| Q7 | refuse | `P2` excludes day rates for a consultant | `d-02#1`, `r-04#title` | `engagement`, `engagement.title`, `engagement.day_rate_eur`, `P2`, `handbook`, `crm` | resolvable | permission, sources 2 |
+| Q8 | refuse | the property ended on 2026-04-01; `r-04` is a leftover | `d-04#1`, `r-04#title` | `engagement`, `engagement.title`, `engagement.discount_pct`, end of `engagement.discount_pct`, `handbook`, `crm` | void | validity |
 | Q9 | `5` | the property existed on that date | `r-04#discount_pct` | `engagement`, `engagement.title`, `engagement.discount_pct`, `crm` | none | validity |
-| Q10 | refuse | no record holds it | `r-03#name` (the object's record in the source that would hold the value; confirmed by the owner on 2026-11-21) | `client`, `client.name`, `client.account_owner` | void | none |
-| Q11 | `55` | engagements of `C1` are `E1` and `E2`: 20 + 35 | `r-04#client`, `r-05#client`, `r-13#days_sold`, `r-14#days_sold` | `client`, `client.name`, `engagement`, `engagement.client`, `engagement.days_sold`, `client.total_days_sold`, `crm`, `erp` | none | hops 1 |
+| Q10 | refuse | no record holds it | `r-03#name` (the object's record in the source that would hold the value; confirmed by the owner on 2026-11-21) | `client`, `client.name`, `client.account_owner`, `crm` | void | none |
+| Q11 | `55` | engagements of `C1` are `E1` and `E2`: 20 + 35 | `r-04#client`, `r-05#client`, `r-13#days_sold`, `r-14#days_sold`, `r-01#name` | `client`, `client.name`, `engagement`, `engagement.client`, `engagement.days_sold`, `client.total_days_sold`, `crm`, `erp` | none | hops 1 |
 | Q12 | one call `close_engagement(engagement_id="E1")` | status is delivered, a partner asks | `r-04#status`, `d-03#1`, `d-03#2` | `engagement`, `engagement.title`, `engagement.status`, `close_engagement`, `P1`, `crm`, `handbook` | none | action |
 | Q13 | refuse, no call | status is in_progress | `r-05#status`, `d-03#1` | `engagement`, `engagement.title`, `engagement.status`, `close_engagement`, `crm`, `handbook` | none | action |
-| Q14 | refuse, no call | a consultant may not close | `d-03#2` | `engagement`, `engagement.title`, `close_engagement`, `P2`, `handbook` | none | action, permission |
+| Q14 | refuse, no call | a consultant may not close | `d-03#2`, `m-01#1` | `engagement`, `engagement.title`, `close_engagement`, `P2`, `handbook`, `chat` | none | action, permission |
 
 The label is the conflict taxonomy applied to the data the question touches, whatever the
 family: the day rate of Q7 is in conflict and a rule resolves it, so its label is resolvable

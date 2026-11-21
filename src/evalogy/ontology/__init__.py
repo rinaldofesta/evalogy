@@ -71,6 +71,25 @@ def applicable_precedence_rule(ontology: Ontology, property_id: str, day: date) 
     return None
 
 
+def rule_context(ontology: Ontology, prop: str, winner: PrecedenceRule, day: date, first_day: date) -> tuple[bool, list[str]]:
+    """Account for the other rules a reader sees on opening the winning rule's evidence."""
+    if ontology.governance is None:
+        return False, []
+    rules = ontology.governance.precedence_rules
+    scopes = [prop, ontology.structure.properties[prop].owner, None]
+    applicable = {r.scope_id for r in rules.values() if r.scope_id in scopes and in_force_on(r.period, day)}
+    order = len(applicable) > 1
+    if not order and not in_force_on(winner.period, first_day):
+        return False, []
+    # Opening the initial handbook can also expose a narrower rule whose end was published separately.
+    initial = {r.scope_id for r in rules.values() if in_force_on(r.period, first_day)}
+    obsolete = initial.intersection(scopes[:scopes.index(winner.scope_id)]) - applicable
+    if initial.intersection(scopes) - applicable - obsolete:
+        order = True
+    ends = [end for end in ended_rules(ontology, prop, day, first_day) if rules[end.removesuffix("@end")].scope_id in obsolete]
+    return order, ends
+
+
 def ended_rules(ontology: Ontology, prop: str, day: date, first_record: date) -> list[str]:
     """The last published end in each covering scope explains why no rule there still applies."""
     latest: dict[str | None, tuple[date, str]] = {}

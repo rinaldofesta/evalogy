@@ -87,6 +87,7 @@ class Claim(BaseModel):
     asserted_at: str | None = None  # ISO-8601; required when a recency rule applies
     authority: int | None = None
     binding: bool | None = Field(default=None, exclude_if=_is_none)
+    duplicate_of: str | None = Field(default=None, exclude_if=_is_none)
     render: Render
     source: str | None = Field(default=None, exclude_if=_is_none)
 
@@ -202,6 +203,7 @@ class Derivation(BaseModel):
     ontology_digest: Digest
     organisation_digest: Digest
     deriver_version: str
+    noise: int = Field(default=0, strict=True, ge=0, le=3, exclude_if=lambda level: level == 0)
     today: CalendarDay | None = Field(default=None, exclude_if=_is_none)
 
 

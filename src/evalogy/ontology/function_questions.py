@@ -6,10 +6,19 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from fractions import Fraction
 
+from evalogy.evals.exact_answers import field_words, numeric_value
+
 from .formats import StructuredRecord
 from .functions import combine, number_text, plural_group
 from .instances import Value
-from .public_records import field_unit, joined_rows, named_rows, records_field
+from .public_records import (
+    MessageRow,
+    field_unit,
+    identifies_rows,
+    joined_rows,
+    named_rows,
+    records_field,
+)
 
 _QUOTED = re.compile(r'"(?:[^"\\]|\\.)*"')
 _WORDS = r"[\w -]+?"
@@ -75,12 +84,7 @@ def _keys(owner: str, records: list[StructuredRecord]) -> list[str]:
     usual = owner + "_id"
     if usual in columns:
         return [usual]
-    keys = []
-    for field in sorted(columns):
-        entries = [(r.source, r.fields[field]) for r in records if field in r.fields]
-        if len(entries) == len(set(entries)):
-            keys.append(field)
-    return keys
+    return [field for field in sorted(columns) if identifies_rows(field, records)]
 
 
 RecordGroups = dict[Value, list[StructuredRecord]]
@@ -97,9 +101,11 @@ def _groups(key: str, records: list[StructuredRecord]) -> RecordGroups:
 
 def _value(rows: list[StructuredRecord], field: str) -> tuple[Fraction, str]:
     found = [r for r in rows if records_field(r, field)]
-    if not found or len({r.fields[field] for r in found}) != 1:
+    numbers = {numeric_value(str(r.fields[field]), field_words(field)) for r in found}
+    number = next(iter(numbers)) if len(numbers) == 1 else None
+    if number is None:
         raise ValueError(f"expected one public numeric value for {field!r}")
-    return Fraction(str(found[0].fields[field])), field_unit(found[0], field)
+    return Fraction(number), field_unit(found[0], field)
 
 
 def _linked_groups(term: PublicTerm, start: Value, origin_key: str, origins: RecordGroups,
@@ -109,11 +115,16 @@ def _linked_groups(term: PublicTerm, start: Value, origin_key: str, origins: Rec
         if term.forward and origin != start:
             continue
         for row in rows:
+            anchored = {re.sub(r"-[0-9]+$", "", col) for col, v in row.fields.items() if v in targets}
             for field, target in row.fields.items():
-                if not records_field(row, field) or field == origin_key or target is None or target not in targets or (not term.forward and target != start):
+                if not records_field(row, field) or field == origin_key or target is None or (not term.forward and target != start):
                     continue
                 base = re.sub(r"-[0-9]+$", "", field)
                 link = base if base in row.fields else field
+                if target not in targets and not (
+                    term.forward and term.op == "count" and link in anchored
+                ):
+                    continue
                 identity = target if term.forward else origin
                 evidence = edges.setdefault(link, {}).setdefault(identity, {})
                 evidence.setdefault(field, field_unit(row, field))
@@ -126,6 +137,8 @@ def _readings(term: PublicTerm, records: list[StructuredRecord],
     owner = term.owner.replace(" ", "_")
     far = term.far.replace(" ", "_")
     for key in _keys(owner, named):
+        if key != owner + "_id" and not identifies_rows(key, records):
+            continue
         starts = {r.fields.get(key) for r in named}
         if len(starts) != 1:
             continue
@@ -133,7 +146,9 @@ def _readings(term: PublicTerm, records: list[StructuredRecord],
         if start is None:
             continue
         for far_key in _keys(far, records):
-            if key == far_key and owner != far:
+            if owner != far and (key == far_key or (
+                term.forward and far_key != far + "_id" and any(far_key in row.fields for row in named)
+            )):
                 continue
             origin_key, target_key = (key, far_key) if term.forward else (far_key, key)
             target_rows = [r for r in records if owner == far or origin_key not in r.fields]
@@ -152,6 +167,15 @@ def _readings(term: PublicTerm, records: list[StructuredRecord],
 def _traversal(term: PublicTerm, records: list[StructuredRecord],
                named: list[StructuredRecord]) -> tuple[Fraction, frozenset[str]]:
     candidates = set(_readings(term, records, named))
+    if not candidates and term.op == "count" and term.forward:
+        far = term.far.replace(" ", "_")
+        columns = sorted({field for r in records for field in r.fields if re.sub(r"-[0-9]+$", "", field) == far
+                          or (isinstance(r, MessageRow) and r.link_types.get(field) == far)})
+        edges = [(field, min(rows, key=lambda r: r.source)) for field in columns
+                 if (rows := joined_rows(term.owner, named, field, records))]
+        if edges:
+            targets = {row.fields[field] for field, row in edges}
+            return Fraction(len(targets)), frozenset(field_unit(row, field) for field, row in edges)
     if not candidates:
         raise ValueError(f"no public link between {term.owner!r} and {term.far!r}")
     best, value = max(candidates, key=lambda item: len(item[0]))

@@ -92,7 +92,7 @@ def oracle_function(function, structure, instances, plan, identifier, day, gover
     return format(result.normalize(), "f"), min(roles - denied) if roles else None
 
 
-def build_function_case(tmp_path, functions, *, change=None):
+def build_function_case(tmp_path, functions, *, change=None, noise=0):
     ontology = copytree(DATED_BOREA / "ontology", tmp_path / "ontology")
     structure = read(ontology / "structure.json")
     governance = read(ontology / "governance.json")
@@ -115,6 +115,6 @@ def build_function_case(tmp_path, functions, *, change=None):
     clean_file.write_text(json.dumps(clean))
     plan_file.write_text(json.dumps(plan))
     org, suite = tmp_path / "org", tmp_path / "suite.json"
-    success(invoke("generate", ontology, "--clean-instances", clean_file, "--conflict-plan", plan_file, "--out", org))
+    success(invoke("generate", ontology, "--clean-instances", clean_file, "--conflict-plan", plan_file, "--noise", noise, "--out", org))
     inventory = success(derive(ontology, org, suite))["inventory"]
     return Blueprint.model_validate_json(suite.read_bytes()), inventory["elements"], ontology, org

@@ -26,6 +26,7 @@ CONTACTS = ["p.verdi@alder.example", "ap@alder.example"]
     (OWNER, "Not M. Rossi", INCORRECT, "answer_not_exact"),
     (("unknown", "text", ["status"]), "unknown", CORRECT, None),
     (TERMS, "60 days", CORRECT, None),
+    (TERMS, "60 terms", CORRECT, None),
     (TERMS, "60 day", CORRECT, None),
     (TERMS, "Sixty", INCORRECT, "wrong_value"),
     (TERMS, "60.0", CORRECT, None),

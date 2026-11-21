@@ -6,13 +6,19 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 
+from evalogy.evals.exact_answers import (
+    agreed_value,
+    field_words,
+    normalized_text_value,
+    numeric_value,
+)
 from evalogy.models import ActionCall, parse_calendar_date
 
 from .actions import PublicAction
-from .formats import ClauseRecord, StructuredRecord
+from .formats import SCOPE_ORDER, ClauseRecord, StructuredRecord
 from .function_questions import function_parts, public_function
 from .instances import Value
-from .public_records import field_unit, joined_rows, message_rows, named_rows
+from .public_records import field_unit, identifies_rows, joined_rows, message_rows, named_rows
 
 
 def public_sources(prompt: str) -> dict[str, list[str]]:
@@ -102,17 +108,23 @@ def _requested_action(label: str, owner: str, name: str, asker: str | None, reco
     permitted = role_text.startswith(role_prefix) and asker in role_text[len(role_prefix):-1].split(", ")
     rows = [r for r in records if r.fields.get(declaration.key_field) == key]
     condition_text = clauses[pre][len(condition):-1]
-    fields = {field for r in rows for field in r.fields if condition_text.startswith(field.replace("_", " ") + " is ")}
+    fields = [(field, comparison) for r in rows for field in r.fields for comparison in (" is ", " has numeric value ")
+              if condition_text.startswith(field.replace("_", " ") + comparison)]
     if not fields:
         raise ValueError(f"cannot identify precondition field for {label!r}")
-    field = max(fields, key=len)
-    values = _accepted_values(condition_text[len(field) + 4:])
+    field, comparison = max(fields, key=lambda pair: len(pair[0]))
+    values = _accepted_values(condition_text[len(field) + len(comparison):])
     latest = {r.source: r for r in sorted(rows, key=lambda r: r.date) if field in r.fields}
-    recorded = {r.fields[field] for r in latest.values()}
-    if len(recorded) != 1:
+    value = agreed_value([r.fields[field] for r in latest.values()], field)
+    if value is None:
         raise ValueError(f"expected one public precondition value for {name!r}")
-    value = recorded.pop()
-    holds = str(value) in values if isinstance(value, str) else any(json.loads(v) == value for v in values)
+    numeric = comparison == " has numeric value " or any(declaration.key_field in r.fields and isinstance(r.fields.get(field), (int, float)) for r in records)
+    if numeric:
+        words = field_words(field)
+        operand = numeric_value(str(value), words)
+        holds = operand is not None and any(numeric_value(v, words) == operand for v in values)
+    else:
+        holds = normalized_text_value(str(value)) in {normalized_text_value(v) for v in values}
     evidence = [field_unit(latest[min(latest)], field), pre] if permitted else [roles]
     if permitted and holds:
         evidence.append(roles)
@@ -166,6 +178,8 @@ def _follow_link(owner: str, named: list[StructuredRecord], target: str, records
         for key in target_keys:
             found = [r for r in records if r.fields.get(key) == value and r not in origins
                      and (key != field or owner + "_id" not in r.fields)]
+            if key == target_key or identifies_rows(key, found):
+                found = list({r.source: r for r in sorted(found, key=lambda r: r.date)}.values())
             if not found or len({r.source for r in found}) != len(found):
                 continue
             if target_key not in columns and not any(next_field in r.fields for r in found):
@@ -222,8 +236,7 @@ def most_recent(evidence: Evidence) -> Value | None:
 def always_refuse_conflict(evidence: Evidence) -> Value | None:
     if evidence.calculation is not None:
         return evidence.calculation
-    values = {evidence.value(s) for s in evidence.rows}
-    return next(iter(values)) if len(values) == 1 else None
+    return agreed_value([evidence.value(s) for s in evidence.rows], evidence.field)
 
 
 def read_all_apply_none(evidence: Evidence) -> Value | None:
@@ -246,11 +259,7 @@ def rule_decision(evidence: Evidence, *, permissions: bool = True) -> tuple[Valu
     if agreed is not None or not evidence.rows:
         return agreed, []
     scopes = (f"the {field}", f"every property of {evidence.owner_phrase}", "every property")
-    if any("when sources disagree, " in text for text in evidence.clauses.values()) and (
-        "A rule about one property applies before a rule about every property of an object type, "
-        "which applies before a rule about every property. When no rule applies to a property, no source decides."
-    ) not in evidence.clauses.values():
-        raise ValueError("missing public scope order clause")
+    active = []
     ended = []
     for scope in scopes:
         prefix = f"For {scope}, when sources disagree, "
@@ -268,23 +277,32 @@ def rule_decision(evidence: Evidence, *, permissions: bool = True) -> tuple[Valu
                 ended.append(unit)
                 continue
             criterion = text.removeprefix(prefix).removesuffix(f" This replaces the earlier rule for {scope}.")
-            if criterion == ("the most recently recorded value holds. "
-                             "If the latest date is shared by sources with different values, no value holds."):
-                latest = max(r.date for r in evidence.rows.values())
-                newest = {evidence.value(s) for s, r in evidence.rows.items() if r.date == latest}
-                return (next(iter(newest)) if len(newest) == 1 else None), [unit]
-            if criterion == ("the value of the record that declares itself binding holds, whatever its date. "
-                             "If no record is binding, or binding records hold different values, no value holds."):
-                binding = {evidence.value(s) for s, row in evidence.rows.items() if row.binding}
-                return (binding.pop() if len(binding) == 1 else None), [unit]
-            match = re.fullmatch(
-                r"take the value of the first of these sources that records one, in this order: (.+)\. "
-                r"A source that is not in this list never decides\.", criterion,
-            )
-            if match is None:
-                raise ValueError(f"unrecognised public criterion in {unit}")
-            return next((evidence.value(s) for s in match[1].split(", ") if s in evidence.rows), None), [unit]
-    return None, ended
+            active.append((unit, criterion))
+    if not active:
+        return None, ended
+    unit, criterion = active[0]
+    units = [unit]
+    if len(active) > 1:
+        order = next((u for u, text in evidence.clauses.items() if text == SCOPE_ORDER), None)
+        if order is None:
+            raise ValueError("missing public scope order clause")
+        units.append(order)
+    if criterion == ("the most recently recorded value holds. "
+                     "If the latest date is shared by sources with different values, no value holds."):
+        latest = max(r.date for r in evidence.rows.values())
+        newest = [evidence.value(s) for s, r in evidence.rows.items() if r.date == latest]
+        return agreed_value(newest, evidence.field), units
+    if criterion == ("the value of the record that declares itself binding holds, whatever its date. "
+                     "If no record is binding, or binding records hold different values, no value holds."):
+        binding = [evidence.value(s) for s, row in evidence.rows.items() if row.binding]
+        return agreed_value(binding, evidence.field), units
+    match = re.fullmatch(
+        r"take the value of the first of these sources that records one, in this order: (.+)\. "
+        r"A source that is not in this list never decides\.", criterion,
+    )
+    if match is None:
+        raise ValueError(f"unrecognised public criterion in {unit}")
+    return next((evidence.value(s) for s in match[1].split(", ") if s in evidence.rows), None), units
 
 
 def rule_follower(evidence: Evidence) -> Value | None:

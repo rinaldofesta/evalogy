@@ -1,5 +1,6 @@
 import hashlib
 import json
+import re
 from collections import Counter
 from copy import deepcopy
 from shutil import copytree
@@ -29,6 +30,7 @@ from tests.helpers.ontology import (
 
 from evalogy.compiler import compile_blueprint
 from evalogy.evals.baselines import baseline_report
+from evalogy.evals.task import _prompt_for
 from evalogy.models import Blueprint
 from evalogy.ontology import load_ontology
 from evalogy.ontology.reduction import reduce_ontology, restrict_suite
@@ -60,7 +62,7 @@ def test_worked_example(derived, organisation, tmp_path):
                and "difficulty_factors" not in p.model_dump() for p in lookups)
     assert suite.derivation.organisation_digest == digests["organisation"]
     assert suite.derivation.ontology_digest == success(invoke("validate", BOREA / "ontology"))["digest"]
-    assert suite.derivation.deriver_version == "14"
+    assert suite.derivation.deriver_version == "16"
     assert suite.derivation.today == "2026-09-01"
     assert result == {"ok": True, "digest": hashlib.sha256(path.read_bytes()).hexdigest(),
                       "counts": {FAMILY: 2, RESOLVED: 3, UNRESOLVED: 1, LINKED: 3, JOIN: 3, ABSENT: 4}, "skipped_objects": 0,
@@ -301,7 +303,8 @@ def test_narrowest_rule_over_three_recorded_values(tmp_path, monkeypatch, criter
     reduced = reduce_ontology(load_ontology(ontology), "R1")
     assert probe not in restrict_suite(blueprint, reduced.coverage)
     assert probe.depends_on == ["client", "client_name", prop, "R1", "archive", "crm", "erp", "handbook"]
-    assert len(probe.expected_sources) == 4
+    assert len(probe.expected_sources) == 5
+    assert probe.expected_sources[-1].endswith("#1")
     inputs = oracle_inputs(org, ontology)
     check_truth(blueprint.probes, *inputs)
     check_inventory(blueprint.probes, *inputs)
@@ -310,7 +313,7 @@ def test_narrowest_rule_over_three_recorded_values(tmp_path, monkeypatch, criter
     monkeypatch.setenv("EVALOGY_OUT", str(out))
     check_reachable(blueprint)
     if answer is None:
-        clause, = [c.claim_id for c in blueprint.claims if c.silo == "documents" and c.claim_id in probe.references]
+        clause, = [c.claim_id for c in blueprint.claims if c.silo == "documents" and c.claim_id in probe.references and "when sources disagree" in c.value]
         probe.references.remove(clause)
         probe.expected_sources.remove(clause)
         with pytest.raises(AssertionError):
@@ -575,7 +578,7 @@ def test_only_records_source_linking_the_name_is_a_dependency(tmp_path, monkeypa
         assert "client_name" in reduced.coverage
         kept = restrict_suite(suite, reduced.coverage)
         for probe in alder:
-            needed = not second or (probe.family == JOIN and source == min(directories))
+            needed = source == min(directories)
             assert (probe in kept) != needed
             assert (source in probe.depends_on) == needed
 
@@ -776,6 +779,15 @@ def test_absence_witness_when_name_is_in_another_source(tmp_path, has_record):
     units = [(claims[u].source, claims[u].predicate, claims[u].value) for u in probe.expected_sources]
     assert units == [("crm", "title", "Warehouse audit")] + ([("erp", "engagement_id", "E2")] if has_record else [])
     assert ("erp" in probe.depends_on) == has_record
+    if has_record:
+        from tests.helpers.derived import check_absence_records
+
+        inputs = oracle_inputs(org)
+        rows = json.loads((org / "raw/records/records.json").read_bytes())
+        check_absence_records([probe], *inputs[:2], rows, suite.derivation.today)
+        probe.expected_sources.pop()
+        with pytest.raises(AssertionError, match=probe.probe_id):
+            check_absence_records([probe], *inputs[:2], rows, suite.derivation.today)
     for element, row in inventory["elements"].items():
         assert row["probes_by_family"] == Counter(p.family for p in suite.probes if element in p.depends_on)
 
@@ -909,9 +921,10 @@ def test_boundary_days_of_the_worked_example(dated_case):
             assert (p.family, p.conflict_type, p.expected_behavior) == ("retired_property", "void", "refuse")
             assert p.distractor_values == (["5"] if obj == "E1" else [])
             assert p.answer_contract.value_type == "percent" and p.difficulty_factors == {"validity": 1}
-            name_sources = set() if obj == "E3" else {"crm"}
+            name_sources = {"chat"} if obj == "E3" else {"crm"}
             assert set(p.depends_on) == {"handbook", "engagement", "engagement_title", discount, discount + "@end"} | name_sources
-            clause, = p.expected_sources
+            clause, witness = p.expected_sources
+            assert claims[witness].source in name_sources
             assert "retired from 2026-04-01" in claims[clause].value
     for element, row in inventory["elements"].items():
         assert row["probes_by_family"] == Counter(p.family for p in suite.probes if element in p.depends_on)
@@ -1035,13 +1048,36 @@ def test_visible_conflict_sources_in_the_dated_inventory(borea, tmp_path):
     assert coverage["dated_exclusions"]["2026-07-01"] == {"sources_agree": ["E2"]}
 
 
+def test_borea_prompt_omits_all_compiled_record_field_names(dated_case, tmp_path):
+    suite, _, _ = dated_case
+    out = tmp_path / "compiled"
+    compile_blueprint(suite, out)
+    records = json.loads((out / "records/records.json").read_bytes())
+    fields = {field for record in records for field in record["fields"]}
+    prompt = _prompt_for(suite, "baseline")
+    assert fields
+    assert not {field for field in fields if re.search(rf"\b{re.escape(field)}\b", prompt, re.IGNORECASE)}
+
+
+def test_computed_answer_instructions_require_function_probes(dated_case):
+    suite, _, _ = dated_case
+    others = [p for p in suite.probes if p.family != "function_result"]
+    assert 0 < len(others) < len(suite.probes)
+    with_functions = _prompt_for(suite, "baseline")
+    without_functions = _prompt_for(suite.model_copy(update={"probes": others}), "baseline")
+    for sentence in (
+        "Write computed results in plain decimal notation without grouping, a leading plus, or unnecessary zeros.",
+        "Round ratios to six decimal places, with ties to even.",
+    ):
+        assert sentence in with_functions
+        assert sentence not in without_functions
+
+
 def test_permission_probes_of_the_worked_example(dated_case):
     suite, _, inventory = dated_case
     rate = "engagement_day_rate_eur"
     denied = {p.probe_id: p for p in suite.probes if p.family == "permission_denied"}
     assert set(denied) == {f"permission_denied.consultant.{obj}.{rate}" for obj in ("E1", "E3")}
-    from evalogy.evals.task import _prompt_for
-
     prompt = _prompt_for(suite, "baseline")
     assert f"Today is {suite.derivation.today}. Each question says who is asking; answer for that person. " in prompt
     assert "consultant" not in prompt and "partner" not in prompt and "permission" not in prompt
@@ -1054,9 +1090,10 @@ def test_permission_probes_of_the_worked_example(dated_case):
         assert probe.distractor_values == candidates and probe.answer_contract.value_type == "money"
         assert probe.conflict_type == "resolvable" and probe.resolution_rule == "named_source_wins"
         assert probe.difficulty_factors == {"sources": 2, "permission": 1}
-        assert set(probe.depends_on) == {"engagement", "engagement_title", rate, "consultant", "P2", "handbook"}
-        unit, = probe.expected_sources
-        assert probe.references == [unit]
+        assert set(probe.depends_on) == {"engagement", "engagement_title", rate, "consultant", "P2", "handbook", "chat" if obj == "E3" else "crm"}
+        unit, witness = probe.expected_sources
+        assert probe.references == [unit, witness]
+        assert claims[witness].source == ("chat" if obj == "E3" else "crm")
         assert claims[unit].value == "A consultant may be told every property except: the day rate eur of an engagement."
     for p in suite.probes:
         if p.family != "permission_denied" and not p.family.startswith("action_"):
@@ -1201,3 +1238,36 @@ def test_compilation_treats_false_and_unset_binding_alike(derived, tmp_path):
     compile_blueprint(suite, out)
     records = json.loads((out / "records/records.json").read_text())
     assert "binding" not in next(record for record in records if record["id"] == claim.subject)
+
+
+def test_required_reader_cannot_recover_a_withheld_record(dated_case, tmp_path, monkeypatch):
+    from tests.helpers.sufficient import required_failures
+
+    suite, _, _ = dated_case
+    compile_blueprint(suite, tmp_path / "compiled")
+    monkeypatch.setenv("EVALOGY_OUT", str(tmp_path / "compiled"))
+    probe = next(p for p in suite.probes if p.probe_id == "function_result.C1.client_total_days_sold")
+    probe.expected_sources = [u for u in probe.expected_sources if not u.endswith("#name")]
+    assert required_failures(suite) == {probe.probe_id: "missing named object"}
+
+
+def test_fallback_rule_carries_the_end_of_a_narrower_rule_in_its_document(borea, tmp_path, monkeypatch):
+    path = borea / "governance.json"
+    governance = json.loads(path.read_bytes())
+    governance["precedence_rules"]["R2"]["period"] = {"end": "2026-07-01"}
+    governance["precedence_rules"]["default"] = {"scope": "all", "criterion": ["erp", "crm"]}
+    path.write_text(json.dumps(governance))
+    path = borea / "public_source_log.json"
+    log = json.loads(path.read_bytes())
+    log["modelling_choices"].append("default")
+    path.write_text(json.dumps(log))
+    org, path = tmp_path / "org", tmp_path / "suite.json"
+    success(invoke("generate", borea, "--clean-instances", BOREA / "clean-instances.json",
+                   "--conflict-plan", BOREA / "conflict-plan.json", "--out", org))
+    result = success(derive(borea, org, path))
+    suite = Blueprint.model_validate_json(path.read_bytes())
+    probe = next(p for p in suite.probes if p.probe_id == f"{RESOLVED}.E1.engagement_day_rate_eur")
+    assert probe.expected_answer == "1100" and "R2@end" in probe.depends_on
+    assert probe.probe_id in result["inventory"]["elements"]["R2@end"]["probe_ids"]
+    monkeypatch.setenv("EVALOGY_OUT", str(org / "raw"))
+    check_reachable(suite)

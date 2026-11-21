@@ -462,6 +462,8 @@ export interface components {
             binding?: boolean | null;
             /** Claim Id */
             claim_id: string;
+            /** Duplicate Of */
+            duplicate_of?: string | null;
             /** Predicate */
             predicate: string;
             render: components["schemas"]["Render"];
@@ -551,6 +553,11 @@ export interface components {
         Derivation: {
             /** Deriver Version */
             deriver_version: string;
+            /**
+             * Noise
+             * @default 0
+             */
+            noise: number;
             /** Ontology Digest */
             ontology_digest: string;
             /** Organisation Digest */

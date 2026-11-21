@@ -98,7 +98,8 @@ def _records_consulted(
         return set()
     if record.id != args.get("identifier"):
         return set()
-    return {f"{record.id}#{field}" for field in record.fields}
+    units = {f"{record.id}#{field}" for field in record.fields}
+    return units | {original for unit in units if (original := manifest.get(unit, {}).get("duplicate_of"))}
 
 
 def _clauses_consulted(
@@ -118,10 +119,11 @@ def _clauses_consulted(
 
 
 def _build_corpus(silo: str, claims: list[Claim]) -> tuple[list[dict[str, Any]], dict[str, dict[str, str]]]:
-    from evalogy.ontology.formats import ClauseRecord, StructuredRecord
+    from evalogy.ontology.formats import ClauseRecord, StructuredRecord, canonical_bytes
 
     records: dict[str, dict[str, Any]] = {}
     entries = {}
+    duplicates = {}
     artifact = f"{silo}/{silo}.json"
     for claim in claims:
         if claim.claim_id != f"{claim.subject}#{claim.predicate}":
@@ -142,6 +144,17 @@ def _build_corpus(silo: str, claims: list[Claim]) -> tuple[list[dict[str, Any]],
             "silo": silo, "subject": claim.subject, "predicate": claim.predicate,
             "artifact": artifact, "locator": claim.claim_id,
         }
+        if claim.duplicate_of is not None:
+            original, _, selector = claim.duplicate_of.partition("#")
+            if silo != "records" or selector != claim.predicate or duplicates.setdefault(claim.subject, original) != original:
+                raise ValueError(f"inconsistent duplicate field: {claim.claim_id}")
+            entries[claim.claim_id]["duplicate_of"] = claim.duplicate_of
+    for copy, original in duplicates.items():
+        row = records[copy]
+        if (original in duplicates or original not in records
+                or canonical_bytes({**row, "id": original}) != canonical_bytes(records[original])
+                or any("duplicate_of" not in entries[f"{copy}#{f}"] for f in row["fields"])):
+            raise ValueError(f"duplicate record {copy!r} must match every field of its original")
     if silo == "records":
         return [StructuredRecord.model_validate(r).model_dump(mode="json") for r in records.values()], entries
     documents = []

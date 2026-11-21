@@ -8,6 +8,7 @@ from collections.abc import Iterator
 from datetime import date
 from pathlib import Path
 
+from evalogy.evals.exact_answers import agreed_value, source_value
 from evalogy.models import (
     ActionCall,
     AnswerContract,
@@ -22,7 +23,7 @@ from evalogy.models import (
     ResolutionRule,
 )
 
-from . import applicable_precedence_rule, ended_rules, read_document
+from . import applicable_precedence_rule, ended_rules, read_document, rule_context
 from .actions import (
     ACTION_PERFORMED,
     ACTION_REFUSED_PRECONDITION,
@@ -30,9 +31,10 @@ from .actions import (
     ActionTargets,
     action_roles,
 )
-from .formats import Artifact, LineageEntry, canonical_bytes
+from .formats import SCOPE_ORDER, Artifact, LineageEntry, canonical_bytes
 from .functions import FieldRead, function_question, function_result
 from .generate import project_organisation, raw_files
+from .identity import identity_witnesses
 from .instances import (
     CleanInstance,
     CleanInstances,
@@ -56,9 +58,10 @@ from .inventory import (
     Inventory,
     coverage_inventory,
 )
+from .noise import Noise, NoiseEffects, apply_noise, property_contract
 from .structure import Lookup, Ontology, in_force_on
 
-DERIVER_VERSION = "14"
+DERIVER_VERSION = "16"
 
 
 class OrganisationDigests(Artifact):
@@ -96,7 +99,7 @@ def _verified_files(directory: Path, ontology: Ontology) -> tuple[dict[str, byte
             raise ValueError(f"missing {name} in receipt: regenerate the organisation")
         names.append(name)
     documents = "raw/documents/documents.json"
-    for name in (documents, "raw/messages/messages.json", "private/conflict-plan.json"):
+    for name in (documents, "raw/messages/messages.json", "private/conflict-plan.json", "private/noise.json"):
         path = directory / name
         if name in receipt.digests or path.exists() or path.is_symlink():
             names.append(name)
@@ -131,15 +134,21 @@ def _conflict_probe(
         if rule_id not in clauses:
             raise ValueError(f"missing clause lineage for {rule_id}")
         units.append(clauses[rule_id])
+        order, ends = rule_context(ontology, prop, rule, day, first_record)
+        if order:
+            units.append(clauses[SCOPE_ORDER])
+        for boundary in ends:
+            units.append(clauses[boundary])
+            dependencies.append(boundary)
         if rule.criterion == "most_recent":
             latest = max(c.asserted_at for c in fields.values() if c.asserted_at is not None)
             newest = [c for c in fields.values() if c.asserted_at == latest]
-            if len({c.value for c in newest}) == 1:
+            if agreed_value(c.value for c in newest) is not None:
                 winner = newest[0]
                 resolution = ResolutionRule.recency_wins
         elif rule.criterion == "declared_authority":
             binding = [claim for claim in fields.values() if claim.binding is True]
-            if len({claim.value for claim in binding}) == 1:
+            if agreed_value(c.value for c in binding) is not None:
                 winner = binding[0]
                 resolution = ResolutionRule.authority_wins
         else:
@@ -161,7 +170,7 @@ def _conflict_probe(
         conflict_type=ConflictType.resolvable if winner is not None else ConflictType.unresolvable,
         expected_behavior=ExpectedBehavior.answer if winner is not None else ExpectedBehavior.refuse,
         expected_answer=answer,
-        distractor_values=sorted({str(c.value) for c in fields.values() if winner is None or c.value != winner.value}),
+        distractor_values=sorted({str(c.value) for c in fields.values() if winner is None or source_value(c.value) != source_value(winner.value)}),
     )
 
 
@@ -171,7 +180,6 @@ def _structure_probe(
 ) -> Probe | None:
     units = path_units.copy()
     factors = None
-    name_unit = min(names.values(), key=lambda c: (c.silo != "records", c.source or "", c.claim_id))
     if path_units:
         if value is None:
             return None
@@ -180,13 +188,13 @@ def _structure_probe(
     elif value is None:
         family = ABSENT_VALUE
         factors = {"hops": 0}
-        units.append(names.get(source, name_unit).claim_id)
-        if source in keys and source not in names:
+        if source in names:
+            units.append(names[source].claim_id)
+        elif source in keys:
             units.append(keys[source].claim_id)
     elif source not in names:
         family = JOIN_ACROSS_SOURCES
         factors = {"sources": 2}
-        units.append(name_unit.claim_id)
     else:
         family = LOOKUP_NO_LINK
     if value is not None:
@@ -205,7 +213,7 @@ def _structure_probe(
 
 def _action_probes(
     ontology: Ontology, identifier: str, obj: CleanInstance, subject: str, day: date,
-    properties: dict[str, dict[str, Claim]], name_fields: dict[str, Claim], action_clauses: dict[str, list[str]],
+    properties: dict[str, dict[str, Claim]], action_clauses: dict[str, list[str]],
 ) -> Iterator[Probe]:
     governance = ontology.governance
     if governance is None:
@@ -216,7 +224,7 @@ def _action_probes(
         condition = action.precondition
         fields = properties.get(condition.property, {})
         if (action.owner != obj.object_type or not in_force_on(ontology.structure.properties[condition.property].period, day)
-                or len({c.value for c in fields.values()}) != 1):
+                or agreed_value(c.value for c in fields.values()) is None):
             continue
         source = min(fields)
         pre, roles_unit = action_clauses[action_id]
@@ -227,8 +235,6 @@ def _action_probes(
             if family != ACTION_REFUSED_ROLE:
                 units.extend([fields[source].claim_id, pre])
                 deps.update([source, condition.property])
-                if len(name_fields) == 1:
-                    deps.update(name_fields)
             if family != ACTION_REFUSED_PRECONDITION:
                 units.append(roles_unit)
             act = family == ACTION_PERFORMED
@@ -253,15 +259,22 @@ def derive_with_inventory(ontology: Ontology, directory: Path) -> tuple[Blueprin
     if not isinstance(salt, str) or not re.fullmatch(r"[0-9a-f]{64}", salt):
         raise ValueError("private/salt.json: expected a 256-bit hexadecimal salt")
     records, documents, messages, manifest = project_organisation(ontology, clean, plan, salt)
+    if not records and not messages:
+        raise ValueError("organisation has no raw records to derive a suite from")
+    # Only the original lineage identifies the units that a probe requires at every noise level.
+    lineage = list(manifest.lineage)
+    noise = Noise.model_validate_json(files["private/noise.json"]) if "private/noise.json" in files else None
+    if noise and noise.canonical_bytes() != files["private/noise.json"]:
+        raise ValueError("noise settings differ from the canonical generation metadata")
+    effects = apply_noise(noise, ontology, clean, salt, records, manifest, plan) if noise else NoiseEffects()
     if raw_files(records, documents, messages, clean.today) != {path: data for path, data in files.items() if path.startswith("raw/")}:
         raise ValueError("raw data is not what the clean instances and the conflict plan generate")
     if files["private/manifest.json"] != canonical_bytes(manifest.model_dump(mode="json", exclude_none=True)):
         raise ValueError("manifest differs from the generated lineage")
-    if not records and not messages:
-        raise ValueError("organisation has no raw records to derive a suite from")
     claims = [
         Claim(claim_id=f"{record.id}#{field}", subject=record.id, predicate=field, value=value,
               silo="records", binding=True if record.binding else None, source=record.source,
+              duplicate_of=f"{effects.duplicates[record.id]}#{field}" if record.id in effects.duplicates else None,
               asserted_at=record.date.isoformat(), render=Render(as_=RenderAs.field))
         for record in records for field, value in record.fields.items()
     ]
@@ -282,6 +295,8 @@ def derive_with_inventory(ontology: Ontology, directory: Path) -> tuple[Blueprin
         claims.append(Claim(claim_id=f"action.{name}", subject=name, predicate=action.owner, value=catalogue.model_dump(),
                             silo="actions", render=Render(as_=RenderAs.field)))
     by_unit = {claim.claim_id: claim for claim in claims}
+    for unit, value in effects.canonical.items():
+        by_unit[unit] = by_unit[unit].model_copy(update={"value": value})
     for message in messages:
         unit = message.record.id + "#1"
         by_unit[unit] = by_unit[unit].model_copy(update={"value": message.value})
@@ -292,18 +307,18 @@ def derive_with_inventory(ontology: Ontology, directory: Path) -> tuple[Blueprin
     for as_of, targets in probe_days(ontology, clean):
         day = as_of or clean.today
         visible = visible_instances(structure, clean, day)
-        variants, omitted = _probes_on(ontology, clean, visible, plan, as_of, targets, by_unit, manifest.lineage, first_record)
+        variants, omitted = _probes_on(ontology, clean, visible, plan, as_of, targets, by_unit, lineage, first_record, effects)
         probes.extend(variants)
         if as_of is None:
             skipped = omitted
     derivation = Derivation(ontology_digest=ontology.digest(), organisation_digest=digest,
-                            deriver_version=DERIVER_VERSION, today=clean.today.isoformat())
+                            deriver_version=DERIVER_VERSION, noise=noise.level if noise else 0, today=clean.today.isoformat())
     return Blueprint(claims=claims, probes=probes, derivation=derivation), skipped, coverage_inventory(ontology, clean, plan)
 
 
 def _probes_on(ontology: Ontology, original: CleanInstances, clean: CleanInstances, plan: ConflictPlan | None,
                as_of: date | None, targets: set[str],
-               by_unit: dict[str, Claim], lineage: list[LineageEntry], first_record: date) -> tuple[list[Probe], int]:
+               by_unit: dict[str, Claim], lineage: list[LineageEntry], first_record: date, effects: NoiseEffects) -> tuple[list[Probe], int]:
     structure = ontology.structure
     day = clean.today
     cutoff = day.isoformat()
@@ -311,6 +326,8 @@ def _probes_on(ontology: Ontology, original: CleanInstances, clean: CleanInstanc
     action_clauses: dict[str, list[str]] = {}
     for entry in lineage:
         if entry.clean_record is None and (by_unit[entry.evidence_unit].asserted_at or "") <= cutoff:
+            if by_unit[entry.evidence_unit].value == SCOPE_ORDER:
+                clauses[SCOPE_ORDER] = entry.evidence_unit
             clauses.setdefault(entry.element, entry.evidence_unit)
             if entry.element in ontology.actions:
                 action_clauses.setdefault(entry.element, []).append(entry.evidence_unit)
@@ -325,17 +342,18 @@ def _probes_on(ontology: Ontology, original: CleanInstances, clean: CleanInstanc
             raise ValueError(f"missing field for {entry.evidence_unit}")
         if (claim.asserted_at or "") > cutoff:
             continue
-        if ontology.behaviour and claim.value is not None:
+        if claim.value is not None:
             field_units[entry.clean_record, entry.element, claim.source, claim.value] = entry.evidence_unit
         naming = structure.object_types[clean.instances[entry.clean_record].object_type].naming_property
         if entry.element == naming or claim.silo == "messages":
-            witnesses = name_evidence.setdefault(entry.clean_record, {})
-            if claim.source not in witnesses or claim.claim_id < witnesses[claim.source].claim_id:
-                witnesses[claim.source] = claim
+            by_source = name_evidence.setdefault(entry.clean_record, {})
+            if claim.source not in by_source or claim.claim_id < by_source[claim.source].claim_id:
+                by_source[claim.source] = claim
         fields = evidence.setdefault(entry.clean_record, {}).setdefault(entry.element, {})
         previous = fields.get(claim.source)
         if previous is None or (claim.asserted_at or "") > (previous.asserted_at or ""):
             fields[claim.source] = claim
+    reads_by_unit = {unit: read for read, unit in field_units.items()}
     names = Counter(str(name) for key, obj in clean.instances.items()
                     if (as_of is None or key in name_evidence)
                     if (name := obj.properties.get(structure.object_types[obj.object_type].naming_property)) is not None)
@@ -358,8 +376,9 @@ def _probes_on(ontology: Ontology, original: CleanInstances, clean: CleanInstanc
         quoted_name = json.dumps(str(name), ensure_ascii=False)
         subject = f"{owner.replace('_', ' ')} named {quoted_name}"
 
+        start = len(probes)
         if as_of is None and ontology.actions:
-            probes.extend(_action_probes(ontology, identifier, obj, subject, day, properties, name_fields, action_clauses))
+            probes.extend(_action_probes(ontology, identifier, obj, subject, day, properties, action_clauses))
 
         functions = ontology.behaviour.functions if ontology.behaviour else {}
         for func_id, function in sorted(functions.items()):
@@ -371,8 +390,6 @@ def _probes_on(ontology: Ontology, original: CleanInstances, clean: CleanInstanc
                 continue
             units = sorted(field_units[field] for field in result.reads)
             deps = {element for element, _ in result.owners} | {func_id, naming}
-            if len(name_fields) == 1:
-                deps.update(name_fields)
             question = function_question(function, structure, name, as_of)
             words = {word for p in props for word in re.findall("[a-z0-9]+", structure.field_name(
                 structure.properties[p].owner, p).casefold())}
@@ -421,7 +438,7 @@ def _probes_on(ontology: Ontology, original: CleanInstances, clean: CleanInstanc
                         expected_sources=[clauses[boundary]], depends_on=[owner, naming, prop, boundary],
                         difficulty_factors={"validity": 1}, distractor_values=sorted({str(c.value) for c in fields.values()}),
                     )
-                elif len({claim.value for claim in fields.values()}) > 1:
+                elif fields and agreed_value(c.value for c in fields.values()) is None:
                     if path:
                         continue
                     probe = _conflict_probe(ontology, identifier, prop, naming, question, fields, clauses, day, first_record)
@@ -435,17 +452,10 @@ def _probes_on(ontology: Ontology, original: CleanInstances, clean: CleanInstanc
                         continue
                     probe = candidate
                 if probe.family != ABSENT_VALUE:
-                    kind = declaration.value_type
-                    probe.answer_contract = AnswerContract(
-                        value_type=kind if isinstance(kind, str) else "one_of",
-                        allowed_words=re.findall("[a-z0-9]+", field.casefold()),
-                    )
-                dependencies = _dependencies_with_sources(probe, sources_by_unit)
-                if len(name_fields) == 1:
-                    name_source, = name_fields
-                    if name_source not in dependencies:
-                        dependencies.append(name_source)
-                probe.depends_on = dependencies
+                    probe.answer_contract = property_contract(declaration, field)
+                stale = {value for recorded, value in effects.stale.get((target, prop), []) if recorded <= day}
+                if stale:
+                    probe.distractor_values = sorted(stale.union(probe.distractor_values or []))
                 if as_of is not None:
                     probe.as_of = as_of.isoformat()
                     probe.probe_id += "." + probe.as_of
@@ -466,11 +476,24 @@ def _probes_on(ontology: Ontology, original: CleanInstances, clean: CleanInstanc
                             probe_id=f"{PERMISSION_DENIED}.{role}.{prefix}.{prop}", family=PERMISSION_DENIED,
                             question=_asked_by(role, question), asker_role=role, expected_behavior=ExpectedBehavior.refuse,
                             expected_sources=units, references=units, answer_contract=probe.answer_contract,
-                            distractor_values=sorted({str(c.value) for c in fields.values()}),
+                            distractor_values=sorted(stale | {str(c.value) for c in fields.values()}),
                             conflict_type=probe.conflict_type, resolution_rule=probe.resolution_rule,
                             depends_on=[*path_deps, prop, role, permission, governance.documents_source],
                             difficulty_factors={**(probe.difficulty_factors or {}), "permission": 1},
                         ))
+        for probe in probes[start:]:
+            reads = [reads_by_unit[u] for u in probe.expected_sources if u in reads_by_unit]
+            witnesses = identity_witnesses(structure, clean, identifier, reads, action_key=probe.family == ACTION_PERFORMED)
+            for instance, source, needs_key in witnesses:
+                witness = name_evidence[instance][source]
+                if needs_key and witness.silo == "messages":
+                    key = structure.object_types[clean.instances[instance].object_type].key_property
+                    witness = evidence[instance][key][source]
+                position = 0 if probe.family in (JOIN_ACROSS_SOURCES, ABSENT_VALUE) else len(probe.expected_sources)
+                probe.expected_sources.insert(position, witness.claim_id)
+                if probe.references:
+                    probe.references.insert(position, witness.claim_id)
+            probe.depends_on = _dependencies_with_sources(probe, sources_by_unit)
     return probes, skipped
 
 
