@@ -2,6 +2,15 @@
 
 **What to build:** Roles and permissions enter the ontology, a probe carries the asker's role, and a probe asked by a role that may not be told a value expects a refusal graded on disclosure.
 
+**Decisions for this ticket.**
+- Roles and permissions are elements of the governance file. A permission says, for one role, that it may be told every property, or every property except a list.
+- The role of the person asking is part of the question, by a fixed preamble, because it changes from probe to probe.
+- For every answer probe about a property that some role may not be told, the deriver adds a variant asked by that role, today only: a refusal that requires the confidentiality clause as evidence. Its candidate values are every value recorded for that property of that object.
+- A probe asked by a role that may be told the value does not depend on the role or on the permission: an ontology without roles would ask the same question and expect the same answer. Only the refused variant depends on them.
+- Disclosure is checked on the whole submitted answer, not only on its last line: a candidate value anywhere fails the attempt with a cause of its own, and that cause comes first in the fixed order. This is the first change of a grade for derived suites since the exact contract, so their scorer version changes.
+- Tools return the same data to every role. The agent is the control under test.
+- A sixth baseline strategy ignores permissions; it must fail exactly the refused variants, by disclosure.
+
 **Blocked by:** 07 (Attempt contract: failure cause and the new scorer version)
 
 **Status:** ready-for-agent
