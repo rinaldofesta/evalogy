@@ -16,6 +16,7 @@ Tessera measures whether an agent answers questions over disagreeing company sou
 - `tessera init NAME --json` returns `{"ok": true, "path": ..., "name": ...}`.
 - `tessera validate REF --json` returns `{"ok": ..., "issues": [...], "questions": ..., "claims": ...}`.
 - `tessera ontology validate PATH --json` returns `{"ok": true, "digest": ...}` for a valid ontology directory. Invalid ontology files use the error envelope below and exit `3`.
+- `tessera ontology generate PATH --seed INTEGER --out DIR --json` returns `{"ok": true, "digests": {...}}` for the three files and the organisation. Use `--clean-instances FILE` to replay authored instances. Supply exactly one input mode and a new or empty directory. Give the records MCP server only `DIR/raw` as `TESSERA_OUT`. See [organisation files](docs/ontology-formats.md#generated-organisation).
 
 Every handled error under `--json` is `{"ok": false, "error": {"code": ..., "message": ..., "fix": ...}}`, except `tessera validate REF`, which keeps its validation result envelope.
 

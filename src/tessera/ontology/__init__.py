@@ -17,7 +17,7 @@ def _unique_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
     return result
 
 
-def _read_document(path: Path) -> object:
+def read_document(path: Path) -> object:
     try:
         if not path.is_file():
             raise ValueError("cannot read: expected a regular file")
@@ -31,7 +31,7 @@ def _read_document(path: Path) -> object:
 
 
 def load_ontology(path: Path) -> Ontology:
-    documents = {name: _read_document(path / f"{name}.json") for name in Ontology.model_fields}
+    documents = {name: read_document(path / f"{name}.json") for name in Ontology.model_fields}
     try:
         expected = {f"{name}.json" for name in documents}
         for entry in path.iterdir():

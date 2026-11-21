@@ -6,7 +6,7 @@ import pytest
 
 from tessera.ontology import load_ontology
 
-BOREA = Path(__file__).parent / "fixtures" / "borea"
+BOREA = Path(__file__).parent / "fixtures" / "borea" / "ontology"
 
 
 def test_borea_round_trip_and_content_digest(tmp_path):

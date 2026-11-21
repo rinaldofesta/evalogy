@@ -434,6 +434,38 @@ def ontology_validate(
         typer.echo(f"ok: {digest}")
 
 
+@ontology_app.command("generate")
+@_guard
+def ontology_generate(
+    path: Path = typer.Argument(..., metavar="PATH"),
+    out: Path = typer.Option(..., "--out"),
+    seed: str | None = typer.Option(None, "--seed"),
+    clean_instances: Path | None = typer.Option(None, "--clean-instances"),
+    json_output: bool = typer.Option(False, "--json"),
+) -> None:
+    """Generate a synthetic organisation and print its artifact digests."""
+    from tessera.ontology import load_ontology
+    from tessera.ontology.generate import write_organisation
+    from tessera.ontology.instances import draw_clean_instances, load_clean_instances
+
+    try:
+        structure = load_ontology(path).structure
+        if clean_instances is not None and seed is None:
+            clean = load_clean_instances(clean_instances, structure)
+        elif seed is not None and clean_instances is None:
+            clean = draw_clean_instances(structure, int(seed))
+        else:
+            raise SpecError("supply exactly one of --seed and --clean-instances")
+        digests = write_organisation(out, structure, clean)
+    except ValueError as exc:
+        raise SpecError(scrub_error(str(exc))) from None
+    if json_output:
+        _print_json({"ok": True, "digests": digests})
+    else:
+        for name, digest in digests.items():
+            typer.echo(f"{name}: {digest}")
+
+
 def _leaderboard_error(message: str) -> None:
     typer.echo(message, err=True)
     raise typer.Exit(code=2)

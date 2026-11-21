@@ -8,6 +8,8 @@
 
 - [ ] Same inputs give the same suite; probe identifiers are unique and a repeated one is rejected.
 - [ ] Each probe records the elements it depends on and its family.
+- [ ] A question names an object by a property whose value is unique among the instances of its type; the deriver never asks about a name two objects share.
+- [ ] The records server is pointed at the raw subtree only, so the clean instances and the private manifest are outside what any tool can reach; a test asserts it on the built task.
 - [ ] The three derive checks pass for this family: truth by a separate oracle, inventory, reachable evidence through the agent's tools.
 - [ ] Mutations make them fail: an inverted value, a hidden record, a family left out.
 - [ ] The real task is built offline with a scripted model: dataset, tools and scorer are exercised, with no network.

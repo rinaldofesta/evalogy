@@ -1,9 +1,11 @@
-"""Built-in silo types: crm and docs."""
+"""Built-in silo types."""
 
 from __future__ import annotations
 
 import json
 from typing import Any
+
+from pydantic import ValidationError
 
 from tessera.silos.registry import SiloType, registry
 
@@ -76,8 +78,33 @@ DOCS = SiloType(
 )
 
 
+def _records_consulted(
+    tool_name: str, args: dict[str, Any], result: Any, manifest: dict[str, dict[str, Any]]
+) -> set[str]:
+    if tool_name != "read_record" or not isinstance(result, str):
+        return set()
+    from tessera.ontology.formats import StructuredRecord
+
+    try:
+        record = StructuredRecord.model_validate_json(result)
+    except ValidationError:
+        return set()
+    if record.id != args.get("identifier"):
+        return set()
+    return {f"{record.id}#{field}" for field in record.fields}
+
+
+RECORDS = SiloType(
+    name="records",
+    server_module="tessera.mcp.records_server",
+    tool_names=("list_records", "read_record"),
+    prompt_blurb="Use list_records to list identifiers from a named source and read_record to read one by identifier. ",
+    consulted=_records_consulted,
+)
+
+
 def register_builtins() -> None:
-    for st in (CRM, DOCS):
+    for st in (CRM, DOCS, RECORDS):
         if not registry.is_registered(st.name):
             registry.register(st)
 

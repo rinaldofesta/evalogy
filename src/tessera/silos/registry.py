@@ -3,7 +3,7 @@
 A SiloType bundles everything tessera core needs to know about one kind of
 silo: how it is served over MCP, which tools it exposes, how tool calls map
 back to consulted claims, and (optionally) how its claims compile to disk.
-Built-in types (crm, docs) register on import of ``tessera.silos``;
+Built-in types register on import of ``tessera.silos``;
 third-party packs register via the ``tessera.silo_types`` entry-point group.
 """
 

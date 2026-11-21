@@ -6,6 +6,8 @@
 
 **Status:** ready-for-agent
 
+- [ ] The documents silo type registers through the existing extension point, serves documents by identifier, and its description states no policy.
+- [ ] The format says what a clean instance holds for a property whose sources disagree: the per-source values come from the conflict plan, and the true value is what the rules in force give. The Borea fixture, which today repeats the CRM value in every source, is corrected to the worked example.
 - [ ] The three criteria work: an ordered list of named sources, declared authority, most recent.
 - [ ] The narrowest scope wins; two rules of the same scope in force on the same day are rejected on load.
 - [ ] A conflict with no applicable rule expects a refusal.

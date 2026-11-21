@@ -4,7 +4,7 @@ Validate an ontology directory with `tessera ontology validate PATH --json`. On 
 
 ## Ontology directory
 
-The directory contains two UTF-8 JSON objects, `structure.json` and `public_source_log.json`. Both are required. Extra files, unknown fields and repeated JSON keys are errors. The [Borea Advisory fixture](../tests/fixtures/borea/) is a complete example.
+The directory contains two UTF-8 JSON objects, `structure.json` and `public_source_log.json`. Both are required. Extra files, unknown fields and repeated JSON keys are errors. The [Borea Advisory ontology](../tests/fixtures/borea/ontology/) is a complete example.
 
 In `structure.json`, each of the four maps below is keyed by element identifier. An identifier starts with an ASCII letter or digit. The remaining characters may also include hyphens and underscores. An identifier occurs only once across the four maps.
 
@@ -57,3 +57,54 @@ A **lineage entry** links one evidence unit to one ontology element. Include `cl
 ```json
 {"evidence_unit": "r-04#status", "element": "engagement_status", "clean_record": "c-04"}
 ```
+
+## Generated organisation
+
+```sh
+tessera ontology generate tests/fixtures/borea/ontology --seed 71 --out drawn --json
+tessera ontology generate tests/fixtures/borea/ontology --clean-instances tests/fixtures/borea/clean-instances.json --out borea --json
+```
+
+Generation accepts a new path or an empty directory and refuses a symbolic link. It publishes the completed directory in one rename.
+
+| File | Contents | Reader |
+|---|---|---|
+| `clean/instances.json` | Clean instances, reusable as input to the second command | Generator |
+| `raw/records.json` | JSON array of structured records | Agent's records tools |
+| `private/manifest.json` | Clean instance to raw identifiers (`raw_records`) and an array of `lineage` entries | Researcher |
+
+### Clean instances
+
+The `instances` map uses private identifiers as keys. Each object declares its `object_type`, a `properties` map keyed by ontology identifier, and a `dates` map from recording source to calendar day. The optional `links` map names outgoing links. Each target is the private identifier of an instance of the destination type. Use a list even for a single target. Targets must be distinct and respect the link's cardinality in both directions.
+
+```json
+{
+  "instances": {
+    "c-3": {
+      "object_type": "client",
+      "properties": {"client_id": "C3", "client_name": "Cedar Retail"},
+      "dates": {"crm": "2026-02-02"}
+    }
+  }
+}
+```
+
+Supply the key property on each object. Its value must be unique within the object type. Omit an absent property or link. Text and person values are strings, counts are nonnegative integers, money is a finite JSON number, and a percent is a number from 0 through 100 inclusive. An enumeration accepts exactly its declared strings. Unknown fields, repeated JSON keys, nulls and booleans are errors.
+
+Supply one date per records source that records any present non-key property or link. A date for a source that records only the key creates a key-only record. Omitting that date leaves the object absent from that source. Dates for documents, messages or unrelated sources are errors. The [complete Borea instances](../tests/fixtures/borea/clean-instances.json) illustrate sparse properties and source-specific dates.
+
+An integer seed draws three instances per object type, limited by the number of distinct values of an enumerated key. Each declared records source needs a property or link to record. The generator visits types, properties, links and sources in identifier order. It draws with `random.Random(seed).random()` and assigns dates by adding `int(random() * 365)` days to 2026-01-01.
+
+### Projection and lineage
+
+Each dated instance produces one record per named source. Its opaque identifier is the SHA-256 of the JSON pair `[source, private_instance_id]` encoded as described below. Every record carries the object's key. The other fields are the present properties and links recorded by that source. A link field holds the target's key value.
+
+The key field keeps its ontology name. Other fields drop an owning type prefix such as `engagement_` when the shortened name is valid and unambiguous. An all-digit name gets a `field-` prefix. Further link targets, in private identifier order, occupy separate scalar fields with the first available suffix from `-2` upwards. Suffixes also disambiguate field names that coincide after projection.
+
+The manifest maps each raw field to its property or link. The key field also instantiates the object type and the recording source. Each entry names the private instance in `clean_record`. A supplied file can omit values across the whole organisation, as Borea does with the discount. Such a value contributes no evidence.
+
+### Digests and tool access
+
+All three files use ASCII-escaped JSON, sorted object keys, compact separators and a final LF. Each digest is the lowercase hexadecimal SHA-256 of the file bytes. The `organisation` digest hashes the map from the three relative POSIX paths to their digests, with the same encoding.
+
+Set `TESSERA_OUT` to the generated `raw/` directory when starting `python -m tessera.mcp.records_server`. `list_records(source)` lists that source's identifiers and `read_record(identifier)` returns one structured record or `NOT_FOUND`. The registry credits each field returned by a successful read as `identifier#field`.
