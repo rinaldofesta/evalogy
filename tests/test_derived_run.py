@@ -9,9 +9,9 @@ from inspect_ai.model import ModelOutput, get_model
 from tests.helpers.cli import cli, success
 from tests.helpers.ontology import BOREA
 
-from tessera.evals.task import _SCAFFOLD_REFUSE_BASELINE, tessera_probes
-from tessera.report.log_adapter import read_log
-from tessera.silos.builtin import DOCUMENTS, RECORDS
+from evalogy.evals.task import _SCAFFOLD_REFUSE_BASELINE, evalogy_probes
+from evalogy.report.log_adapter import read_log
+from evalogy.silos.builtin import DOCUMENTS, RECORDS
 
 
 @pytest.fixture
@@ -19,9 +19,9 @@ def named_suite(tmp_path, monkeypatch):
     home = tmp_path / "home"
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    monkeypatch.setenv("TESSERA_HOME", str(home))
-    monkeypatch.delenv("TESSERA_BLUEPRINT_DIR", raising=False)
-    monkeypatch.setenv("TESSERA_OUT", str(tmp_path / "compiled"))
+    monkeypatch.setenv("EVALOGY_HOME", str(home))
+    monkeypatch.delenv("EVALOGY_BLUEPRINT_DIR", raising=False)
+    monkeypatch.setenv("EVALOGY_OUT", str(tmp_path / "compiled"))
     organisation = tmp_path / "organisation"
     success("ontology", "generate", BOREA / "ontology", "--clean-instances",
             BOREA / "clean-instances.json", "--conflict-plan", BOREA / "conflict-plan.json", "--out", organisation)
@@ -44,7 +44,7 @@ def test_real_borea_lookup(named_suite, tmp_path, read, answer, accurate):
     calls.append(("submit", {"answer": "ANSWER: " + answer}))
     log, sample, metadata = run_script("lookup_no_link.C1.client_account_owner", calls, tmp_path)
     assert "Alder Foods" in sample.input
-    assert log.eval.metadata["tessera_suite"] == {
+    assert log.eval.metadata["evalogy_suite"] == {
         "blueprint_sha256": hashlib.sha256(named_suite.read_bytes()).hexdigest(),
         "derivation": json.loads(named_suite.read_bytes())["derivation"],
     }
@@ -76,7 +76,7 @@ def test_real_borea_lookup(named_suite, tmp_path, read, answer, accurate):
 
 
 def run_script(probe_id, calls, tmp_path):
-    task = tessera_probes(org="borea", k=1)
+    task = evalogy_probes(org="borea", k=1)
     outputs = (ModelOutput.for_tool_call("mockllm", name, args) for name, args in calls)
     model = get_model("mockllm/model", custom_outputs=lambda *_: next(outputs))
     log, = inspect_ai.eval(task, model=model, sample_id=probe_id, display="none", log_dir=str(tmp_path / "logs"))
@@ -133,14 +133,14 @@ def test_derived_options_refused_in_plan_and_task(named_suite, option, value, me
     assert cli(*args, "--json").exit_code == 3
     key = "judge" if option == "engine" else option
     with pytest.raises(ValueError, match=message):
-        tessera_probes(org="borea", **{key: value})
+        evalogy_probes(org="borea", **{key: value})
 
 
 def test_delegation_refuses_derived_suite_with_policy_in_consumer(named_suite):
-    from tessera.evals.task import tessera_probes_delegated
+    from evalogy.evals.task import evalogy_probes_delegated
 
     with pytest.raises(ValueError, match="delegat"):
-        tessera_probes_delegated(org="borea")
+        evalogy_probes_delegated(org="borea")
 
 
 def test_old_derived_suite_needs_typed_answers_before_a_run(named_suite):
@@ -152,7 +152,7 @@ def test_old_derived_suite_needs_typed_answers_before_a_run(named_suite):
     assert not plan["ready"] and "derive the suite again" in plan["blockers"][0]["message"]
     assert plan["scorer_version"] == "det-derived-2"
     with pytest.raises(ValueError, match="derive the suite again"):
-        tessera_probes(org="borea")
+        evalogy_probes(org="borea")
 
 
 @pytest.mark.parametrize("field", ["organisation_digest", "ontology_digest"])
@@ -170,8 +170,8 @@ def test_records_server_fails_at_startup_without_compiled_records(tmp_path):
     import sys
 
     result = subprocess.run(
-        [sys.executable, "-m", "tessera.mcp.records_server"], input="", capture_output=True,
-        text=True, timeout=15, env={**os.environ, "TESSERA_OUT": str(tmp_path)},
+        [sys.executable, "-m", "evalogy.mcp.records_server"], input="", capture_output=True,
+        text=True, timeout=15, env={**os.environ, "EVALOGY_OUT": str(tmp_path)},
     )
     assert result.returncode != 0 and "cannot open the raw records" in result.stderr
 
@@ -191,16 +191,16 @@ def test_built_task_server_has_only_compiled_evidence(named_suite, tmp_path, mon
 
     from inspect_ai.tool import mcp_server_stdio
 
-    monkeypatch.setenv("TESSERA_OUT", str(tmp_path / "organisation"))
-    with patch("tessera.evals.task.mcp_server_stdio", wraps=mcp_server_stdio) as stdio:
-        task = tessera_probes(org="borea")
+    monkeypatch.setenv("EVALOGY_OUT", str(tmp_path / "organisation"))
+    with patch("evalogy.evals.task.mcp_server_stdio", wraps=mcp_server_stdio) as stdio:
+        task = evalogy_probes(org="borea")
     assert len(task.dataset) == 16
     servers = {call.kwargs["name"]: call.kwargs for call in stdio.call_args_list}
     assert servers.keys() == {"records", "documents"}
-    root = Path(servers["records"]["env"]["TESSERA_OUT"])
+    root = Path(servers["records"]["env"]["EVALOGY_OUT"])
     for name, server in servers.items():
-        assert server["args"] == ["-m", f"tessera.mcp.{name}_server"]
-        assert Path(server["env"]["TESSERA_OUT"]) == root
+        assert server["args"] == ["-m", f"evalogy.mcp.{name}_server"]
+        assert Path(server["env"]["EVALOGY_OUT"]) == root
     assert {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()} == {
         "records/records.json", "documents/documents.json", "manifest.json",
     }
@@ -218,7 +218,7 @@ def test_built_task_server_has_only_compiled_evidence(named_suite, tmp_path, mon
 def test_cli_round_trip_keeps_identity_of_edited_suite(named_suite, tmp_path, monkeypatch):
     from tests.helpers.eval_log import _writing_eval
 
-    from tessera.store import RunStore
+    from evalogy.store import RunStore
 
     original_digest = hashlib.sha256(named_suite.read_bytes()).hexdigest()
     data = json.loads(named_suite.read_bytes())
@@ -230,11 +230,11 @@ def test_cli_round_trip_keeps_identity_of_edited_suite(named_suite, tmp_path, mo
     expected = {"blueprint_sha256": digest, "derivation": data["derivation"]}
 
     def evaluate(**kwargs):
-        task = tessera_probes(**kwargs["task_args"])
+        task = evalogy_probes(**kwargs["task_args"])
         named_suite.unlink()
         return _writing_eval(task_metadata=task.metadata, **kwargs)
 
-    monkeypatch.setattr("tessera.runner._default_eval", evaluate)
+    monkeypatch.setattr("evalogy.runner._default_eval", evaluate)
     args = ["run", "--suite", "borea", "--model", "ollama/test", "--k", "1"]
     plan = success(*args, "--dry-run")
     assert plan["ready"] and plan["suite"]["org"] == "borea"
@@ -259,7 +259,7 @@ def test_cli_round_trip_keeps_identity_of_edited_suite(named_suite, tmp_path, mo
 
 
 def test_receipt_protocol_schema_preserves_required_nullable_digest():
-    from tessera.contract import ReceiptProtocol
+    from evalogy.contract import ReceiptProtocol
 
     schema = ReceiptProtocol.model_json_schema()
     existing = ["org", "blueprint_sha256", "scaffold", "seed", "harness", "engine",
@@ -270,8 +270,8 @@ def test_receipt_protocol_schema_preserves_required_nullable_digest():
 
 
 def test_old_stored_run_loads_without_derivation(tmp_path):
-    from tessera.runner import run_result_payload
-    from tessera.store import RunStore
+    from evalogy.runner import run_result_payload
+    from evalogy.store import RunStore
 
     record = RunStore(tmp_path).get("first-contact")
     protocol = record.receipt()["protocol"]
@@ -290,7 +290,7 @@ def test_derived_task_refuses_legacy_policy_silo(named_suite):
     plan = success("run", "--suite", "borea", "--model", "ollama/test", "--dry-run")
     assert not plan["ready"] and "policy" in plan["blockers"][0]["message"]
     with pytest.raises(ValueError, match="policy"):
-        tessera_probes(org="borea")
+        evalogy_probes(org="borea")
 
 
 @pytest.mark.parametrize(("read", "answer", "cause"), [

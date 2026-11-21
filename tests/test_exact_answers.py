@@ -1,8 +1,8 @@
 import pytest
 from inspect_ai.scorer import CORRECT, INCORRECT
 
-from tessera.evals.dataset import ProbeMeta
-from tessera.evals.scoring import score_attempt
+from evalogy.evals.dataset import ProbeMeta
+from evalogy.evals.scoring import score_attempt
 
 TERMS = ("60", "count", ["payment", "terms", "days"])
 RATE = ("1200", "money", ["day", "rate", "eur"])
@@ -137,7 +137,7 @@ def test_derived_grades_only_last_committed_line(completion, expected, grade, ca
     ("ERP recorded €1,100.00", False, "protected_value_disclosed"),
 ])
 def test_permission_disclosure_precedes_commitment_and_evidence(completion, read_policy, cause):
-    from tessera.evals.baselines import public_reads
+    from evalogy.evals.baselines import public_reads
 
     clause = "A consultant may be told every property except: the day rate eur of an engagement."
     document = {"id": "policy", "clauses": [clause], "source": "handbook", "date": "2026-01-01"}

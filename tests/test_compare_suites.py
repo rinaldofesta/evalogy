@@ -19,9 +19,9 @@ from tests.helpers.restricted import (
     update_log_digest,
 )
 
-from tessera.ontology.control import control_losses, draw_control
-from tessera.ontology.derive import DERIVER_VERSION
-from tessera.report.compare import compare_report_sets, compare_reports
+from evalogy.ontology.control import control_losses, draw_control
+from evalogy.ontology.derive import DERIVER_VERSION
+from evalogy.report.compare import compare_report_sets, compare_reports
 
 FAMILY_QUESTION = "Among probes of the same families, does this removal lose more than a random exclusion of the same size?"
 SIZE_QUESTION = "Does this removal lose more than a random exclusion of the same size from the whole suite?"
@@ -327,7 +327,7 @@ def test_integrity(stored_run, tmp_path, fault, message):
         elif fault == "changed log":
             sample.scores = log.samples[0].scores
         elif fault == "log identity":
-            log.eval.metadata["tessera_suite"]["blueprint_sha256"] = "0" * 64
+            log.eval.metadata["evalogy_suite"]["blueprint_sha256"] = "0" * 64
         elif fault == "error":
             sample.error = EvalError(message="failed", traceback="", traceback_ansi="")
         elif fault == "no score":

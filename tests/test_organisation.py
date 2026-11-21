@@ -164,7 +164,7 @@ def test_seed_replays_from_file_and_across_processes(tmp_path):
     ]):
         out = tmp_path / str(n)
         result = subprocess.run(
-            [sys.executable, "-m", "tessera.cli", "ontology", "generate", str(input_path),
+            [sys.executable, "-m", "evalogy.cli", "ontology", "generate", str(input_path),
              "--out", str(out), *options, "--json"],
             capture_output=True, text=True, env=dict(os.environ, PYTHONHASHSEED=str(n)), timeout=30,
         )
@@ -573,9 +573,9 @@ def test_generation_with_a_dated_source_explains_the_limit_before_checking_the_s
 
 
 def test_generation_validates_the_current_record_dates(tmp_path):
-    from tessera.ontology import load_ontology
-    from tessera.ontology.generate import write_organisation
-    from tessera.ontology.instances import load_clean_instances
+    from evalogy.ontology import load_ontology
+    from evalogy.ontology.generate import write_organisation
+    from evalogy.ontology.instances import load_clean_instances
 
     ontology = load_ontology(BOREA / "ontology")
     clean = load_clean_instances(CLEAN, ontology.structure)
@@ -602,7 +602,7 @@ def test_undated_input_requires_today_only_with_periods(tmp_path):
 def test_generation_refuses_role_and_permission_periods(tmp_path, group, name):
     from shutil import copytree
 
-    from tessera.ontology import load_ontology
+    from evalogy.ontology import load_ontology
 
     ontology = copytree(DATED_BOREA / "ontology", tmp_path / "ontology")
     path = ontology / "governance.json"

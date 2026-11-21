@@ -11,20 +11,20 @@ import pytest
 from tests.helpers.ontology import BOREA, DATED_BOREA, derive, invoke, success, write_ontology
 from tests.helpers.restricted import build_stored_run
 
-from tessera.models import Blueprint
+from evalogy.models import Blueprint
 
 
 @pytest.fixture(scope="session", autouse=True)
-def _isolated_tessera_home(tmp_path_factory):
-    """No test may read or write the user's real ~/.tessera tree."""
-    test_home = tmp_path_factory.mktemp("tessera-home")
-    previous = os.environ.get("TESSERA_HOME")
-    os.environ["TESSERA_HOME"] = str(test_home)
+def _isolated_evalogy_home(tmp_path_factory):
+    """No test may read or write the user's real ~/.evalogy tree."""
+    test_home = tmp_path_factory.mktemp("evalogy-home")
+    previous = os.environ.get("EVALOGY_HOME")
+    os.environ["EVALOGY_HOME"] = str(test_home)
     yield test_home
     if previous is None:
-        os.environ.pop("TESSERA_HOME", None)
+        os.environ.pop("EVALOGY_HOME", None)
     else:
-        os.environ["TESSERA_HOME"] = previous
+        os.environ["EVALOGY_HOME"] = previous
 
 
 @pytest.fixture(autouse=True)
@@ -35,9 +35,9 @@ def _no_real_eval(monkeypatch):
     process-wide eval lock for ten minutes while inspect retried an absent Ollama)."""
     def refuse(**_kwargs):
         raise AssertionError(
-            "a test reached tessera.runner._default_eval — inject eval_fn or folder_eval_runner"
+            "a test reached evalogy.runner._default_eval — inject eval_fn or folder_eval_runner"
         )
-    monkeypatch.setattr("tessera.runner._default_eval", refuse)
+    monkeypatch.setattr("evalogy.runner._default_eval", refuse)
 
 
 @pytest.fixture
@@ -75,7 +75,7 @@ def check_case(request, tmp_path):
 @pytest.fixture
 def stored_run(tmp_path, monkeypatch):
     home = tmp_path / "home"
-    monkeypatch.setenv("TESSERA_HOME", str(home))
+    monkeypatch.setenv("EVALOGY_HOME", str(home))
     return partial(build_stored_run, tmp_path, home)
 
 

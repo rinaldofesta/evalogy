@@ -8,15 +8,15 @@ from tests.helpers.cli import cli, success
 from tests.helpers.eval_log import _eval_log
 from tests.helpers.ontology import BOREA
 
-from tessera.api.receipts import suite_identity
-from tessera.compiler import build_artifacts
-from tessera.evals.baselines import public_reads
-from tessera.evals.dataset import ProbeMeta, blueprint_to_dataset
-from tessera.evals.scoring import score_attempt
-from tessera.evals.task import _prompt_for
-from tessera.models import Blueprint
-from tessera.ontology.strategies import question_evidence, strategy_submission
-from tessera.store import RunStore
+from evalogy.api.receipts import suite_identity
+from evalogy.compiler import build_artifacts
+from evalogy.evals.baselines import public_reads
+from evalogy.evals.dataset import ProbeMeta, blueprint_to_dataset
+from evalogy.evals.scoring import score_attempt
+from evalogy.evals.task import _prompt_for
+from evalogy.models import Blueprint
+from evalogy.ontology.strategies import question_evidence, strategy_submission
+from evalogy.store import RunStore
 
 ONTOLOGY = BOREA / "ontology"
 PAYMENT = "conflict_resolved.C1.client_payment_terms_days"
@@ -76,7 +76,7 @@ def build_stored_run(tmp_path, home, agent="intermittent", seed=None, handwritte
     log = _eval_log(samples, judge="deterministic", epochs=2, grader=None, location=str(path))
     log.status = "success"
     log.eval.task_args["org"] = "borea"
-    log.eval.metadata = {"tessera_suite": suite_identity(suite).model_dump()}
+    log.eval.metadata = {"evalogy_suite": suite_identity(suite).model_dump()}
     write_eval_log(log, str(path))
     record = RunStore(home).import_log(path)
     return record, log, suite_file

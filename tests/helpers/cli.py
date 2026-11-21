@@ -2,7 +2,7 @@ import json
 
 from typer.testing import CliRunner
 
-from tessera.cli import app
+from evalogy.cli import app
 
 
 def cli(*args):

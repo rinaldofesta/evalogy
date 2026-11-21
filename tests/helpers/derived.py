@@ -14,11 +14,11 @@ from tests.helpers.ontology import (
     oracle_value,
 )
 
-from tessera.evals.task import _prompt_for
-from tessera.mcp.documents_server import list_documents, read_document
-from tessera.mcp.records_server import list_records, read_record
-from tessera.ontology.formats import ClauseRecord, StructuredRecord
-from tessera.ontology.strategies import (
+from evalogy.evals.task import _prompt_for
+from evalogy.mcp.documents_server import list_documents, read_document
+from evalogy.mcp.records_server import list_records, read_record
+from evalogy.ontology.formats import ClauseRecord, StructuredRecord
+from evalogy.ontology.strategies import (
     public_sources,
     question_evidence,
     question_parts,

@@ -4,10 +4,10 @@ import json
 
 import pytest
 
-from tessera.compiler import compile_blueprint
-from tessera.models import Blueprint
-from tessera.ontology.formats import canonical_bytes
-from tessera.silos.registry import registry
+from evalogy.compiler import compile_blueprint
+from evalogy.models import Blueprint
+from evalogy.ontology.formats import canonical_bytes
+from evalogy.silos.registry import registry
 
 
 @pytest.fixture
@@ -29,7 +29,7 @@ def test_documents_compile_in_clause_order_and_credit_reads(tmp_path, monkeypatc
         "list_documents", "read_document"}
     manifest = compile_blueprint(Blueprint.model_validate({"claims": claims(document)[::-1]}), tmp_path)
     assert (tmp_path / "documents/documents.json").read_bytes() == canonical_bytes([document])
-    monkeypatch.setenv("TESSERA_OUT", str(tmp_path))
+    monkeypatch.setenv("EVALOGY_OUT", str(tmp_path))
     assert json.loads(server.list_documents("handbook")) == ["d"]
     assert json.loads(server.list_documents("other")) == []
     assert server.read_document("../private/manifest.json") == "NOT_FOUND"
@@ -51,7 +51,7 @@ def test_documents_tools_refuse_linked_paths(tmp_path, monkeypatch, linked, docu
     other = link.with_name("other")
     link.rename(other)
     link.symlink_to(other)
-    monkeypatch.setenv("TESSERA_OUT", str(raw))
+    monkeypatch.setenv("EVALOGY_OUT", str(raw))
     server = importlib.import_module(registry.get("documents").server_module)
     with pytest.raises(ValueError, match="raw documents"):
         server.read_document("d")

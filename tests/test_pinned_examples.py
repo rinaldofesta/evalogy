@@ -16,13 +16,13 @@ import pytest
 from inspect_ai.log import read_eval_log
 from tests.helpers.credential_scan import find_credential_like_values
 
-from tessera.compiler import build_artifacts
-from tessera.examples.toy_org import build_toy_blueprint
-from tessera.report.log_adapter import eval_log_to_records
-from tessera.report.serialize import report_to_dict
+from evalogy.compiler import build_artifacts
+from evalogy.examples.toy_org import build_toy_blueprint
+from evalogy.report.log_adapter import eval_log_to_records
+from evalogy.report.serialize import report_to_dict
 
 ROOT = Path(__file__).resolve().parents[1]
-EXAMPLES = ROOT / "src" / "tessera" / "data" / "examples"
+EXAMPLES = ROOT / "src" / "evalogy" / "data" / "examples"
 PUBLIC_EXAMPLES = ROOT / "examples"
 
 
@@ -145,11 +145,11 @@ def test_bundled_example_folders_are_reproducible():
     ("examples/suites/starter.json", "1886c4590e2e2583d7c05950ec3bd6599d9a938fd7e188d69b09f80ea685b524"),
     ("examples/suites/meridian.json", "cca6ee4a6cd67f3e4bc6639ac43b00db44703253631bfa3c80dc460c02a04e16"),
     ("examples/suites/my-company.json", "db29a4f84d80a3c46f3b588de16ee71a91beec9e9f5fadd650be3ca300123acc"),
-    ("src/tessera/data/templates/suite.json", "db29a4f84d80a3c46f3b588de16ee71a91beec9e9f5fadd650be3ca300123acc"),
+    ("src/evalogy/data/templates/suite.json", "db29a4f84d80a3c46f3b588de16ee71a91beec9e9f5fadd650be3ca300123acc"),
 ])
 def test_existing_suite_dump_bytes(name, digest):
-    from tessera.models import Blueprint
-    from tessera.orgs import get_blueprint
+    from evalogy.models import Blueprint
+    from evalogy.orgs import get_blueprint
 
     blueprint = (Blueprint.model_validate_json((ROOT / name).read_bytes()) if name.endswith(".json")
                  else get_blueprint(name))

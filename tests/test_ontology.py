@@ -4,7 +4,7 @@ from datetime import date
 import pytest
 from tests.helpers.ontology import DATED_BOREA
 
-from tessera.ontology import load_ontology
+from evalogy.ontology import load_ontology
 
 
 def test_borea_round_trip_and_content_digest(tmp_path):
@@ -160,7 +160,7 @@ def test_unrecognised_file_is_reported(borea):
 def test_ontology_validate_cli(borea):
     from typer.testing import CliRunner
 
-    from tessera.cli import app
+    from evalogy.cli import app
 
     runner = CliRunner()
     args = ["ontology", "validate", str(borea)]
@@ -184,7 +184,7 @@ def test_ontology_validate_cli(borea):
 
 
 def test_narrowest_precedence_rule_applies(borea):
-    from tessera.ontology import applicable_precedence_rule
+    from evalogy.ontology import applicable_precedence_rule
 
     ontology = load_ontology(borea)
     assert applicable_precedence_rule(ontology, "client_name", date(2026, 9, 1)) is None
@@ -275,7 +275,7 @@ def test_public_field_collision_is_located(borea, group, new, original):
 
 
 def test_rules_in_force_on_boundary_days():
-    from tessera.ontology import applicable_precedence_rule
+    from evalogy.ontology import applicable_precedence_rule
 
     ontology = load_ontology(DATED_BOREA / "ontology")
     for day, expected in [("2025-12-31", None), ("2026-01-01", "R2"),
@@ -336,7 +336,7 @@ def test_unset_period_has_no_canonical_field(borea, period):
     ("2026-06-30", "2026-07-01", "overlap"),
 ])
 def test_same_scope_adjacent_overlapping_and_gap(borea, start, end, on_july_first):
-    from tessera.ontology import applicable_precedence_rule
+    from evalogy.ontology import applicable_precedence_rule
 
     path = borea / "governance.json"
     data = json.loads(path.read_bytes())
@@ -368,7 +368,7 @@ def test_same_scope_adjacent_overlapping_and_gap(borea, start, end, on_july_firs
 def test_permission_validation_locates_the_declaration(field, value, reason):
     ontology = load_ontology(DATED_BOREA / "ontology").model_dump(mode="json")
     ontology["governance"]["permissions"]["P2"][field] = value
-    from tessera.ontology.structure import Ontology
+    from evalogy.ontology.structure import Ontology
 
     with pytest.raises(ValueError) as error:
         Ontology.model_validate(ontology)

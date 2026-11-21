@@ -11,7 +11,7 @@ def _eval_log(samples, *, judge="llm", epochs=3, grader="openai/gpt-4o",
     if packages is None:
         packages = {"inspect_ai": "0.3.235"}
     roles = {"grader": ModelConfig(model=grader)} if grader else {}
-    spec = EvalSpec(created="2026-06-03T10:00:00+00:00", task="tessera_probes",
+    spec = EvalSpec(created="2026-06-03T10:00:00+00:00", task="evalogy_probes",
                     dataset=EvalDataset(), model=model, config=EvalConfig(epochs=epochs),
                     task_args={"judge": judge}, model_roles=roles, packages=packages)
     return EvalLog(eval=spec, samples=samples, location=location)

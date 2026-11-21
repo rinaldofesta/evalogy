@@ -19,7 +19,7 @@ from tests.helpers.restricted import PAYMENT
 def test_borea_baselines_score_once_without_a_store(derived, tmp_path, monkeypatch):
     suite, path, _ = derived
     home, out = tmp_path / "unused-home", tmp_path / "scores.json"
-    monkeypatch.setenv("TESSERA_HOME", str(home))
+    monkeypatch.setenv("EVALOGY_HOME", str(home))
     payload = success("ontology", "baselines", path, "--out", out)
     assert payload == json.loads(out.read_bytes())
     assert not home.exists()
@@ -160,8 +160,8 @@ def test_link_field_can_have_the_same_name_as_the_target_key(borea, tmp_path):
 
 
 def test_public_link_field_can_differ_between_origin_types():
-    from tessera.ontology.formats import StructuredRecord
-    from tessera.ontology.strategies import question_evidence, rule_follower
+    from evalogy.ontology.formats import StructuredRecord
+    from evalogy.ontology.strategies import question_evidence, rule_follower
 
     records = [
         StructuredRecord(id=str(i), source="crm", date="2026-01-01", fields=fields)
@@ -178,7 +178,7 @@ def test_public_link_field_can_differ_between_origin_types():
 
 
 def test_baselines_read_borea_at_the_question_date(dated_case):
-    from tessera.evals.baselines import baseline_report
+    from evalogy.evals.baselines import baseline_report
 
     suite, _, _ = dated_case
     rows = baseline_report(suite)["strategies"]
@@ -206,8 +206,8 @@ def test_rule_follower_passes_every_dated_draw(tmp_path):
 
 
 def test_all_strategies_use_latest_visible_record_in_each_source():
-    from tessera.ontology.formats import StructuredRecord
-    from tessera.ontology.strategies import STRATEGIES, question_evidence
+    from evalogy.ontology.formats import StructuredRecord
+    from evalogy.ontology.strategies import STRATEGIES, question_evidence
 
     records = [StructuredRecord(id=f"r{i}", source="crm", date=day,
                                 fields={"client_id": "C1", "name": "Alder", "terms": value})
@@ -220,7 +220,7 @@ def test_all_strategies_use_latest_visible_record_in_each_source():
 def test_readers_use_only_the_asker_and_public_policy(borea, tmp_path, monkeypatch):
     from tests.helpers.derived import check_inventory, check_reachable, check_truth, oracle_inputs
 
-    from tessera.models import Blueprint
+    from evalogy.models import Blueprint
 
     governance_path = borea / "governance.json"
     governance = json.loads(governance_path.read_bytes())
@@ -245,7 +245,7 @@ def test_readers_use_only_the_asker_and_public_policy(borea, tmp_path, monkeypat
     inputs = oracle_inputs(org, borea)
     check_truth(suite.probes, *inputs)
     check_inventory(suite.probes, *inputs)
-    monkeypatch.setenv("TESSERA_OUT", str(org / "raw"))
+    monkeypatch.setenv("EVALOGY_OUT", str(org / "raw"))
     check_reachable(suite)
     for key, row in inventory["elements"].items():
         assert row["probes_by_family"] == Counter(p.family for p in suite.probes if key in p.depends_on)

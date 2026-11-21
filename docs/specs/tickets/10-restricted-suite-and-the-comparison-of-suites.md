@@ -7,7 +7,7 @@
 - What a removal takes with it: an object type takes its properties, its links and the rules scoped to any of them; a property takes the rules scoped to it; a source takes the properties and links only it records and the rules that name it.
 - The run is read from its stored log, one outcome per probe and attempt, not from the summary.
 - The control is stratified by family: each random removal takes, from each family, as many probes as the targeted one. Levels do not exist yet (ticket 25). The number of draws and their seed are given on the command line; there is no hidden default.
-- The command is `tessera ontology reduce`.
+- The command is `evalogy ontology reduce`.
 
 **Blocked by:** 07 (Attempt contract: failure cause); 09 (Precedence rules and conflicts)
 

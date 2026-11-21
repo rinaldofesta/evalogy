@@ -2,8 +2,8 @@ import pytest
 from tests.helpers.derived import oracle_inputs, structure_dependencies
 from tests.helpers.ontology import ABSENT, BOREA, JOIN, LINKED
 
-from tessera.ontology import load_ontology
-from tessera.ontology.reduction import reduce_ontology, removable_elements, restrict_suite
+from evalogy.ontology import load_ontology
+from evalogy.ontology.reduction import reduce_ontology, removable_elements, restrict_suite
 
 
 @pytest.mark.parametrize(("element", "cascade"), [
@@ -98,7 +98,7 @@ def test_projection_by_missing_dependency_for_every_element_and_stale_date(dated
 
     from tests.helpers.ontology import DATED_BOREA
 
-    from tessera.ontology.reduction import stale_ontology
+    from evalogy.ontology.reduction import stale_ontology
 
     suite, _, _ = dated_case
     ontology = load_ontology(DATED_BOREA / "ontology")

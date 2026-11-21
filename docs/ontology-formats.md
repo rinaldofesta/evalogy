@@ -1,6 +1,6 @@
 # Ontology files and shared formats
 
-Validate an ontology directory with `tessera ontology validate PATH --json`. On success the command returns `{"ok": true, "digest": "..."}` and exits 0. Invalid input exits 3. The error message names the file and, for an invalid field or reference, its location.
+Validate an ontology directory with `evalogy ontology validate PATH --json`. On success the command returns `{"ok": true, "digest": "..."}` and exits 0. Invalid input exits 3. The error message names the file and, for an invalid field or reference, its location.
 
 ## Ontology directory
 
@@ -37,7 +37,7 @@ Properties and outgoing links inherit the owner's lifetime unless they declare a
 }
 ```
 
-A scope names one declared property, one declared object type (for example, `{"object_type":"client"}`), or `"all"`. Rules with the same scope must have disjoint periods. On a given day the narrowest scope in force wins, in the order property, object type, all. The Python function `tessera.ontology.applicable_precedence_rule(ontology, property_id, day)` returns the rule identifier and rule together, or `None`. Use `tessera.ontology.in_force_on(period, day)` for period membership. Both functions take a Python calendar date.
+A scope names one declared property, one declared object type (for example, `{"object_type":"client"}`), or `"all"`. Rules with the same scope must have disjoint periods. On a given day the narrowest scope in force wins, in the order property, object type, all. The Python function `evalogy.ontology.applicable_precedence_rule(ontology, property_id, day)` returns the rule identifier and rule together, or `None`. Use `evalogy.ontology.in_force_on(period, day)` for period membership. Both functions take a Python calendar date.
 
 An ordered criterion lists at least two distinct declared records sources, highest precedence first. For a single-property scope, each named source must record that property. The two string criteria are `"most_recent"` and `"declared_authority"`. Each rule has the same citation or modelling-choice requirement as a structure element.
 
@@ -99,8 +99,8 @@ A **lineage entry** links one evidence unit to one ontology element or period bo
 ## Generated organisation
 
 ```sh
-tessera ontology generate tests/fixtures/borea/ontology --seed 71 --out drawn --json
-tessera ontology generate tests/fixtures/borea/ontology --clean-instances tests/fixtures/borea/clean-instances.json \
+evalogy ontology generate tests/fixtures/borea/ontology --seed 71 --out drawn --json
+evalogy ontology generate tests/fixtures/borea/ontology --clean-instances tests/fixtures/borea/clean-instances.json \
   --conflict-plan tests/fixtures/borea/conflict-plan.json --out borea --json
 ```
 
@@ -200,17 +200,17 @@ A property retired on or before the first record day has no retirement announcem
 
 The clean instances, raw records, documents, conflict plan, salt and private manifest use ASCII-escaped JSON, sorted object keys, compact separators and a final LF. Each digest is the lowercase hexadecimal SHA-256 of the file bytes. The `organisation` digest hashes the map from all generated artifact paths (relative POSIX paths) to their digests, with the same encoding. The generator saves the file digests and the organisation digest alongside the ontology digest in `private/digests.json`.
 
-Set `TESSERA_OUT` to the generated `raw/` directory when starting `python -m tessera.mcp.records_server`. `list_records(source)` lists that source's identifiers and `read_record(identifier)` returns one structured record or `NOT_FOUND`. `read_record` returns `"binding":true` alongside `fields` on marked records. An unmarked record omits the attribute. The registry credits each field returned by a successful read as `identifier#field`.
+Set `EVALOGY_OUT` to the generated `raw/` directory when starting `python -m evalogy.mcp.records_server`. `list_records(source)` lists that source's identifiers and `read_record(identifier)` returns one structured record or `NOT_FOUND`. `read_record` returns `"binding":true` alongside `fields` on marked records. An unmarked record omits the attribute. The registry credits each field returned by a successful read as `identifier#field`.
 
-With the same root, `python -m tessera.mcp.documents_server` serves `documents/documents.json`. Use `list_documents(source)` to list identifiers and `read_document(identifier)` to read a document. A successful read credits each numbered clause as `identifier#n`. Unknown identifiers return `NOT_FOUND`.
+With the same root, `python -m evalogy.mcp.documents_server` serves `documents/documents.json`. Use `list_documents(source)` to list identifiers and `read_document(identifier)` to read a document. A successful read credits each numbered clause as `identifier#n`. Unknown identifiers return `NOT_FOUND`.
 
 ## Derived suite
 
 ```sh
 fixture=tests/fixtures/borea-without-periods
-tessera ontology generate "$fixture/ontology" --clean-instances "$fixture/clean-instances.json" \
+evalogy ontology generate "$fixture/ontology" --clean-instances "$fixture/clean-instances.json" \
   --conflict-plan "$fixture/conflict-plan.json" --out borea-without-periods --json
-tessera ontology derive "$fixture/ontology" borea-without-periods --out suites/borea.json --json
+evalogy ontology derive "$fixture/ontology" borea-without-periods --out suites/borea.json --json
 ```
 
 Use the ontology that generated the organisation and a new suite file path. Derivation requires at least one raw record and verifies the ontology, each input file and the organisation digest before it uses the file contents. The deriver regenerates public today, records, documents and lineage from the clean instances, plan, ontology and private salt. Their canonical bytes must match the stored files. Regenerate organisations that lack the private salt or public today. Deriver version 8 supports existence periods on properties, links and precedence rules.
@@ -221,7 +221,7 @@ After a property ends, `retired_property` asks about each uniquely named object 
 
 A conflict depends on the applicable rule and its start boundary when declared. If no rule applies after a published rule ended, the end announcement supplies evidence and its boundary is a dependency. A replacement uses the new rule's clause and start.
 
-The suite is a Blueprint. Each raw field or clause becomes a claim with its evidence unit as the ID and the record’s source, identifier and date. A clause claim uses silo `documents`, document ID as subject, clause number as text for its predicate, and exact clause text as value. Compiling into `out/` writes `out/records/records.json` and any `out/documents/documents.json` byte for byte as generated and `out/manifest.json` with claim locators only. Set `TESSERA_OUT` to `out/` to serve the compiled records.
+The suite is a Blueprint. Each raw field or clause becomes a claim with its evidence unit as the ID and the record’s source, identifier and date. A clause claim uses silo `documents`, document ID as subject, clause number as text for its predicate, and exact clause text as value. Compiling into `out/` writes `out/records/records.json` and any `out/documents/documents.json` byte for byte as generated and `out/manifest.json` with claim locators only. Set `EVALOGY_OUT` to `out/` to serve the compiled records.
 
 The `lookup_no_link` family asks for a present property recorded by exactly one source, in a structured record that also names the object. It excludes the key and naming properties. Each probe ID joins the family, private instance ID and property ID with dots. The probe’s `depends_on` lists the object type, naming property, requested property and the source of the field. A missing name or a name shared by any instances across the organisation increments `skipped_objects` once per skipped instance.
 
@@ -313,7 +313,7 @@ A link row can also have `excluded_targets.linked_property_in_conflict`. Each en
 ## Strategy baselines
 
 ```sh
-tessera ontology baselines suites/borea.json --out borea-baselines.json
+evalogy ontology baselines suites/borea.json --out borea-baselines.json
 ```
 
 Pass a derived Blueprint file or a saved suite name. The command compiles the corpus in memory, lists and reads from the sources named in the task prompt, and grades each strategy’s committed answer and tool results with the task scorer. It uses no model, network or run store. Each deterministic strategy answers once per probe. Repetition and pass^k do not apply.
@@ -338,7 +338,7 @@ With `--json` the command prints `strategies`, `attempts` and `evidence`. Each s
 ## Restricted suite
 
 ```sh
-tessera ontology reduce latest tests/fixtures/borea-without-periods/ontology \
+evalogy ontology reduce latest tests/fixtures/borea-without-periods/ontology \
   --remove R1 --remove erp --control-draws 100 --control-seed 42 --pass-bar 0.9 --json
 ```
 
@@ -350,7 +350,7 @@ Coverage includes element and boundary identifiers. Removing an element takes it
 
 The suite digest uses the same canonical Blueprint encoding as derivation. The suite, receipt and log must identify the same derivation, and the supplied ontology must match its digest. The receipt must include the SHA-256 of the stored log. If the deriver version differs from the current one, or a probe lacks a required evidence source in `depends_on`, derive the suite again and run it again.
 
-The log must hold exactly one outcome for each probe and attempt from 1 through the recorded epoch count. Each sample's input, target and probe metadata must match the dataset built from the verified suite. Inspect's `error` or `invalidation` field disqualifies a sample. Tessera builds the suite's manifest in memory and replays the deterministic scorer named in the receipt using the logged messages and final model output. The stored grade, pass flag, accuracy, provenance, refusal, failure cause and scorer version must match. A mismatch identifies the probe, attempt and field.
+The log must hold exactly one outcome for each probe and attempt from 1 through the recorded epoch count. Each sample's input, target and probe metadata must match the dataset built from the verified suite. Inspect's `error` or `invalidation` field disqualifies a sample. Evalogy builds the suite's manifest in memory and replays the deterministic scorer named in the receipt using the logged messages and final model output. The stored grade, pass flag, accuracy, provenance, refusal, failure cause and scorer version must match. A mismatch identifies the probe, attempt and field.
 
 Each report lists key and naming properties in `non_removable` with their owning type. Each removal’s `had_direct_probes` says whether any reference probe explicitly depended on the named element, before any cascade. A zero detection loss can therefore be distinguished from zero direct coverage.
 
@@ -365,7 +365,7 @@ Each control states its question. Treat the two results as answers to different 
 
 For each statistic, `failed_attempts` and `failed_probes`, read `informative` first. It is true exactly when two allowed exclusions can lose different amounts of that statistic. For example, if three probes have one, two and three failed attempts, excluding one can vary the loss of attempts. Every choice loses one failed probe. The distributions give the minimum, median and maximum over the exclusions evaluated. The tail includes ties.
 
-- At up to 4,096 possible exclusions per control, `method` is `exact`. Tessera enumerates each allowed set once. Divide `count_at_least_target` by `enumerated` to obtain `share_at_least_target`. For failure counts `[1, 0, 0]`, excluding the first probe gives a tail of 1/3. A forced exclusion has a denominator of one.
+- At up to 4,096 possible exclusions per control, `method` is `exact`. Evalogy enumerates each allowed set once. Divide `count_at_least_target` by `enumerated` to obtain `share_at_least_target`. For failure counts `[1, 0, 0]`, excluding the first probe gives a tail of 1/3. A forced exclusion has a denominator of one.
 - Above 4,096, `method` is `monte_carlo`. The raw hit count `b` is `count_at_least_target`, and `B` is `draws`. The estimated `share_at_least_target` is `(b+1)/(B+1)`. Each draw samples uniformly without replacement within each pool. Draws can repeat the same exclusion. Families and probe IDs start in lexical order. Python’s `random.Random` takes the string `f"{seed}:{name}"` with its default version-2 seeding, where `name` is `by_family` or `by_size`. Both streams use only `random()`. The CLI takes the draw count and integer seed for any control that needs sampling.
 
 A verdict-label flip and a pass-bar crossing are separate results. A rate equal to the bar meets it. An empty restriction has `evaluable: false`, a null restricted result and null flips. A removal that excludes zero probes keeps the reference result and has zero loss.

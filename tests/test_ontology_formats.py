@@ -4,7 +4,7 @@ from datetime import date
 import pytest
 from pydantic import TypeAdapter, ValidationError
 
-from tessera.ontology.formats import EvidenceUnit, LineageEntry, RawRecord
+from evalogy.ontology.formats import EvidenceUnit, LineageEntry, RawRecord
 
 
 @pytest.mark.parametrize(("source", "payload"), [

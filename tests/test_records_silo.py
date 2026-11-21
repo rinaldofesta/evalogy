@@ -4,14 +4,14 @@ import json
 
 import pytest
 
-from tessera.silos.registry import registry
+from evalogy.silos.registry import registry
 
 
 @pytest.fixture
 def corpus(tmp_path, monkeypatch):
     raw = tmp_path / "raw"
     (raw / "records").mkdir(parents=True)
-    monkeypatch.setenv("TESSERA_OUT", str(raw))
+    monkeypatch.setenv("EVALOGY_OUT", str(raw))
     records = [{"id": "a", "source": "crm", "date": "2026-01-01", "fields": {"key": 2, "name": "Hi"}},
                {"id": "b", "source": "erp", "date": "2026-01-02", "fields": {"key": 2}}]
     (raw / "records/records.json").write_text(json.dumps(records))
@@ -58,8 +58,8 @@ def record_claims(records):
 
 
 def test_records_compile_to_tool_input_and_return_manifest(corpus, tmp_path, monkeypatch):
-    from tessera.compiler import compile_blueprint
-    from tessera.models import Blueprint
+    from evalogy.compiler import compile_blueprint
+    from evalogy.models import Blueprint
 
     _, records, _, server = corpus
     out = tmp_path / "compiled"
@@ -67,7 +67,7 @@ def test_records_compile_to_tool_input_and_return_manifest(corpus, tmp_path, mon
     manifest = compile_blueprint(Blueprint.model_validate({"claims": claims}), out)
     assert {p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file()} == {"records/records.json", "manifest.json"}
     assert json.loads((out / "manifest.json").read_bytes()) == manifest
-    monkeypatch.setenv("TESSERA_OUT", str(out))
+    monkeypatch.setenv("EVALOGY_OUT", str(out))
     assert [json.loads(server.read_record(row["id"])) for row in records] == records
     assert {c["claim_id"] for c in claims} == manifest.keys()
     for claim in claims:
@@ -80,8 +80,8 @@ def test_records_compile_to_tool_input_and_return_manifest(corpus, tmp_path, mon
 @pytest.mark.parametrize("change", [{"source": "erp"}, {"asserted_at": "2026-02-02"},
                                     {"claim_id": "other#field"}, {"value": []}, {"source": None}])
 def test_invalid_record_claims_write_nothing(corpus, tmp_path, change):
-    from tessera.compiler import compile_blueprint
-    from tessera.models import Blueprint
+    from evalogy.compiler import compile_blueprint
+    from evalogy.models import Blueprint
 
     _, records, _, _ = corpus
     claims = record_claims(records)
@@ -94,8 +94,8 @@ def test_invalid_record_claims_write_nothing(corpus, tmp_path, change):
 
 @pytest.mark.parametrize("linked", ["records", "records/records.json"])
 def test_compiler_checks_the_raw_destination(corpus, tmp_path, linked):
-    from tessera.compiler import compile_blueprint
-    from tessera.models import Blueprint
+    from evalogy.compiler import compile_blueprint
+    from evalogy.models import Blueprint
 
     raw, records, _, _ = corpus
     before = (raw / "records/records.json").read_bytes()
@@ -109,8 +109,8 @@ def test_compiler_checks_the_raw_destination(corpus, tmp_path, linked):
 
 
 def test_records_destination_is_checked_before_writing_other_silos(corpus, tmp_path):
-    from tessera.compiler import compile_blueprint
-    from tessera.models import Blueprint
+    from evalogy.compiler import compile_blueprint
+    from evalogy.models import Blueprint
 
     raw, records, _, _ = corpus
     out = tmp_path / "compiled"

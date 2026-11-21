@@ -1,4 +1,4 @@
-# Tessera
+# Evalogy
 
 An instrument that measures whether an evaluation of LLM agents on enterprise knowledge detects the errors that harm a person, and how that depends on the ontology the evaluation is derived from.
 

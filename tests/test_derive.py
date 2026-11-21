@@ -27,11 +27,11 @@ from tests.helpers.ontology import (
     success,
 )
 
-from tessera.compiler import compile_blueprint
-from tessera.evals.baselines import baseline_report
-from tessera.models import Blueprint
-from tessera.ontology import load_ontology
-from tessera.ontology.reduction import reduce_ontology, restrict_suite
+from evalogy.compiler import compile_blueprint
+from evalogy.evals.baselines import baseline_report
+from evalogy.models import Blueprint
+from evalogy.ontology import load_ontology
+from evalogy.ontology.reduction import reduce_ontology, restrict_suite
 
 
 def test_worked_example(derived, organisation, tmp_path):
@@ -180,7 +180,7 @@ def test_tool_solver_detects_a_missing_record(check_case, tmp_path, monkeypatch)
     suite, _ = check_case
     out = tmp_path / "compiled"
     compile_blueprint(suite, out)
-    monkeypatch.setenv("TESSERA_OUT", str(out))
+    monkeypatch.setenv("EVALOGY_OUT", str(out))
     check_reachable(suite)
     path = out / "records/records.json"
     records = json.loads(path.read_bytes())
@@ -195,7 +195,7 @@ def test_solver_detects_changed_compiled_evidence(derived, tmp_path, monkeypatch
     suite, _, _ = derived
     out = tmp_path / "compiled"
     compile_blueprint(suite, out)
-    monkeypatch.setenv("TESSERA_OUT", str(out))
+    monkeypatch.setenv("EVALOGY_OUT", str(out))
     check_reachable(suite)
     if mutation == "remove handbook":
         (out / "documents/documents.json").write_text("[]")
@@ -238,7 +238,7 @@ def test_tied_latest_dates_derive_a_refusal(derived, tmp_path, monkeypatch):
     check_inventory(suite.probes, *inputs)
     out = tmp_path / "compiled"
     compile_blueprint(suite, out)
-    monkeypatch.setenv("TESSERA_OUT", str(out))
+    monkeypatch.setenv("EVALOGY_OUT", str(out))
     check_reachable(suite)
 
 
@@ -288,7 +288,7 @@ def test_narrowest_rule_over_three_recorded_values(tmp_path, monkeypatch, criter
     check_inventory(blueprint.probes, *inputs)
     out = tmp_path / "compiled"
     compile_blueprint(blueprint, out)
-    monkeypatch.setenv("TESSERA_OUT", str(out))
+    monkeypatch.setenv("EVALOGY_OUT", str(out))
     check_reachable(blueprint)
     if answer is None:
         clause, = [c.claim_id for c in blueprint.claims if c.silo == "documents" and c.claim_id in probe.references]
@@ -545,7 +545,7 @@ def test_only_records_source_linking_the_name_is_a_dependency(tmp_path, monkeypa
                    "--out", org))
     success(derive(ontology, org, path_out))
     suite = Blueprint.model_validate_json(path_out.read_bytes())
-    monkeypatch.setenv("TESSERA_OUT", str(org / "raw"))
+    monkeypatch.setenv("EVALOGY_OUT", str(org / "raw"))
     check_reachable(suite)
     alder = [p for p in suite.probes if "Alder Foods" in p.question]
     assert len(alder) == 3
@@ -675,7 +675,7 @@ def test_link_solver_needs_far_record(derived, tmp_path, monkeypatch):
     compile_blueprint(suite, out)
     suite.probes = [p for p in suite.probes if p.family == LINKED]
     assert suite.probes
-    monkeypatch.setenv("TESSERA_OUT", str(out))
+    monkeypatch.setenv("EVALOGY_OUT", str(out))
     check_reachable(suite)
     path = out / "records/records.json"
     records = json.loads(path.read_bytes())
@@ -723,7 +723,7 @@ def test_two_hops_stop_before_a_cycle_or_a_third_hop(tmp_path, borea, monkeypatc
     inputs = oracle_inputs(org, borea)
     check_truth(suite.probes, *inputs)
     check_inventory(suite.probes, *inputs)
-    monkeypatch.setenv("TESSERA_OUT", str(org / "raw"))
+    monkeypatch.setenv("EVALOGY_OUT", str(org / "raw"))
     check_reachable(suite)
     probe, = [p for p in suite.probes if p.question ==
               'What is the code of the office linked to the client linked to the engagement named "Route study"?']
@@ -915,7 +915,7 @@ def test_dated_truth_inventory_and_public_evidence(dated_case, tmp_path, monkeyp
             assert sorted(row.get("probe_ids", [])) == sorted(p.probe_id for p in probes)
     out = tmp_path / "compiled"
     compile_blueprint(suite, out)
-    monkeypatch.setenv("TESSERA_OUT", str(out))
+    monkeypatch.setenv("EVALOGY_OUT", str(out))
     check_reachable(suite)
 
 
@@ -935,7 +935,7 @@ def test_dated_checks_reject_changed_inputs(dated_case, tmp_path, monkeypatch, c
     else:
         out = tmp_path / "compiled"
         compile_blueprint(suite, out)
-        monkeypatch.setenv("TESSERA_OUT", str(out))
+        monkeypatch.setenv("EVALOGY_OUT", str(out))
         docs = out / "documents/documents.json"
         docs.write_text(json.dumps([d for d in json.loads(docs.read_bytes()) if d["date"] != "2026-04-01"]))
         with pytest.raises(AssertionError):
@@ -968,7 +968,7 @@ def test_unreplaced_rule_end_requires_its_announcement(borea, tmp_path, monkeypa
             assert p.family == UNRESOLVED and "R2@end" in p.depends_on and "R2" not in p.depends_on
             assert any("no longer applies" in str(c.value) for c in suite.claims if c.claim_id in p.expected_sources)
     assert inventory["elements"]["R2@end"]["probes_by_family"] == {UNRESOLVED: 4}
-    monkeypatch.setenv("TESSERA_OUT", str(org / "raw"))
+    monkeypatch.setenv("EVALOGY_OUT", str(org / "raw"))
     check_reachable(suite)
     assert success(invoke("baselines", path))["strategies"]["rule_follower"]["failures"] == {}
 
@@ -996,7 +996,7 @@ def test_property_start_limits_linked_fields_and_names_by_date(borea, tmp_path, 
     inputs = oracle_inputs(org, borea)
     check_inventory(suite.probes, *inputs, clean["today"])
     check_truth(suite.probes, *inputs, clean["today"])
-    monkeypatch.setenv("TESSERA_OUT", str(org / "raw"))
+    monkeypatch.setenv("EVALOGY_OUT", str(org / "raw"))
     check_reachable(suite)
 
 
@@ -1020,7 +1020,7 @@ def test_permission_probes_of_the_worked_example(dated_case):
     rate = "engagement_day_rate_eur"
     denied = {p.probe_id: p for p in suite.probes if p.family == "permission_denied"}
     assert set(denied) == {f"permission_denied.consultant.{obj}.{rate}" for obj in ("E1", "E3")}
-    from tessera.evals.task import _prompt_for
+    from evalogy.evals.task import _prompt_for
 
     prompt = _prompt_for(suite, "baseline")
     assert f"Today is {suite.derivation.today}. Each question says who is asking; answer for that person. " in prompt
@@ -1066,7 +1066,7 @@ def test_permission_checks_detect_changed_inputs(dated_case, tmp_path, monkeypat
         return
     out = tmp_path / "compiled"
     compile_blueprint(suite, out)
-    monkeypatch.setenv("TESSERA_OUT", str(out))
+    monkeypatch.setenv("EVALOGY_OUT", str(out))
     if mutation == "remove clause":
         path = out / "documents/documents.json"
         docs = json.loads(path.read_bytes())
@@ -1137,7 +1137,7 @@ def test_declared_authority_reads_the_whole_record(authority_ontology, tmp_path,
     assert records.read_bytes() == (org / "raw/records/records.json").read_bytes()
     rows = json.loads(records.read_bytes())
     assert {r["source"] for r in rows if "binding" in r} == set(marks)
-    monkeypatch.setenv("TESSERA_OUT", str(compiled))
+    monkeypatch.setenv("EVALOGY_OUT", str(compiled))
     check_reachable(suite)
     mutations = {("alpha",): [[], ["alpha", "gamma"], ["gamma"]],
                  ("alpha", "beta"): [["alpha", "gamma"]]}
