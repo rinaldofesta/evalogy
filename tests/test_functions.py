@@ -174,7 +174,7 @@ def test_function_mutations_invalidate_original_probes(dated_case, mutation):
 
 @pytest.mark.parametrize(("reason", "expected"), [
     ("value_in_conflict", ["C2"]), ("value_absent", ["C2"]), ("no_allowed_asker", []),
-    ("link_not_materialised", []),
+    ("link_not_materialised", ["C2"]),
 ])
 def test_one_unavailable_input_excludes_the_whole_computation(function_case, reason, expected):
     def change(structure, governance, instances, plan):

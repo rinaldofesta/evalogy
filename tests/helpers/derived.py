@@ -18,9 +18,11 @@ from tests.helpers.ontology import (
 from evalogy.evals.task import _prompt_for
 from evalogy.mcp.actions_server import list_actions
 from evalogy.mcp.documents_server import list_documents, read_document
+from evalogy.mcp.messages_server import list_messages, read_message
 from evalogy.mcp.records_server import list_records, read_record
 from evalogy.ontology.actions import PublicAction
 from evalogy.ontology.formats import ClauseRecord, StructuredRecord
+from evalogy.ontology.public_records import MessageRow, field_unit, message_rows
 from evalogy.ontology.strategies import (
     public_sources,
     question_evidence,
@@ -65,7 +67,27 @@ def recorded_values(prop, declaration, identifier, obj, plan, day):
     return visible
 
 
-def resolve_name(name, as_of, structure, instances):
+def public_name_sources(structure, identifier, obj, plan, day):
+    identity = structure["object_types"][obj["object_type"]]
+    key = identity["key_property"]
+    naming = identity.get("naming_property", key)
+    sources = set()
+    for source, when in obj["dates"].items():
+        if when > day:
+            continue
+        if structure["sources"][source]["kind"] == "records":
+            if naming == key or source in structure["properties"][naming]["sources"]:
+                sources.add(source)
+        else:
+            elements = obj["properties"].keys() | obj.get("links", {}).keys() | plan.get(identifier, {}).keys()
+            for element in elements:
+                decl = (structure["properties"] | structure["links"])[element]
+                if source in decl["sources"] and active(decl, when):
+                    sources.add(source)
+    return sources
+
+
+def resolve_name(name, as_of, structure, instances, plan):
     matches = []
     for identifier, obj in instances.items():
         identity = structure["object_types"][obj["object_type"]]
@@ -73,8 +95,7 @@ def resolve_name(name, as_of, structure, instances):
         naming = identity.get("naming_property", key)
         if naming not in obj["properties"] or str(obj["properties"][naming]) != name:
             continue
-        sources = obj["dates"] if naming == key else structure["properties"][naming]["sources"]
-        if as_of is None or any(source in sources and when <= as_of for source, when in obj["dates"].items()):
+        if as_of is None or public_name_sources(structure, identifier, obj, plan, as_of):
             matches.append(identifier)
     assert len(matches) == 1, (name, as_of, matches)
     return matches[0]
@@ -87,7 +108,7 @@ def check_truth(probes, structure, instances, plan, governance, today="9999-12-3
         day = probe.as_of or today
         owner, name, label = question_parts(probe.question)
         types = [t.replace(" ", "_") for t in reversed(owner.split(" linked to the "))]
-        identifier = resolve_name(name, probe.as_of, structure, instances)
+        identifier = resolve_name(name, probe.as_of, structure, instances, plan)
         obj = instances[identifier]
         owner = types[0]
         assert obj["object_type"] == owner, probe.question
@@ -168,12 +189,9 @@ def expected_on(structure, instances, plan, governance, day, targets, as_of):
         obj_type = structure["object_types"][obj["object_type"]]
         naming = obj_type.get("naming_property", obj_type["key_property"])
         visible = {s for s, when in obj["dates"].items() if when <= day}
-        if naming in obj["properties"] and (as_of is None or
-                (visible if naming == obj_type["key_property"] else visible.intersection(structure["properties"][naming]["sources"]))):
+        name_sources[identifier] = public_name_sources(structure, identifier, obj, plan, day)
+        if naming in obj["properties"] and (as_of is None or name_sources[identifier]):
             names[identifier] = str(obj["properties"][naming])
-        name_sources[identifier] = visible.copy()
-        if naming != obj_type["key_property"]:
-            name_sources[identifier].intersection_update(structure["properties"][naming]["sources"])
         public_links = [k for k in obj.get("links", {}) if active(structure["links"][k], day)
                         and any(s in visible and active(structure["links"][k], obj["dates"][s]) for s in structure["links"][k]["sources"])]
         ends = Counter(structure["links"][k]["to_type"] for k in public_links)
@@ -244,7 +262,7 @@ def expected_on(structure, instances, plan, governance, day, targets, as_of):
                 value = oracle_value(owner, prop, values, row["dates"], {k: r for k, r in rules.items() if active(r, day)},
                                      plan[identifier][prop])
                 require([identifier], label, UNRESOLVED if value is None else RESOLVED)
-            elif len(declaration["sources"]) == 1 and structure["sources"][declaration["sources"][0]]["kind"] == "records":
+            elif len(declaration["sources"]) == 1 and structure["sources"][declaration["sources"][0]]["kind"] != "documents":
                 if not values:
                     require([identifier], label, ABSENT)
                     continue
@@ -265,7 +283,7 @@ def check_inventory(probes, structure, instances, plan, governance, today="9999-
     for prop in targets:
         declaration = structure["properties"][prop]
         changes = set(declaration.get("period", {}).values())
-        if sum(structure["sources"][s]["kind"] == "records" for s in declaration["sources"]) >= 2:
+        if sum(structure["sources"][s]["kind"] != "documents" for s in declaration["sources"]) >= 2:
             for rule in rules.values():
                 if (rule.get("period", {}).get("end", "~") > first
                         and rule["scope"] in ("all", {"property": prop}, {"object_type": declaration["owner"]})):
@@ -294,15 +312,13 @@ def check_inventory(probes, structure, instances, plan, governance, today="9999-
     return set(observed)
 
 
-def structure_dependencies(probe, structure, instances):
+def structure_dependencies(probe, structure, instances, plan):
     family, start, *path, prop = probe.probe_id.split(".")
     current = instances[start]
     owner = current["object_type"]
     identity = structure["object_types"][owner]
     naming = identity.get("naming_property", identity["key_property"])
-    names = set(current["dates"])
-    if naming != identity["key_property"]:
-        names.intersection_update(structure["properties"][naming]["sources"])
+    names = public_name_sources(structure, start, current, plan, "9999")
     dependencies = {owner, naming, prop}
     if len(names) == 1:
         dependencies.update(names)
@@ -315,7 +331,7 @@ def structure_dependencies(probe, structure, instances):
     if family != ABSENT or source in current["dates"]:
         dependencies.add(source)
     if family == JOIN or (family == ABSENT and source not in names):
-        dependencies.add(min(names))
+        dependencies.add(min(names, key=lambda s: (structure["sources"][s]["kind"] != "records", s)))
     return dependencies
 
 
@@ -324,14 +340,16 @@ def check_reachable(suite):
     prompt = _prompt_for(suite, "baseline")
     sources = public_sources(prompt)
     today = date.fromisoformat(re.search(r"Today is ([0-9-]+)\.", prompt)[1])
-    records = [StructuredRecord.model_validate_json(read_record(i)) for source in sources["structured records"]
+    records = [StructuredRecord.model_validate_json(read_record(i)) for source in sources.get("structured records", [])
                for i in json.loads(list_records(source))]
     documents = [ClauseRecord.model_validate_json(read_document(i)) for source in sources.get("documents", [])
                  for i in json.loads(list_documents(source))]
+    posts = [ClauseRecord.model_validate_json(read_message(i)) for source in sources.get("messages", [])
+             for i in json.loads(list_messages(source))]
     catalogue = [PublicAction.model_validate(row) for row in json.loads(list_actions())] if "list_actions" in prompt else []
     for probe in suite.probes:
         try:
-            evidence = question_evidence(probe.question, records, documents, today=today, catalogue=catalogue)
+            evidence = question_evidence(probe.question, records, documents, posts=posts, today=today, catalogue=catalogue)
             if request := evidence.request:
                 assert probe.references == probe.expected_sources == request.evidence
                 if request.perform("rule_follower"):
@@ -347,6 +365,8 @@ def check_reachable(suite):
         day = evidence.day.isoformat()
         visible = [r for r in records if r.date.isoformat() <= day]
         named = sorted((r for r in visible if name in map(str, r.fields.values())), key=lambda r: r.source)
+        public = message_rows([m for m in posts if m.date.isoformat() <= day], visible)
+        named.extend(r for r in public if r.name == name)
         assert named, probe.question
         check_outcome(probe, value)
         if probe.family == "function_result":
@@ -376,18 +396,22 @@ def check_reachable(suite):
         if not evidence.rows:
             assert probe.family == ABSENT and not probe.references, probe.question
             opened = {f"{r.id}#{field}": v for r in visible for field, v in r.fields.items()}
+            opened.update({u: row.name for row in public for u in row.units.values()})
             assert probe.expected_sources and all(u in opened for u in probe.expected_sources)
             assert any(str(opened[u]) == name for u in probe.expected_sources)
             verified.add(probe.probe_id)
             continue
-        units = {f"{r.id}#{evidence.field}" for r in evidence.rows.values()} | set(evidence.link_units)
+        units = {field_unit(r, evidence.field) for r in evidence.rows.values()} | set(evidence.link_units)
         if probe.family == FAMILY:
             row, = evidence.rows.values()
             assert row in named, probe.question
         if probe.family == JOIN:
             row = named[0]
-            field, = [k for k, v in row.fields.items() if str(v) == name]
-            units.add(f"{row.id}#{field}")
+            if isinstance(row, MessageRow):
+                units.add(min(row.units.values()))
+            else:
+                field, = [k for k, v in row.fields.items() if str(v) == name]
+                units.add(field_unit(row, field))
         units.update(clauses)
         assert sorted(probe.references) == sorted(probe.expected_sources) == sorted(units)
         verified.add(probe.probe_id)

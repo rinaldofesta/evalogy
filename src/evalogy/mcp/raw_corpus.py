@@ -11,7 +11,7 @@ from evalogy.ontology.formats import RawRecord
 from evalogy.paths import contained_target
 
 
-def read_corpus(silo: Literal["records", "documents", "actions"]) -> bytes:
+def read_corpus(silo: Literal["records", "documents", "messages", "actions"]) -> bytes:
     out = Path(os.environ["EVALOGY_OUT"])
     root = out.parent.resolve() / out.name
     try:

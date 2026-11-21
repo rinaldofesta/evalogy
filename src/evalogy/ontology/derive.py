@@ -58,7 +58,7 @@ from .inventory import (
 )
 from .structure import Lookup, Ontology, in_force_on
 
-DERIVER_VERSION = "13"
+DERIVER_VERSION = "14"
 
 
 class OrganisationDigests(Artifact):
@@ -96,7 +96,7 @@ def _verified_files(directory: Path, ontology: Ontology) -> tuple[dict[str, byte
             raise ValueError(f"missing {name} in receipt: regenerate the organisation")
         names.append(name)
     documents = "raw/documents/documents.json"
-    for name in (documents, "private/conflict-plan.json"):
+    for name in (documents, "raw/messages/messages.json", "private/conflict-plan.json"):
         path = directory / name
         if name in receipt.digests or path.exists() or path.is_symlink():
             names.append(name)
@@ -171,6 +171,7 @@ def _structure_probe(
 ) -> Probe | None:
     units = path_units.copy()
     factors = None
+    name_unit = min(names.values(), key=lambda c: (c.silo != "records", c.source or "", c.claim_id))
     if path_units:
         if value is None:
             return None
@@ -179,13 +180,13 @@ def _structure_probe(
     elif value is None:
         family = ABSENT_VALUE
         factors = {"hops": 0}
-        units.append(names.get(source, names[min(names)]).claim_id)
+        units.append(names.get(source, name_unit).claim_id)
         if source in keys and source not in names:
             units.append(keys[source].claim_id)
     elif source not in names:
         family = JOIN_ACROSS_SOURCES
         factors = {"sources": 2}
-        units.append(names[min(names)].claim_id)
+        units.append(name_unit.claim_id)
     else:
         family = LOOKUP_NO_LINK
     if value is not None:
@@ -204,7 +205,7 @@ def _structure_probe(
 
 def _action_probes(
     ontology: Ontology, identifier: str, obj: CleanInstance, subject: str, day: date,
-    properties: dict[str, dict[str, Claim]], action_clauses: dict[str, list[str]],
+    properties: dict[str, dict[str, Claim]], name_fields: dict[str, Claim], action_clauses: dict[str, list[str]],
 ) -> Iterator[Probe]:
     governance = ontology.governance
     if governance is None:
@@ -226,8 +227,8 @@ def _action_probes(
             if family != ACTION_REFUSED_ROLE:
                 units.extend([fields[source].claim_id, pre])
                 deps.update([source, condition.property])
-                if len(properties[naming]) == 1:
-                    deps.update(properties[naming])
+                if len(name_fields) == 1:
+                    deps.update(name_fields)
             if family != ACTION_REFUSED_PRECONDITION:
                 units.append(roles_unit)
             act = family == ACTION_PERFORMED
@@ -251,12 +252,12 @@ def derive_with_inventory(ontology: Ontology, directory: Path) -> tuple[Blueprin
     salt = json.loads(files["private/salt.json"])
     if not isinstance(salt, str) or not re.fullmatch(r"[0-9a-f]{64}", salt):
         raise ValueError("private/salt.json: expected a 256-bit hexadecimal salt")
-    records, documents, manifest = project_organisation(ontology, clean, plan, salt)
-    if raw_files(records, documents, clean.today) != {path: data for path, data in files.items() if path.startswith("raw/")}:
+    records, documents, messages, manifest = project_organisation(ontology, clean, plan, salt)
+    if raw_files(records, documents, messages, clean.today) != {path: data for path, data in files.items() if path.startswith("raw/")}:
         raise ValueError("raw data is not what the clean instances and the conflict plan generate")
     if files["private/manifest.json"] != canonical_bytes(manifest.model_dump(mode="json", exclude_none=True)):
         raise ValueError("manifest differs from the generated lineage")
-    if not records:
+    if not records and not messages:
         raise ValueError("organisation has no raw records to derive a suite from")
     claims = [
         Claim(claim_id=f"{record.id}#{field}", subject=record.id, predicate=field, value=value,
@@ -266,9 +267,10 @@ def derive_with_inventory(ontology: Ontology, directory: Path) -> tuple[Blueprin
     ]
     claims.extend(
         Claim(claim_id=f"{doc.id}#{n}", subject=doc.id, predicate=str(n), value=clause,
-              silo="documents", source=doc.source, asserted_at=doc.date.isoformat(),
+              silo=silo, binding=True if doc.binding else None, source=doc.source, asserted_at=doc.date.isoformat(),
               render=Render(as_=RenderAs.prose, template="{value}"))
-        for doc in documents for n, clause in enumerate(doc.clauses, 1)
+        for silo, corpus in (("documents", documents), ("messages", [m.record for m in messages]))
+        for doc in corpus for n, clause in enumerate(doc.clauses, 1)
     )
     for name, action in sorted(ontology.actions.items()):
         owner = structure.object_types[action.owner]
@@ -280,8 +282,12 @@ def derive_with_inventory(ontology: Ontology, directory: Path) -> tuple[Blueprin
         claims.append(Claim(claim_id=f"action.{name}", subject=name, predicate=action.owner, value=catalogue.model_dump(),
                             silo="actions", render=Render(as_=RenderAs.field)))
     by_unit = {claim.claim_id: claim for claim in claims}
+    for message in messages:
+        unit = message.record.id + "#1"
+        by_unit[unit] = by_unit[unit].model_copy(update={"value": message.value})
     probes = []
     skipped = 0
+    clean = clean.materialised(structure, plan)
     first_record = clean.first_record_day()
     for as_of, targets in probe_days(ontology, clean):
         day = as_of or clean.today
@@ -309,23 +315,29 @@ def _probes_on(ontology: Ontology, original: CleanInstances, clean: CleanInstanc
             if entry.element in ontology.actions:
                 action_clauses.setdefault(entry.element, []).append(entry.evidence_unit)
     evidence: dict[str, dict[str, dict[str, Claim]]] = {}
+    name_evidence: dict[str, dict[str, Claim]] = {}
     field_units: dict[FieldRead, str] = {}
     for entry in lineage:
         if entry.clean_record is None or (entry.element not in structure.properties and entry.element not in structure.links):
             continue
         claim = by_unit.get(entry.evidence_unit)
-        if claim is None or claim.silo != "records" or claim.source is None:
+        if claim is None or claim.silo not in ("records", "messages") or claim.source is None:
             raise ValueError(f"missing field for {entry.evidence_unit}")
         if (claim.asserted_at or "") > cutoff:
             continue
         if ontology.behaviour and claim.value is not None:
             field_units[entry.clean_record, entry.element, claim.source, claim.value] = entry.evidence_unit
+        naming = structure.object_types[clean.instances[entry.clean_record].object_type].naming_property
+        if entry.element == naming or claim.silo == "messages":
+            witnesses = name_evidence.setdefault(entry.clean_record, {})
+            if claim.source not in witnesses or claim.claim_id < witnesses[claim.source].claim_id:
+                witnesses[claim.source] = claim
         fields = evidence.setdefault(entry.clean_record, {}).setdefault(entry.element, {})
         previous = fields.get(claim.source)
         if previous is None or (claim.asserted_at or "") > (previous.asserted_at or ""):
             fields[claim.source] = claim
     names = Counter(str(name) for key, obj in clean.instances.items()
-                    if (as_of is None or structure.object_types[obj.object_type].naming_property in evidence.get(key, {}))
+                    if (as_of is None or key in name_evidence)
                     if (name := obj.properties.get(structure.object_types[obj.object_type].naming_property)) is not None)
 
     probes: list[Probe] = []
@@ -340,14 +352,14 @@ def _probes_on(ontology: Ontology, original: CleanInstances, clean: CleanInstanc
             skipped += 1
             continue
         properties = evidence.get(identifier, {})
-        if naming not in properties:
+        name_fields = name_evidence.get(identifier, {})
+        if not name_fields:
             continue
-        name_fields = properties[naming]
         quoted_name = json.dumps(str(name), ensure_ascii=False)
         subject = f"{owner.replace('_', ' ')} named {quoted_name}"
 
         if as_of is None and ontology.actions:
-            probes.extend(_action_probes(ontology, identifier, obj, subject, day, properties, action_clauses))
+            probes.extend(_action_probes(ontology, identifier, obj, subject, day, properties, name_fields, action_clauses))
 
         functions = ontology.behaviour.functions if ontology.behaviour else {}
         for func_id, function in sorted(functions.items()):
@@ -414,11 +426,11 @@ def _probes_on(ontology: Ontology, original: CleanInstances, clean: CleanInstanc
                         continue
                     probe = _conflict_probe(ontology, identifier, prop, naming, question, fields, clauses, day, first_record)
                 else:
-                    if len(declaration.sources) != 1 or structure.sources[declaration.sources[0]].kind != "records":
+                    if len(declaration.sources) != 1 or structure.sources[declaration.sources[0]].kind == "documents":
                         continue
                     source, = declaration.sources
                     candidate = _structure_probe(prefix, prop, question, source, fields[source].value if source in fields else None,
-                                                 fields, path_units, path_deps, name_fields, properties[obj_type.key_property])
+                                                 fields, path_units, path_deps, name_fields, properties.get(obj_type.key_property, {}))
                     if candidate is None:
                         continue
                     probe = candidate

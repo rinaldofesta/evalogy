@@ -101,8 +101,8 @@ def _exclusion(structure: Structure, prop: str, unique: bool, name_sources: set[
     if not conflict:
         if not has_value and len(sources) > 1:
             return "absent_multiple_sources"
-        if any(structure.sources[s].kind != "records" for s in sources):
-            return "source_not_materialised_as_records"
+        if any(structure.sources[s].kind == "documents" for s in sources):
+            return "source_not_materialised"
         if len(sources) > 1:
             return "source_has_no_record" if len(present) < 2 else "sources_agree"
     return None
@@ -127,6 +127,7 @@ def coverage_inventory(ontology: Ontology, clean: CleanInstances, plan: Conflict
         for kind, members in (("role", governance.roles.keys()), ("permission", governance.permissions.keys())):
             for member in members:
                 elements[member] = ElementCoverage(kind=kind, probe_ids=[])
+    clean = clean.materialised(structure, plan)
     has_periods = ontology.has_periods()
     first_record = clean.first_record_day()
     for _, element_id, definition in ontology.elements():
@@ -195,18 +196,17 @@ def coverage_inventory(ontology: Ontology, clean: CleanInstances, plan: Conflict
     for as_of, targets in schedule:
         day = as_of or clean.today
         visible = visible_instances(structure, clean, day)
-        names = Counter(str(obj.properties[naming]) for obj in visible.instances.values()
+        public_names = {i: obj.name_sources(structure) for i, obj in visible.instances.items()}
+        names = Counter(str(obj.properties[naming]) for i, obj in visible.instances.items()
                         if (naming := structure.object_types[obj.object_type].naming_property) in obj.properties
-                        and (as_of is None or (naming == structure.object_types[obj.object_type].key_property and obj.dates)
-                             or set(structure.properties[naming].sources).intersection(obj.dates)))
+                        and (as_of is None or public_names[i]))
         for identifier, obj in sorted(visible.instances.items()):
             owner = structure.object_types[obj.object_type]
             naming = owner.naming_property
             name = obj.properties.get(naming)
             unique = name is not None and names[str(name)] <= 1
-            name_sources = set(obj.dates)
-            if naming != owner.key_property:
-                name_sources.intersection_update(structure.properties[naming].sources)
+            name_sources = public_names[identifier]
+            first_name = min(name_sources, key=lambda s: (structure.sources[s].kind != "records", s), default="")
             conflicts = plan.conflicts.get(identifier, {}) if plan else {}
             reasons: dict[str, set[Reason]] = defaultdict(set)
             for func_id, function in sorted(functions.items()):
@@ -239,7 +239,9 @@ def coverage_inventory(ontology: Ontology, clean: CleanInstances, plan: Conflict
             for prop, declaration in sorted(structure.properties.items()):
                 if declaration.owner != obj.object_type or prop not in targets:
                     continue
-                declared = set(obj.dates if prop == owner.key_property else declaration.sources)
+                declared = set(declaration.sources)
+                if prop == owner.key_property:
+                    declared = {s for s in obj.dates if structure.sources[s].kind == "records" or s in declared}
                 recorded = declared.intersection(obj.dates)
                 present = {s for s in recorded if in_force_on(declaration.period, obj.dates[s])}
                 all_values = conflicts.get(prop, {})
@@ -295,8 +297,8 @@ def coverage_inventory(ontology: Ontology, clean: CleanInstances, plan: Conflict
                 if absent:
                     sources = recorded
                 for source in declared - sources if all_values else ():
-                    reasons[source].add("source_has_no_record" if structure.sources[source].kind == "records"
-                                        else "source_not_materialised_as_records")
+                    reasons[source].add("source_has_no_record" if structure.sources[source].kind != "documents"
+                                        else "source_not_materialised")
                 retired = bool(declaration.period and declaration.period.end and declaration.period.end <= day)
                 reason = _exclusion(structure, prop, unique, name_sources, day, first_record, recorded, present,
                                     conflict, bool(all_values) or prop in obj.properties)
@@ -320,10 +322,10 @@ def coverage_inventory(ontology: Ontology, clean: CleanInstances, plan: Conflict
                 elif absent:
                     family = ABSENT_VALUE
                     source, = declared
-                    dependencies.add(source if source in name_sources else min(name_sources))
+                    dependencies.add(source if source in name_sources else first_name)
                 elif not values and declared.isdisjoint(name_sources):
                     family = JOIN_ACROSS_SOURCES
-                    dependencies.add(min(name_sources))
+                    dependencies.add(first_name)
                 winner = None
                 if conflict and not retired:
                     latest = max(obj.dates[s] for s in values)
@@ -385,8 +387,8 @@ def coverage_inventory(ontology: Ontology, clean: CleanInstances, plan: Conflict
         covered = covered_by[element]
         row.eligible = len(covered | excluded_by[element].keys())
         for instance, why in excluded_by[element].items():
-            if instance not in covered or row.kind == "function":
-                for reason in sorted(why):
+            for reason in sorted(why):
+                if instance not in covered or row.kind == "function" or (row.kind == "property" and reason == "sources_agree"):
                     row.excluded.setdefault(reason, []).append(instance)
     if governance:
         restricted = dict.fromkeys(governance.roles, False)

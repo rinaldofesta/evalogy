@@ -179,18 +179,13 @@ def test_overlap_counts_each_failed_attempt_once(stored_run):
 
 
 @pytest.mark.parametrize(("agent", "failed", "losses"), [
-    ("most_recent", {"c-2.client_payment_terms_days", "c-1.client_billing_contact", "c-2.client_billing_contact"},
+    ("most_recent", {"c-2.client_payment_terms_days", "c-1.client_billing_contact", "c-2.client_billing_contact", "c-5.engagement_status"},
      {"R1": 1, "client_billing_contact": 2, "R2": 0}),
-    ("never_refuse", {"c-1.client_billing_contact", "c-2.client_billing_contact"}, {"client_billing_contact": 2, "R1": 0}),
-    ("no_document", {"c-1.client_payment_terms_days", "c-2.client_payment_terms_days",
-                     "c-4.engagement_day_rate_eur", "c-5.engagement_day_rate_eur"}, {"R1": 2, "R2": 2, "client_billing_contact": 0}),
+    ("never_refuse", {"c-1.client_billing_contact", "c-2.client_billing_contact", "c-5.engagement_status"}, {"client_billing_contact": 2, "R1": 0}),
+    ("no_document", {"c-2.client_payment_terms_days",
+                     "c-4.engagement_day_rate_eur", "c-6.engagement_day_rate_eur"}, {"R1": 1, "R2": 2, "client_billing_contact": 0}),
 ])
 def test_single_fault_attribution(stored_run, agent, failed, losses):
-    """Seed 10 has two ERP-first conflicts (one older ERP), two recency wins and two unresolved contacts.
-
-    Newest fails on the older winner and both unresolved contacts. Never refusing fails only on the contacts.
-    Omitting document reads loses every resolved conflict on evidence alone. An unrelated removal loses none.
-    """
     run, log, _ = stored_run(agent, seed=10)
     failures = [s for s in log.samples if not next(iter(s.scores.values())).metadata["passed"]]
     assert {s.id.split(".", 1)[1] for s in failures} == failed

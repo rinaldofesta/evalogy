@@ -12,7 +12,7 @@ from .actions import PublicAction
 from .formats import ClauseRecord, StructuredRecord
 from .function_questions import function_parts, public_function
 from .instances import Value
-from .public_records import joined_rows, named_rows
+from .public_records import field_unit, joined_rows, message_rows, named_rows
 
 
 def public_sources(prompt: str) -> dict[str, list[str]]:
@@ -85,8 +85,8 @@ def _requested_action(label: str, owner: str, name: str, asker: str | None, reco
     declaration = next((a for a in catalogue if a.action == action and a.object_type.replace("_", " ") == owner), None)
     if declaration is None:
         raise ValueError(f"undeclared public action {label!r} on {owner!r}")
-    keys = {key for r in records if (key := r.fields.get(declaration.key_field)) is not None
-            and name in map(str, r.fields.values())}
+    keys = {key for r in named_rows(owner.replace(" ", "_"), name, records)
+            if (key := r.fields.get(declaration.key_field)) is not None}
     if len(keys) != 1:
         raise ValueError(f"cannot identify one public key for {name!r}")
     key = keys.pop()
@@ -113,7 +113,7 @@ def _requested_action(label: str, owner: str, name: str, asker: str | None, reco
         raise ValueError(f"expected one public precondition value for {name!r}")
     value = recorded.pop()
     holds = str(value) in values if isinstance(value, str) else any(json.loads(v) == value for v in values)
-    evidence = [f"{latest[min(latest)].id}#{field}", pre] if permitted else [roles]
+    evidence = [field_unit(latest[min(latest)], field), pre] if permitted else [roles]
     if permitted and holds:
         evidence.append(roles)
     return RequestedAction(ActionCall(action=action, object_key=key), permitted, holds, evidence)
@@ -171,7 +171,7 @@ def _follow_link(owner: str, named: list[StructuredRecord], target: str, records
             if target_key not in columns and not any(next_field in r.fields for r in found):
                 continue
             source = min(origins, key=lambda r: r.source)
-            candidates.append((found, f"{source.id}#{field}"))
+            candidates.append((found, field_unit(source, field)))
         if field == target:
             break
     if len(candidates) != 1:
@@ -180,9 +180,10 @@ def _follow_link(owner: str, named: list[StructuredRecord], target: str, records
 
 
 def question_evidence(question: str, records: list[StructuredRecord], documents: list[ClauseRecord],
-                      *, today: date | None = None, catalogue: list[PublicAction] | None = None) -> Evidence:
+                      *, posts: list[ClauseRecord] | None = None, today: date | None = None, catalogue: list[PublicAction] | None = None) -> Evidence:
     day = question_date(question) or today or date.max
     records = [r for r in records if r.date <= day]
+    records.extend(message_rows([m for m in posts or [] if m.date <= day], records))
     documents = sorted((d for d in documents if d.date <= day), key=lambda d: (d.date, d.id))
     asker = _ASKER.match(question)
     clauses = {f"{d.id}#{n}": text for d in documents for n, text in enumerate(d.clauses, 1)}

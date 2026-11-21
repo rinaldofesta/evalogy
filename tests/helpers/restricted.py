@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 
 from inspect_ai.log import EvalSample, write_eval_log
-from inspect_ai.model import ChatMessageAssistant, ModelOutput
+from inspect_ai.model import ModelOutput
 from tests.helpers.cli import cli, success
 from tests.helpers.eval_log import _eval_log
 from tests.helpers.ontology import BOREA
@@ -38,13 +38,11 @@ def build_stored_run(tmp_path, home, agent="intermittent", seed=None, handwritte
     suite = Blueprint.model_validate_json(suite_file.read_bytes())
     artifacts = build_artifacts(suite)
     actions = [ActionTargets.model_validate(row) for row in artifacts["plugins"].get("actions", [])]
-    records, documents, messages = public_reads(_prompt_for(suite, "baseline"), artifacts["plugins"])
+    records, documents, posts, messages = public_reads(_prompt_for(suite, "baseline"), artifacts["plugins"])
     catalogue = read_actions(actions, messages)
     if agent == "no_document":
-        for index, message in enumerate(messages):
-            if isinstance(message, ChatMessageAssistant) and message.tool_calls[0].function == "list_documents":
-                messages = messages[:index]
-                break
+        messages = [item for call, reply in zip(messages[::2], messages[1::2], strict=True)
+                    if call.tool_calls[0].function not in ("list_documents", "read_document") for item in (call, reply)]
     if handwritten:
         suite.derivation = None
         for p in suite.probes:
@@ -62,7 +60,7 @@ def build_stored_run(tmp_path, home, agent="intermittent", seed=None, handwritte
     samples = []
     for sample in blueprint_to_dataset(suite):
         meta = ProbeMeta(**sample.metadata)
-        evidence = question_evidence(sample.input, records, documents, catalogue=catalogue)
+        evidence = question_evidence(sample.input, records, documents, posts=posts, catalogue=catalogue)
         submission, attempt = strategy_attempt(strategy, evidence, messages, actions)
         for epoch in (1, 2):
             answer = submission

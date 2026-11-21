@@ -364,8 +364,8 @@ class Governance(Artifact):
                     location_source = f"{location}.criterion.{i}"
                     if identifier not in structure.sources:
                         raise ValueError(f"{location_source}: undeclared source {identifier!r}")
-                    if structure.sources[identifier].kind != "records":
-                        raise ValueError(f"{location_source}: {identifier!r} must be of kind records")
+                    if structure.sources[identifier].kind == "documents":
+                        raise ValueError(f"{location_source}: {identifier!r} must be of kind records or messages")
                     if isinstance(scope, PropertyScope) and identifier not in structure.properties[scope.property].sources:
                         raise ValueError(f"{location_source}: {identifier!r} does not record {scope.property!r}")
                     if identifier in seen:

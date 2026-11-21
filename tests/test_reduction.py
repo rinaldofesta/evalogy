@@ -58,10 +58,10 @@ def test_restrict_requires_dependencies(derived):
         restrict_suite(suite, frozenset())
 
 
-def test_restriction_property(check_case):
+def test_restriction_property(check_case, request):
     suite, org = check_case
-    structure, instances, _, _ = oracle_inputs(org)
-    expected = {p.probe_id: structure_dependencies(p, structure, instances)
+    structure, instances, plan, _ = oracle_inputs(org)
+    expected = {p.probe_id: structure_dependencies(p, structure, instances, plan)
                 for p in suite.probes if p.family in (LINKED, JOIN, ABSENT)}
     ontology = load_ontology(BOREA / "ontology")
     for name in removable_elements(ontology):
@@ -72,7 +72,7 @@ def test_restriction_property(check_case):
         }
         if name == "engagement_client":
             assert restrict_suite(suite, reduced.coverage) == [p for p in suite.probes if p.family != LINKED]
-            assert any(p.family == LINKED for p in suite.probes)
+            assert any(p.family == LINKED for p in suite.probes) == (request.node.callspec.params["check_case"] != 22)
         assert restrict_suite(suite, reduced.coverage) == [
             p for p in suite.probes if reduced.removed_elements.isdisjoint(p.depends_on)
         ]

@@ -39,7 +39,7 @@ def test_worked_example(derived, organisation, tmp_path):
     suite, path, result = derived
     org, digests = organisation
     encoded = json.dumps(json.loads(path.read_bytes())["probes"], sort_keys=True, separators=(",", ":")) + "\n"
-    assert hashlib.sha256(encoded.encode()).hexdigest() == "331b83974b1ca61d98b155dbc7483e37d94adf81c49eb855c567eb7bd689a230"
+    assert hashlib.sha256(encoded.encode()).hexdigest() == "c08bc222febcda09264b408b55e1bbd7f03477e9356677455f5fc90df8853025"
     lookups = [p for p in suite.probes if p.family == FAMILY]
     assert {(p.question, p.expected_answer) for p in lookups} == {
         ('What is the account owner of the client named "Alder Foods"?', "M. Rossi"),
@@ -60,7 +60,7 @@ def test_worked_example(derived, organisation, tmp_path):
                and "difficulty_factors" not in p.model_dump() for p in lookups)
     assert suite.derivation.organisation_digest == digests["organisation"]
     assert suite.derivation.ontology_digest == success(invoke("validate", BOREA / "ontology"))["digest"]
-    assert suite.derivation.deriver_version == "13"
+    assert suite.derivation.deriver_version == "14"
     assert suite.derivation.today == "2026-09-01"
     assert result == {"ok": True, "digest": hashlib.sha256(path.read_bytes()).hexdigest(),
                       "counts": {FAMILY: 2, RESOLVED: 3, UNRESOLVED: 1, LINKED: 3, JOIN: 3, ABSENT: 4}, "skipped_objects": 0,
@@ -85,7 +85,8 @@ def test_worked_example(derived, organisation, tmp_path):
     records = json.loads((org / "raw/records/records.json").read_bytes())
     documents = json.loads((org / "raw/documents/documents.json").read_bytes())
     assert (out / "documents/documents.json").read_bytes() == (org / "raw/documents/documents.json").read_bytes()
-    clause_ids = {f"{doc['id']}#{n}" for doc in documents for n in range(1, len(doc["clauses"]) + 1)}
+    clause_ids = {f"{doc['id']}#{n}" for doc in documents + json.loads((org / "raw/messages/messages.json").read_bytes())
+                  for n in range(1, len(doc["clauses"]) + 1)}
     assert set(entries) == clause_ids | {f"{r['id']}#{field}" for r in records for field in r["fields"]}
 
     doc, = documents
@@ -151,6 +152,9 @@ def test_every_borea_probe_passes_all_three_checks(dated_case, monkeypatch):
     assert check_truth(suite.probes, *inputs, today) == expected
     assert check_inventory(suite.probes, *inputs, today) == expected
     assert check_reachable(suite) == expected
+    chat = {c.claim_id for c in suite.claims if c.source == "chat"}
+    coverage = reduce_ontology(load_ontology(DATED_BOREA / "ontology"), "chat").coverage
+    assert restrict_suite(suite, coverage) == [p for p in suite.probes if chat.isdisjoint(p.expected_sources)]
 
 
 def test_inventory_detects_a_missing_property(check_case):
@@ -590,7 +594,7 @@ def test_borea_uncovered_status_and_discrimination(derived):
     inventory = derived[2]["inventory"]
     assert inventory["elements"]["engagement_status"] == {
         "kind": "property", "eligible": 3, "probes_by_family": {},
-        "excluded": {"source_not_materialised_as_records": ["E1", "E2", "E3"]},
+        "excluded": {"source_has_no_record": ["E1", "E2"], "sources_agree": ["E3"]},
     }
     assert inventory["elements"]["client_payment_terms_days"]["excluded"] == {
         "sources_agree": ["C2"], "absent_multiple_sources": ["C3"],
@@ -905,7 +909,8 @@ def test_boundary_days_of_the_worked_example(dated_case):
             assert (p.family, p.conflict_type, p.expected_behavior) == ("retired_property", "void", "refuse")
             assert p.distractor_values == (["5"] if obj == "E1" else [])
             assert p.answer_contract.value_type == "percent" and p.difficulty_factors == {"validity": 1}
-            assert set(p.depends_on) == {"crm", "handbook", "engagement", "engagement_title", discount, discount + "@end"}
+            name_sources = set() if obj == "E3" else {"crm"}
+            assert set(p.depends_on) == {"handbook", "engagement", "engagement_title", discount, discount + "@end"} | name_sources
             clause, = p.expected_sources
             assert "retired from 2026-04-01" in claims[clause].value
     for element, row in inventory["elements"].items():

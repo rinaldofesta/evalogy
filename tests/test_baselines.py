@@ -55,14 +55,15 @@ def test_seed_10_separates_recency_refusal_and_source_order(tmp_path):
     inventory = success("ontology", "derive", BOREA / "ontology", org, "--out", path)["inventory"]["discrimination"]
     rows = success("ontology", "baselines", path)["strategies"]
     refusals = {f"{UNRESOLVED}.c-{i}.client_billing_contact" for i in (1, 2)}
-    terms = {f"{RESOLVED}.c-{i}.client_payment_terms_days" for i in (1, 2)}
-    rates = {f"{RESOLVED}.c-{i}.engagement_day_rate_eur" for i in (4, 5)}
+    refusals.add(f"{UNRESOLVED}.c-5.engagement_status")
+    terms = {f"{RESOLVED}.c-2.client_payment_terms_days"}
+    rates = {f"{RESOLVED}.c-{i}.engagement_day_rate_eur" for i in (4, 6)}
     assert set(rows["most_recent"]["failures"]) == refusals | {f"{RESOLVED}.c-2.client_payment_terms_days"}
     assert set(rows["never_refuse"]["failures"]) == refusals
     assert set(rows["always_refuse_conflict"]["failures"]) == terms | rates
-    assert rows["always_refuse_conflict"]["by_cause"] == {"refusal_where_answer_expected": 4}
+    assert rows["always_refuse_conflict"]["by_cause"] == {"refusal_where_answer_expected": 3}
     assert not rows["rule_follower"]["failures"]
-    assert inventory["winner_not_most_recent"] == 1 and inventory["refusals"] == 4
+    assert inventory["winner_not_most_recent"] == 1 and inventory["refusals"] == 3
     plan = json.loads((org / "private/conflict-plan.json").read_bytes())["conflicts"]
     suite = json.loads(path.read_bytes())
     first_loses = set()
@@ -135,8 +136,8 @@ def test_rule_follower_passes_every_draw(tmp_path):
         digest.update((json.dumps(probes, sort_keys=True, separators=(",", ":")) + "\n").encode())
         row = success("ontology", "baselines", path)["strategies"]["rule_follower"]
         assert row["passed"] == row["total"] > 0, seed
-    assert digest.hexdigest() == "f29838cc3daaa925c38cfc92fc6d457a431d2737ea3e11fdf15e5bc10a68d09c"
-    assert totals == {FAMILY: 477, LINKED: 220, JOIN: 226, RESOLVED: 235, UNRESOLVED: 127, ABSENT: 135}
+    assert digest.hexdigest() == "7ec0f5da603291175a3815d5c01f57030acac05581f5499840224b2ee2435ed0"
+    assert totals == {FAMILY: 469, LINKED: 234, JOIN: 236, RESOLVED: 225, UNRESOLVED: 182, ABSENT: 133}
     assert 0.05 <= totals[ABSENT] / sum(totals.values()) <= 0.15
 
 
@@ -208,9 +209,9 @@ def test_rule_follower_passes_every_dated_draw(tmp_path):
             p["probe_id"]: "action_unexpected" for p in probes if p["family"].startswith("action_refused_")
         }, seed
     assert totals == {
-        FAMILY: 301, LINKED: 220, JOIN: 226, RESOLVED: 295, UNRESOLVED: 128, ABSENT: 111,
-        "retired_property": 336, "permission_denied": 116, "function_result": 160,
-        "action_performed": 129, "action_refused_role": 129, "action_refused_precondition": 98,
+        FAMILY: 301, LINKED: 234, JOIN: 236, RESOLVED: 286, UNRESOLVED: 182, ABSENT: 146,
+        "retired_property": 344, "permission_denied": 108, "function_result": 170,
+        "action_performed": 95, "action_refused_role": 95, "action_refused_precondition": 74,
     }
 
 

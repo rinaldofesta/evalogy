@@ -21,7 +21,7 @@ def oracle_function(function, structure, instances, plan, identifier, day, gover
         return (period.get("start", "") <= day < period.get("end", "~")
                 and any(period.get("start", "") <= when < period.get("end", "~") and when <= day
                         for source, when in dates.items() if source in element["sources"]
-                        and structure["sources"][source]["kind"] == "records"))
+                        and structure["sources"][source]["kind"] != "documents"))
 
     read = set()
 

@@ -24,7 +24,7 @@ from evalogy.ontology.strategies import (
 )
 from evalogy.orgs import validate_derived_run
 
-EVIDENCE = ("Reading a document credits its clauses as consulted. This shows the agent opened the evidence. "
+EVIDENCE = ("Reading a document or message credits its clauses as consulted. This shows the agent opened the evidence. "
             "Whether it applied a clause is a separate question. The read_all_apply_none score measures how far "
             "opening everything and taking the first source goes on this suite.")
 
@@ -55,7 +55,8 @@ def public_reads(prompt, plugins, day=None):
 
     records = read("records", "structured records", "read_record", StructuredRecord)
     documents = read("documents", "documents", "read_document", ClauseRecord)
-    return records, documents, messages
+    posts = read("messages", "messages", "read_message", ClauseRecord)
+    return records, documents, posts, messages
 
 
 def read_actions(rows, messages):
@@ -79,8 +80,8 @@ def baseline_report(suite: Blueprint) -> dict:
     validate_derived_run(suite)
     if not suite.probes:
         raise ValueError("no probes to score in the derived suite")
-    if any(c.silo not in ("records", "documents", "actions") for c in suite.claims):
-        raise ValueError("derived baselines support the records, documents and actions silos")
+    if any(c.silo not in ("records", "documents", "messages", "actions") for c in suite.claims):
+        raise ValueError("derived baselines support the records, documents, messages and actions silos")
     artifacts = build_artifacts(suite)
     prompt = _prompt_for(suite, "baseline")
     match = re.search(r"Today is ([0-9-]+)\.", prompt)
@@ -97,10 +98,10 @@ def baseline_report(suite: Blueprint) -> dict:
         try:
             day = question_date(sample.input) or today
             if day not in reads:
-                records, documents, messages = public_reads(prompt, artifacts.get("plugins", {}), day)
-                reads[day] = records, documents, read_actions(actions, messages), messages
-            records, documents, catalogue, messages = reads[day]
-            evidence = question_evidence(sample.input, records, documents, today=today, catalogue=catalogue)
+                records, documents, posts, messages = public_reads(prompt, artifacts.get("plugins", {}), day)
+                reads[day] = records, documents, posts, read_actions(actions, messages), messages
+            records, documents, posts, catalogue, messages = reads[day]
+            evidence = question_evidence(sample.input, records, documents, posts=posts, today=today, catalogue=catalogue)
             for name in STRATEGIES:
                 answer, attempt = strategy_attempt(name, evidence, messages, actions)
                 score = score_attempt(messages=attempt, completion=answer, meta=meta, manifest=artifacts["manifest"])

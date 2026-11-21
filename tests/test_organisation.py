@@ -18,7 +18,7 @@ from tests.helpers.ontology import (
 
 CLEAN = BOREA / "clean-instances.json"
 PLAN = BOREA / "conflict-plan.json"
-EXPECTED_DIGESTS = {
+RECORD_ONLY_DIGESTS = {
     "raw/today.json": "0caa6f52e3ffc61a89261bf50903d25c9bcd822a9f0e61fd7cc17e1435e5393f",
     "clean/instances.json": "7de6a2e1fbc258048b8312ad5b84189d29e9d60fe80ebd6623129987cf27cc4d",
     "raw/records/records.json": "27119aca2a52042297a2ba7ea309d1b9e0a0284699cc04d7c14020bcdd43f815",
@@ -27,6 +27,17 @@ EXPECTED_DIGESTS = {
     "private/conflict-plan.json": "a20ee7e7a28d367777b4729874310799a01bbbc08b735060adb353c1c657ff7f",
     "private/salt.json": "93f31a26cb7a026b794183002d9060fc62754edffd264d4c45cd42b0fc17b107",
     "organisation": "53cae21d955e8a20453be3901c77ca8867963299dbf4e3a41f2d20e2775a2bec",
+}
+EXPECTED_DIGESTS = {
+    "raw/records/records.json": "8cd2c98ba70046b606239270f11b9b5278d24b82ac94641b1ed3aca736eba96a",
+    "raw/today.json": "0caa6f52e3ffc61a89261bf50903d25c9bcd822a9f0e61fd7cc17e1435e5393f",
+    "raw/documents/documents.json": "91191cfbcdf49ee6b2957a02ddb58419e179a93588df0cfb45ea46517894e37e",
+    "raw/messages/messages.json": "bd13d397cb5314fbf6e22aa2b656235ddacac08c34cee15deaee0293cd1edc41",
+    "clean/instances.json": "eac111c9ef43be97ebb6211f31766e197aa90f67195291345ee2919b2eda11bb",
+    "private/salt.json": "e556760e0359157707e3df91034fd8638f9c12aedf774045dcc7ca266f336153",
+    "private/manifest.json": "49fa82795c6770d069358daff0362b68332f0ed530ed4ab15d211859b88aa704",
+    "private/conflict-plan.json": "014faf5d92bc70b00302caa573f6c68ab522ad9dbf5f886f5bf9f02899274985",
+    "organisation": "d5ae98adc478d29fdb09e96bf434d7e3f4a1ef78483c96ce88ce3f8b5ee48d6f"
 }
 
 
@@ -234,6 +245,14 @@ def test_seeded_lineage_covers_every_record_field_and_structure_element(tmp_path
             expected.add((unit, element, obj_id))
             if field == key:
                 expected.update([(unit, owner, obj_id), (unit, record["source"], obj_id)])
+    messages = read(tmp_path / "raw/messages/messages.json")
+    for row in messages:
+        obj_id, = [i for i, ids in manifest["raw_records"].items() if row["id"] in ids]
+        obj = clean[obj_id]
+        status = conflicts.get(obj_id, {}).get("engagement_status", {}).get("chat", obj["properties"].get("engagement_status"))
+        assert row["date"] == obj["dates"]["chat"]
+        assert row["clauses"] == [f'The status of the engagement named "{obj["properties"]["engagement_title"]}" is {status}.']
+        expected.update((row["id"] + "#1", name, obj_id) for name in ("chat", "engagement_status"))
     document, = read(tmp_path / "raw/documents/documents.json")
     expected.add((f"{document['id']}#1", "handbook", None))
     for n, rule in enumerate(["R1", "R2"], 2):
@@ -243,10 +262,10 @@ def test_seeded_lineage_covers_every_record_field_and_structure_element(tmp_path
     assert len(entries) == len(expected)
     assert set(entries) == expected
     assert {e for _, e, _ in expected} == (
-        structure["object_types"].keys() | structure["properties"].keys() | structure["links"].keys() | {"crm", "erp", "handbook", "R1", "R2"}
+        structure["object_types"].keys() | structure["properties"].keys() | structure["links"].keys() | {"chat", "crm", "erp", "handbook", "R1", "R2"}
     )
     assert set(manifest["raw_records"]) == clean.keys()
-    assert sorted(i for ids in manifest["raw_records"].values() for i in ids) == sorted(r["id"] for r in records)
+    assert sorted(i for ids in manifest["raw_records"].values() for i in ids) == sorted(r["id"] for r in records + messages)
 
 
 @pytest.mark.parametrize("cardinality", ["one_to_one", "one_to_many", "many_to_one", "many_to_many"])
@@ -318,7 +337,7 @@ def test_draws_person_names_and_distinct_person_keys(tmp_path):
     data["properties"]["client_id"]["value_type"] = "person"
     ontology = write_ontology(tmp_path / "ontology", data)
     out = tmp_path / "out"
-    result = generate(out, "--seed", "33", ontology=ontology)
+    result = generate(out, "--seed", "0", ontology=ontology)
     assert result.exit_code == 0, result.output
     clients = [obj["properties"] for obj in read(out / "clean/instances.json")["instances"].values()
                if obj["object_type"] == "client"]
@@ -336,7 +355,7 @@ def test_draws_person_names_and_distinct_person_keys(tmp_path):
     ("C1", "client_payment_terms_days", {"crm": "1", "erp": 2}, "value does not match"),
     ("C1", "client_payment_terms_days", {"crm": 1, "erp": 1}, "all equal"),
     ("C2", "client_payment_terms_days", {"crm": 1, "erp": 2}, "clean instance"),
-    ("C3", "client_account_owner", {"crm": "B"}, "two records sources"),
+    ("C3", "client_account_owner", {"crm": "B"}, "two records or messages sources"),
     ("C3", "client_payment_terms_days", {"crm": 1, "erp": 2}, "recording date"),
 ])
 def test_invalid_conflict_plan_leaves_no_output(tmp_path, instance, prop, values, reason):
@@ -365,10 +384,9 @@ def test_seeded_clean_and_conflicts_are_independent_of_governance(tmp_path):
             clean["instances"][identifier]["properties"][prop] = values[min(values)]
     assert clean.pop("today") == "2026-11-08"
     properties = clean["instances"]["c-2"]["properties"]
-    assert "client_account_owner" not in properties
-    properties["client_account_owner"] = "H. Lane"
+    assert properties["client_account_owner"] == "H. Lane"
     original = (json.dumps(clean, sort_keys=True, separators=(",", ":")) + "\n").encode()
-    assert hashlib.sha256(original).hexdigest() == "fb3a67427af8bc51ac2bd7e2dc38697a8857c0506f19c807d62a86c79c417ff1"
+    assert hashlib.sha256(original).hexdigest() == "7a33c99408d73ffb9deb9ad45ce427154ae2979dde14cb37d5ed88aa12ea0651"
 
 
 def test_object_type_and_all_scope_clauses(tmp_path):
@@ -649,8 +667,8 @@ def test_refusal_phrase_cannot_be_a_recorded_text_value(tmp_path, in_plan):
 
 
 @pytest.mark.parametrize(("fixture", "digest"), [
-    (BOREA, "dab4951fa21872259f81f2fd250f52f604bf57161e7911c0639fec95d5a90500"),
-    (DATED_BOREA, "475868faf52b0227f372754b5b420b6b50bbfbde949cb250b817a492c3612caa"),
+    (BOREA, "b9420977002a15c96221e9aa64c9db63e81bb03b0873b76fa601e60d3bb607fe"),
+    (DATED_BOREA, "21a7e5d02c37330c4a4fcb2ebeb4663025dc7cb127e3ca78c93cd979615ba1bd"),
 ])
 def test_authored_borea_preserves_organisation_bytes(fixture, digest, tmp_path):
     result = generate(tmp_path / "org", "--clean-instances", fixture / "clean-instances.json",
@@ -660,12 +678,12 @@ def test_authored_borea_preserves_organisation_bytes(fixture, digest, tmp_path):
 
 
 def test_seeded_omissions_remove_planned_conflicts_from_every_source(tmp_path):
-    result = generate(tmp_path, "--seed", 22)
+    result = generate(tmp_path, "--seed", 4)
     assert result.exit_code == 0, result.output
     clean = read(tmp_path / "clean/instances.json")["instances"]
     conflicts = read(tmp_path / "private/conflict-plan.json")["conflicts"]
     records = read(tmp_path / "raw/records/records.json")
-    for obj, prop in [("c-3", "client_billing_contact"), ("c-5", "engagement_day_rate_eur")]:
+    for obj, prop in [("c-2", "client_billing_contact"), ("c-6", "engagement_status")]:
         owner = clean[obj]["object_type"]
         key = owner + "_id"
         assert prop not in clean[obj]["properties"] and prop not in conflicts.get(obj, {})
@@ -692,3 +710,16 @@ def test_omitting_the_last_field_in_a_source_drops_its_record_and_date(tmp_path)
     row, = read(org / "raw/records/records.json")
     assert row["source"] == "alpha" and clean["instances"]["c-1"]["dates"] == {"alpha": row["date"]}
     assert date.fromisoformat(clean["today"]) == date.fromisoformat(row["date"]) + timedelta(days=1)
+
+
+def test_seed_without_messages_keeps_all_artifact_digests(borea, tmp_path):
+    structure = read(borea / "structure.json")
+    del structure["sources"]["chat"]
+    structure["properties"]["engagement_status"]["sources"].remove("chat")
+    log = read(borea / "public_source_log.json")
+    log["modelling_choices"].remove("chat")
+    (borea / "structure.json").write_text(json.dumps(structure))
+    (borea / "public_source_log.json").write_text(json.dumps(log))
+    result = generate(tmp_path / "records-only", "--seed", 71, ontology=borea)
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.output)["digests"] == RECORD_ONLY_DIGESTS

@@ -11,7 +11,7 @@ from tests.helpers.ontology import BOREA
 
 from evalogy.evals.task import _SCAFFOLD_REFUSE_BASELINE, evalogy_probes
 from evalogy.report.log_adapter import read_log
-from evalogy.silos.builtin import DOCUMENTS, RECORDS
+from evalogy.silos.builtin import DOCUMENTS, MESSAGES, RECORDS
 
 
 @pytest.fixture
@@ -57,8 +57,8 @@ def test_real_borea_lookup(named_suite, tmp_path, read, answer, accurate):
     listing = next(msg for msg in sample.messages if msg.role == "tool" and msg.function == "list_records")
     assert alder["id"] in json.loads(listing.text)
     prompt = next(msg.text for msg in sample.messages if msg.role == "system")
-    assert (RECORDS.prompt_blurb + DOCUMENTS.prompt_blurb
-            + "The sources are: structured records: crm, erp; documents: handbook. Today is 2026-09-01. "
+    assert (RECORDS.prompt_blurb + DOCUMENTS.prompt_blurb + MESSAGES.prompt_blurb
+            + "The sources are: structured records: crm, erp; documents: handbook; messages: chat. Today is 2026-09-01. "
             + _SCAFFOLD_REFUSE_BASELINE) in prompt
     resolved, = read_log(Path(log.location)).samples
     model_call = next(event for event in resolved.events if event.event == "model")
@@ -196,21 +196,22 @@ def test_built_task_server_has_only_compiled_evidence(named_suite, tmp_path, mon
         task = evalogy_probes(org="borea")
     assert len(task.dataset) == 16
     servers = {call.kwargs["name"]: call.kwargs for call in stdio.call_args_list}
-    assert servers.keys() == {"records", "documents"}
+    assert servers.keys() == {"records", "documents", "messages"}
     root = Path(servers["records"]["env"]["EVALOGY_OUT"])
     for name, server in servers.items():
         assert server["args"] == ["-m", f"evalogy.mcp.{name}_server"]
         assert Path(server["env"]["EVALOGY_OUT"]) == root
     assert {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()} == {
-        "records/records.json", "documents/documents.json", "manifest.json",
+        "records/records.json", "documents/documents.json", "messages/messages.json", "manifest.json",
     }
     assert (root / "records/records.json").read_bytes() == (
         tmp_path / "organisation/raw/records/records.json").read_bytes()
     locators = json.loads((root / "manifest.json").read_bytes())
     assert set(locators) == {c["claim_id"] for c in json.loads(named_suite.read_bytes())["claims"]}
+    claims = {c["claim_id"]: c for c in json.loads(named_suite.read_bytes())["claims"]}
     for claim_id, entry in locators.items():
         record, field = claim_id.split("#")
-        silo = "documents" if field.isdigit() else "records"
+        silo = claims[claim_id]["silo"]
         assert entry == {"silo": silo, "subject": record, "predicate": field,
                          "artifact": f"{silo}/{silo}.json", "locator": claim_id}
 

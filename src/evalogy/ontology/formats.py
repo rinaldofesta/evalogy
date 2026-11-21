@@ -56,10 +56,10 @@ class _Record(Artifact):
     id: Identifier
     source: Identifier
     date: Date
+    binding: bool = Field(default=False, exclude_if=lambda value: not value)
 
 
 class StructuredRecord(_Record):
-    binding: bool = Field(default=False, exclude_if=lambda value: not value)
     fields: dict[FieldName, str | bool | int | float | None]
 
 

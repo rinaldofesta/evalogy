@@ -101,10 +101,10 @@ def _records_consulted(
     return {f"{record.id}#{field}" for field in record.fields}
 
 
-def _documents_consulted(
-    tool_name: str, args: dict[str, Any], result: Any, manifest: dict[str, dict[str, Any]]
+def _clauses_consulted(
+    reader: str, tool_name: str, args: dict[str, Any], result: Any, manifest: dict[str, dict[str, Any]]
 ) -> set[str]:
-    if tool_name != "read_document" or not isinstance(result, str):
+    if tool_name != reader or not isinstance(result, str):
         return set()
     from evalogy.ontology.formats import ClauseRecord
 
@@ -133,7 +133,7 @@ def _build_corpus(silo: str, claims: list[Claim]) -> tuple[list[dict[str, Any]],
         })
         if (record["date"], record["source"]) != (claim.asserted_at, claim.source):
             raise ValueError(f"claims for {claim.subject!r} disagree on date or source")
-        if silo == "records":
+        if silo in ("records", "messages"):
             binding = claim.binding is True
             if record.setdefault("binding", binding) != binding:
                 raise ValueError(f"claims for {claim.subject!r} disagree on binding")
@@ -189,9 +189,20 @@ DOCUMENTS = SiloType(
     server_module="evalogy.mcp.documents_server",
     tool_names=("list_documents", "read_document"),
     prompt_blurb="Use list_documents to list documents from a named source and read_document to read one by identifier. ",
-    consulted=_documents_consulted,
+    consulted=partial(_clauses_consulted, "read_document"),
     build=partial(_build_corpus, "documents"),
     write=partial(_write_corpus, "documents"),
+)
+
+
+MESSAGES = SiloType(
+    name="messages",
+    server_module="evalogy.mcp.messages_server",
+    tool_names=("list_messages", "read_message"),
+    prompt_blurb="Use list_messages to list messages from a named source and read_message to read one by identifier. ",
+    consulted=partial(_clauses_consulted, "read_message"),
+    build=partial(_build_corpus, "messages"),
+    write=partial(_write_corpus, "messages"),
 )
 
 
@@ -222,7 +233,7 @@ ACTIONS = SiloType(
 
 
 def register_builtins() -> None:
-    for st in (CRM, DOCS, RECORDS, DOCUMENTS, ACTIONS):
+    for st in (CRM, DOCS, RECORDS, DOCUMENTS, MESSAGES, ACTIONS):
         if not registry.is_registered(st.name):
             registry.register(st)
 

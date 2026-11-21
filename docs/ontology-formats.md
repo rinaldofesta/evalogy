@@ -73,7 +73,7 @@ The optional `actions` map declares the object type for each action and the valu
 
 A scope names one declared property, one declared object type (for example, `{"object_type":"client"}`), or `"all"`. Rules with the same scope must have disjoint periods. On a given day the narrowest scope in force wins, in the order property, object type, all. The Python function `evalogy.ontology.applicable_precedence_rule(ontology, property_id, day)` returns the rule identifier and rule together, or `None`. Use `evalogy.ontology.in_force_on(period, day)` for period membership. Both functions take a Python calendar date.
 
-An ordered criterion lists at least two distinct declared records sources, highest precedence first. For a single-property scope, each named source must record that property. The two string criteria are `"most_recent"` and `"declared_authority"`. Each rule has the same citation or modelling-choice requirement as a structure element.
+An ordered criterion lists at least two distinct declared records or messages sources, highest precedence first. For a single-property scope, each named source must record that property. The two string criteria are `"most_recent"` and `"declared_authority"`. Each rule has the same citation or modelling-choice requirement as a structure element.
 
 The optional `roles` and `permissions` maps use globally unique identifiers. Roles and permissions have the same origin requirement as other elements. A permission names exactly one declared role. Each role has at most one permission. By default a role may be told every property. Supply `except_properties` to exclude a non-empty list of distinct declared properties. A key or naming property must remain available because questions use it to identify the object.
 
@@ -148,14 +148,15 @@ Generation accepts a new path or an empty directory and refuses a symbolic link.
 | `raw/today.json` | Public calendar day, e.g. `{"today":"2026-09-01"}` | Agent and deriver |
 | `raw/records/records.json` | JSON array of structured records | Agent's records tools |
 | `raw/documents/documents.json` | Dated policy and retirement documents, ordered by date then ID | Agent’s documents tools |
+| `raw/messages/messages.json` | One-clause messages, ordered by date then ID, when any exist | Agent’s messages tools |
 | `private/conflict-plan.json` | Drawn or supplied per-source values | Researcher and deriver |
-| `private/salt.json` | Hexadecimal salt for record and document identifiers | Generator and deriver |
+| `private/salt.json` | Hexadecimal salt for all raw identifiers | Generator and deriver |
 | `private/manifest.json` | Clean instance to raw identifiers (`raw_records`) and an array of `lineage` entries | Researcher and deriver |
 | `private/digests.json` | The input ontology digest (`ontology`) and the generator’s `digests` map | Deriver |
 
 ### Clean instances
 
-An authored file must declare a top-level `today` whenever any instance has a recording date or any ontology element has a period. A period-free file with no dates may omit it and receives the generator's epoch, 2026-01-01. A seed sets today to the day after its latest structured record, or to the epoch when there are none. Generated clean files always store today. A recording date or a required governance announcement after today is an input error.
+An authored file must declare a top-level `today` whenever any instance has a recording date or any ontology element has a period. A period-free file with no dates may omit it and receives the generator's epoch, 2026-01-01. A seed sets today to the day after its latest remaining recording date, or to the epoch when there are none. Generated clean files always store today. A recording date or a required governance announcement after today is an input error.
 
 The `instances` map uses private identifiers as keys. Each object declares its `object_type`, a `properties` map keyed by ontology identifier, and a `dates` map from recording source to calendar day. The optional `links` map names outgoing links. Each target is the private identifier of an instance of the destination type. Use a list even for a single target. Targets must be distinct and respect the link's cardinality in both directions.
 
@@ -174,7 +175,7 @@ The `instances` map uses private identifiers as keys. Each object declares its `
 
 Supply the key property on each object. Its value must be unique within the object type. Omit an absent property or link. Text and person values are non-empty strings, counts are nonnegative integers, money is a finite JSON number, and a percent is a number from 0 through 100 inclusive. An enumeration accepts exactly its declared strings. A string in a clean instance or conflict plan must differ from `cannot determine` after the answer contract normalizes text, including quotes, case, whitespace and a trailing full stop. Unknown fields, repeated JSON keys, nulls and booleans are errors.
 
-Supply one date per records source that records any present non-key property or link. A date for a source that records only the key creates a key-only record. Omitting that date leaves the object absent from that source. Dates for documents, messages or unrelated sources are errors. The [complete Borea instances](../tests/fixtures/borea/clean-instances.json) illustrate sparse properties and source-specific dates.
+Supply one date per records source that records any present non-key property or link. A date for a source that records only the key creates a key-only record. Omitting that date leaves the object absent from that source. A date for a messages source is optional when it declares a present property or link, required when the plan assigns it a value, and invalid for an unrelated source or a documents source. The [complete Borea instances](../tests/fixtures/borea/clean-instances.json) illustrate sparse properties and source-specific dates.
 
 An integer seed draws three instances per object type, limited by the number of distinct values of an enumerated key. Each declared records source needs a property or link to record. The generator visits types, properties, links and sources in identifier order. It draws with `random.Random(seed).random()` and assigns dates by adding `int(random() * 365)` days to 2026-01-01.
 
@@ -186,35 +187,44 @@ Pass an authored plan with `--clean-instances FILE --conflict-plan FILE`. A plan
 {"conflicts":{"C1":{"client_payment_terms_days":{"crm":30,"erp":60}}}}
 ```
 
-For a disputed property, omit the property from the clean instance. Supply a typed value and a recording date for each declared records source with a dated record for that object. The values go in the plan and the dates stay on the instance. At least two records sources must participate and at least two values must differ. The key and naming properties cannot be disputed. The true value of a disputed property is the value given by the applicable precedence rule. A disagreement without a deciding rule has no justified winner.
+For a disputed property, omit the property from the clean instance. For both plan validation and seeded conflicts, every dated records or messages source declaring the disputed property participates on the same terms. The values go in the plan and the dates stay on the instance. At least two such sources must participate and at least two values must differ. The key and naming properties cannot be disputed. The true value of a disputed property is the value given by the applicable precedence rule. A disagreement without a deciding rule has no justified winner.
 
-To mark a binding record, wrap its source value in an object with the single key `binding`, for example `"erp":{"binding":60}`. A plain value leaves the record unmarked. All disputed properties of one instance in one source must agree on the mark. The mark applies to the entire structured record, including its undisputed fields.
+To mark a binding record, wrap its source value in an object with the single key `binding`, for example `"erp":{"binding":60}`. A plain value leaves the record unmarked. All disputed properties of one instance in one source must agree on the mark. The mark applies to the entire structured record, including its undisputed fields, or to all the messages for that object in that source. Marked messages publish the same optional `binding: true` attribute.
 
-Seeded generation finishes drawing all clean values, links and dates first. It continues the same `random.Random(seed).random()` stream. Conflict values are drawn independently of governance.
+Seeded generation finishes drawing all clean values, links and structured record dates first. It continues the same `random.Random(seed).random()` stream. Conflict values are drawn independently of governance.
 
-1. Visit private instance IDs and their non-key property IDs in lexical order. Skip the naming property and properties recorded by fewer than two records sources.
-2. For each remaining property draw once. Below 0.5, keep the original value for the lexically first records source and draw once per remaining records source in lexical order. At 0.5 or above, leave the clean value in place.
+1. Visit private instance IDs and their non-key property IDs in lexical order. Skip the naming property and properties declared in fewer than two records or messages sources.
+2. For each remaining property draw once. Below 0.5, keep the original value for the lexically first participating source and draw once per remaining source in lexical order. At 0.5 or above, leave the clean value in place.
 3. Each new draw uses the clean non-key value generator. For an enumeration of size `k`, use the sorted member at index `int(draw * k)`. Otherwise set `n = int(draw * 30)`. Counts and percentages use `n`, money uses `100 * (n + 1)`, and text uses the property ID with underscores replaced by spaces followed by a space and `n`. A person uses initial `A + (n // 4)`, a dot and a space, and surname Reed, Lane, Vale or Park at index `n % 4`.
 4. When the resulting values disagree, move the property from the clean instance into the plan. Equal values stay in the clean instance.
-5. If the ontology contains a `declared_authority` rule, visit the instances with disagreements in lexical ID order. For each, draw once per distinct source participating in any disagreement, in lexical order. A draw below 0.5 marks that source's record as binding across all its entries. The values, conflict selection, links and dates come from the preceding draws. Only these marks consume additional draws before the salt, changing the salt, the identifiers derived from it and the subsequent omission draws when a conflict exists.
+5. If the ontology contains a `declared_authority` rule, visit the instances with disagreements in lexical ID order. For each, draw once per distinct source participating in any disagreement, in lexical order. A draw below 0.5 marks that source's record as binding across all its entries. The values, conflict selection, links and structured record dates come from the preceding draws. Only these marks consume additional draws before the salt, changing the salt, the identifiers derived from it and the subsequent omission draws when a conflict exists.
 
 After these draws, take 256 bits from the same generator with `getrandbits(256)` and encode them as 64 lowercase hexadecimal digits for the salt.
 
-After drawing the salt, visit private instance IDs and each object’s non-key, non-naming property IDs in lexical order, draw once per property, and omit it from every source and from the conflict plan when `random() < 0.15`. A source keeps its drawn date if it still records a key, property or link. Today follows the latest remaining record. The values, links, dates and salt drawn before omission use the same random numbers as before.
+After drawing the salt, visit private instance IDs and their messages sources in lexical order, drawing each message date by the same 365-day rule as a structured record date. Finally visit private instance IDs and each object’s non-key, non-naming property IDs in lexical order, draw once per property, and omit it from every source and from the conflict plan when `random() < 0.15`. A source keeps its drawn date if it still records a key, property or link. Today follows the latest remaining record. Omission consumes the final random draws.
 
 Repeating the seed reproduces every byte. File-based generation uses SHA-256 of the concatenated canonical clean instances (the top-level object with `today` excluded) and conflict-plan bytes, omitting the latter when absent. This preserves evidence IDs when only today changes. Supplying the files from a seeded organisation reproduces its data with the file-derived salt and identifiers. An authored organisation with no plan projects its clean values directly.
 
-Generation also reports `non_discriminating_rules`. Each named-source rule needs a reachable conflict probe where its winning value differs from every value recorded on the latest date. A rule with no conflict or only conflicts on unnameable objects also lacks that case. The check runs after the draw and consumes no randomness. With `--require-discriminating`, a missing case names the rule and exits 3 before writing the organisation. The same check works on a replay. The discrimination check includes dated probes. Of seeds 0 through 99, 44 meet this criterion on Borea without periods and 20 on dated Borea. The absent-value family accounts for 135 of 1,420 probes (9.51%) without periods and 111 of 2,249 (4.94%) with periods.
+Generation also reports `non_discriminating_rules`. Each named-source rule needs a reachable conflict probe where its winning value differs from every value recorded on the latest date. A rule with no conflict or only conflicts on unnameable objects also lacks that case. The check runs after the draw and consumes no randomness. With `--require-discriminating`, a missing case names the rule and exits 3 before writing the organisation. The same check works on a replay. The discrimination check includes dated probes. Of seeds 0 through 99, 44 meet this criterion on Borea without periods and 16 on dated Borea. The absent-value family accounts for 133 of 1,479 probes (8.99%) without periods and 146 of 2,271 (6.43%) with periods.
 
 ### Projection and lineage
 
-Each dated instance produces one record per named source. Its opaque identifier is the SHA-256 of the JSON array `[salt, source, private_instance_id]` encoded as described below. Every record carries the object's key. The other fields are the present properties and links recorded by that source, including its own values from the conflict plan. A property or link is projected only when in force on that record’s day. An older record keeps its field after retirement. A link field holds the target's key value.
+Each dated instance produces one structured record per dated source of kind `records`. Its opaque identifier is the SHA-256 of the JSON array `[salt, source, private_instance_id]` encoded as described below. Every record carries the object's key. The other fields are the present properties and links recorded by that source, including its own values from the conflict plan. A property or link is projected only when in force on that record’s day. An older record keeps its field after retirement. A link field holds the target's key value.
 
 The key field keeps its ontology name. Other fields drop an owning type prefix such as `engagement_` when the shortened name is a valid field. An all-digit name gets a `field-` prefix. Further link targets, in private identifier order, occupy separate scalar fields with the first available suffix from `-2` upwards. Properties and outgoing links of one owner must have distinct public field names. The ontology loader reports a collision before generation.
 
+A dated messages source emits one clause per declared property value or link target in force on its recording day. Its ID hashes `[salt, "message", source, instance, element]`, with the private target ID appended for a link. Each clause has lineage to its property or link and its source, both with the originating clean instance. The public templates are
+
+```text
+The <field label> of the <owner type> named "<name>" is <value>.
+The <link label> of the <owner type> named "<name>" is the <target type> named "<target name>".
+```
+
+Labels and types use spaces for underscores. Names are JSON-quoted. A missing owner name or a target name that is missing or shared within its type uses `with key <key value>` with its typed JSON key. Numbers use their recorded spelling. Text beginning with a digit, minus sign, double quote or `the `, or containing nonprintable characters, is JSON-quoted so the reader can distinguish it from a number or a link.
+
 The manifest maps each raw field to its property or link. The key field also instantiates the object type and the recording source. Each entry names the private instance in `clean_record`. A supplied file can omit values across the whole organisation, as the period-free Borea fixture does with the discount. Such a value contributes no evidence.
 
-The governance document uses the existing `ClauseRecord` format with no title. Its ID hashes the canonical JSON array `[salt, "governance", documents_source, "precedence_rules"]` using SHA-256. Its date is the earliest structured record date. Generating rules or permissions therefore requires at least one dated record.
+The governance document uses the existing `ClauseRecord` format with no title. Its ID hashes the canonical JSON array `[salt, "governance", documents_source, "precedence_rules"]` using SHA-256. Its date is the earliest materialised record or message date. Generating rules or permissions therefore requires at least one dated record.
 
 Clause 1 reads “A rule about one property applies before a rule about every property of an object type, which applies before a rule about every property. When no rule applies to a property, no source decides.” Only rules in force on the earliest record date become clauses numbered from 2 in lexical identifier order. For a property, the scope phrase is “the payment terms days of a client”, for example. Use the public field name and turn underscores into spaces. For a type the phrase is “every property of a client”, and for all it is “every property”. Use “an” before a type identifier starting with a vowel. Each clause uses one of the following templates.
 
@@ -230,15 +240,19 @@ A rule starting later gets its own document on its start day. Its clause begins 
 
 A property retired on or before the first record day has no retirement announcement, field evidence or retirement probes. A later property retirement or a link retirement requires a governance documents source, even with an empty rule map. Its document is dated the end day and contains `The <field label> of <article> <owner> is retired from <end>. It is no longer recorded.` Its clause witnesses the field's end. A field start only affects record projection. Each separate announcement hashes the same ID array as the first governance document with its boundary identifier in the last position.
 
-**Borea and the worked example.** The eleven CRM and ERP records reproduce the tables, including the 5 percent discount on E1's March 10 CRM record. The handbook contains the scope order, R1, R2, P1 and P2 on January 10, the discount retirement on April 1 (d-04), and R3 replacing R2 on July 1 (d-05). The first document uses the earliest record date, January 10, in place of January 1. Documents use fixed template wording and salted IDs. The initial document incorporates the confidentiality policy of d-02. The closing document (d-03) and chat message (m-01) remain outside this generator.
+**Borea and the worked example.** The eleven CRM and ERP records reproduce the tables, including the 5 percent discount on E1's March 10 CRM record. The handbook contains the scope order, R1, R2, P1 and P2 on January 10, the discount retirement on April 1 (d-04), and R3 replacing R2 on July 1 (d-05). The first document uses the earliest record date, January 10, in place of January 1. Documents use fixed template wording and salted IDs. The initial document incorporates the confidentiality policy of d-02. Clauses 6 and 7 encode the closing procedure of d-03. The only chat message, m-01, is dated 2026-01-19 and reads `The status of the engagement named "Route study" is delivered.` It agrees with the CRM, so it adds no status question. All 35 probe IDs are preserved. The partner action on E3 uses the chat message’s first clause in place of the CRM status field. Its role-refusal variant still requires only the handbook. CRM ceases to be a sole naming dependency for the two E3 retirement probes.
 
 ### Digests and tool access
 
-The clean instances, raw records, documents, conflict plan, salt and private manifest use ASCII-escaped JSON, sorted object keys, compact separators and a final LF. Each digest is the lowercase hexadecimal SHA-256 of the file bytes. The `organisation` digest hashes the map from all generated artifact paths (relative POSIX paths) to their digests, with the same encoding. The generator saves the file digests and the organisation digest alongside the ontology digest in `private/digests.json`.
+The clean instances, raw records, documents, messages, conflict plan, salt and private manifest use ASCII-escaped JSON, sorted object keys, compact separators and a final LF. Each digest is the lowercase hexadecimal SHA-256 of the file bytes. The `organisation` digest hashes the map from all generated artifact paths (relative POSIX paths) to their digests, with the same encoding. The generator saves the file digests and the organisation digest alongside the ontology digest in `private/digests.json`.
+
+For both authored Borea fixtures, the E3 chat date changes the clean digest and thus the file-derived salt. All raw identifiers change, moving the records, documents, manifest, organisation and probe pins. The message file adds its own digest. The authored conflict plan, public today and ontology keep their bytes. For the period-free seed-71 replay pin, adding a conflict candidate changes the plan draws and salt, and chat dates precede the final omission draws. All its artifact pins move except public today. The 100-seed probe pin and both action-free probe-and-prompt pins also include the new evidence or source inventory. An ontology without messages consumes no additional draws and keeps all generated artifact digests.
 
 Set `EVALOGY_OUT` to the generated `raw/` directory when starting `python -m evalogy.mcp.records_server`. `list_records(source)` lists that source's identifiers and `read_record(identifier)` returns one structured record or `NOT_FOUND`. `read_record` returns `"binding":true` alongside `fields` on marked records. An unmarked record omits the attribute. The registry credits each field returned by a successful read as `identifier#field`.
 
 With the same root, `python -m evalogy.mcp.documents_server` serves `documents/documents.json`. Use `list_documents(source)` to list identifiers and `read_document(identifier)` to read a document. A successful read credits each numbered clause as `identifier#n`. Unknown identifiers return `NOT_FOUND`.
+
+With the same root, `python -m evalogy.mcp.messages_server` serves `messages/messages.json`. Use `list_messages(source)` to list identifiers and `read_message(identifier)` to read the message. Only a successful read credits its numbered clauses.
 
 ## Derived suite
 
@@ -249,40 +263,40 @@ evalogy ontology generate "$fixture/ontology" --clean-instances "$fixture/clean-
 evalogy ontology derive "$fixture/ontology" borea-without-periods --out suites/borea.json --json
 ```
 
-Use the ontology that generated the organisation and a new suite file path. Derivation requires at least one raw record and verifies the ontology, each input file and the organisation digest before it uses the file contents. The deriver regenerates public today, records, documents and lineage from the clean instances, plan, ontology and private salt. Their canonical bytes must match the stored files. Regenerate organisations that lack the private salt or public today. Deriver version 8 supports existence periods on properties, links and precedence rules.
+Use the ontology that generated the organisation and a new suite file path. Derivation requires at least one raw record and verifies the ontology, each input file and the organisation digest before it uses the file contents. The deriver regenerates public today, records, documents, messages and lineage from the clean instances, plan, ontology and private salt. Their canonical bytes must match the stored files. Regenerate organisations that lack the private salt or public today. Deriver version 8 supports existence periods on properties, links and precedence rules.
 
-A probe with no `as_of` field asks about the declared today. Its starting name must be unique across all instances in the organisation and appear in a public structured record. For a dated probe the ID ends in `.YYYY-MM-DD` and the question says `As of YYYY-MM-DD, what was the` after any asker prefix. On that date, uniqueness is checked across the instances whose naming field appears in a structured record dated on or before that day. Two records naming the same instance count once.
+A probe with no `as_of` field asks about the declared today. Its starting name must be unique across all instances in the organisation and appear in a public structured record or as the subject of a message. For a dated probe the ID ends in `.YYYY-MM-DD` and the question says `As of YYYY-MM-DD, what was the` after any asker prefix. On that date, uniqueness is checked across the instances named in a record or message dated on or before that day. Two records naming the same instance count once.
 
-Each property gets candidate dates on the day before and the day of its start or end. Properties with at least two declared records sources also get the boundary dates of every rule covering them. Dates are distinct, from the earliest record through today inclusive. Eligibility, links, values and clauses are evaluated on the records and documents visible by the question date. Before a property starts it has no probe.
+Each property gets candidate dates on the day before and the day of its start or end. Properties with at least two declared records or messages sources also get the boundary dates of every rule covering them. Dates are distinct, from the earliest record through today inclusive. Eligibility, links, values and clauses are evaluated on the records, messages and documents visible by the question date. Before a property starts it has no probe.
 
-After a property ends, `retired_property` asks about each uniquely named object with a visible record in a declared records source. It expects refusal, has conflict type `void`, and requires the retirement clause. Its sorted `distractor_values` contain the distinct visible leftover values as text. It carries the property’s answer contract, `validity: 1` and the end boundary in its dependencies.
+After a property ends, `retired_property` asks about each uniquely named object with a visible record or message in a declared recording source. It expects refusal, has conflict type `void`, and requires the retirement clause. Its sorted `distractor_values` contain the distinct visible leftover values as text. It carries the property’s answer contract, `validity: 1` and the end boundary in its dependencies.
 
 A conflict depends on the applicable rule and its start boundary when declared. If no rule applies after a published rule ended, the end announcement supplies evidence and its boundary is a dependency. A replacement uses the new rule's clause and start.
 
-The suite is a Blueprint. Each raw field or clause becomes a claim with its evidence unit as the ID and the record’s source, identifier and date. A clause claim uses silo `documents`, document ID as subject, clause number as text for its predicate, and exact clause text as value. Compiling into `out/` writes `out/records/records.json` and any `out/documents/documents.json` byte for byte as generated and `out/manifest.json` with claim locators only. Set `EVALOGY_OUT` to `out/` to serve the compiled records.
+The suite is a Blueprint. Each raw field or clause becomes a claim with its evidence unit as the ID and the record’s source, identifier and date. A clause claim uses silo `documents` or `messages`, its raw ID as subject, clause number as text for its predicate, and exact clause text as value. Compiling into `out/` writes `out/records/records.json` and any `out/documents/documents.json` and `out/messages/messages.json` byte for byte as generated and `out/manifest.json` with claim locators only. Set `EVALOGY_OUT` to `out/` to serve the compiled records.
 
-The `lookup_no_link` family asks for a present property recorded by exactly one source, in a structured record that also names the object. It excludes the key and naming properties. Each probe ID joins the family, private instance ID and property ID with dots. The probe’s `depends_on` lists the object type, naming property, requested property and the source of the field. The present-day pass increments `skipped_objects` once per instance with a missing or shared name.
+The `lookup_no_link` family asks for a present property recorded by exactly one source, in a structured record or message clause that also names the object. It excludes the key and naming properties. Each probe ID joins the family, private instance ID and property ID with dots. The probe’s `depends_on` lists the object type, naming property, requested property and the source of the field. The present-day pass increments `skipped_objects` once per instance with a missing or shared name.
 
-Deriver version 6 adds three structure families. Each probe depends on its evidence sources and on the sole records source carrying the starting name, if there is only one.
+Deriver version 6 adds three structure families. Each probe depends on its evidence sources and on the sole source linking the starting name, when exactly one visible source carries either a naming field or a message naming the object.
 
 | Family | Question and expected outcome | Evidence and difficulty |
 | --- | --- | --- |
 | `lookup_over_links` | `What is the account owner of the client linked to the engagement named "Route study"?` expects `L. Bianchi`. Follow one or two single-target links in their declared direction. Each hop adds its type to the question. | The link field at each hop, then the value field. If several sources record a link, use the alphabetically first. `hops` counts links. |
-| `join_across_sources` | `What is the days sold of the engagement named "Route study"?` expects `10`. The single records source holding the property lacks the name. | The naming field in the alphabetically first records source holding it, then the value field on the record with the same key. `sources` is 2. |
+| `join_across_sources` | `What is the days sold of the engagement named "Route study"?` expects `10`. The single records source holding the property lacks the name. | Use the first naming record in source order for the public key join, then the value field on the record with the same key. `sources` is 2. |
 | `absent_value` | `What is the account owner of the client named "Cedar Retail"?` expects `cannot determine`. The object exists and its single-source property has neither a clean value nor a conflict entry. | Read the object's naming field in the expected source. If that source has no record, read the name in the alphabetically first source holding it. If it has a record with only the key to identify the object, read both the naming field and that record's key. `hops` is 0. |
 
-A linked target is identified by its key. Its requested property must be present, have a single declared source of kind `records`, and differ from the target's key and naming properties. Each link must be `many_to_one` or `one_to_one`. A path visits each type at most once. Two public links from the same instance to the same type cannot be distinguished by the question template. The inventory records the exclusion. Linked probe IDs insert the traversed link IDs between the starting instance ID and the requested property ID, in traversal order. Their dependencies include each link and object type along the way, the starting naming property and the requested property.
+A linked target is identified by its key. Its requested property must be present, have a single declared source of kind `records` or `messages`, and differ from the target's key and naming properties. Each link must be `many_to_one` or `one_to_one`. A path visits each type at most once. Two public links from the same instance to the same type cannot be distinguished by the question template. The inventory records the exclusion. Linked probe IDs insert the traversed link IDs between the starting instance ID and the requested property ID, in traversal order. Their dependencies include each link and object type along the way, the starting naming property and the requested property.
 
 Absent probes use conflict type `void`, empty `references`, and the required record fields in `expected_sources`. They have no candidate values. The refusal and evidence rules below apply. Answer probes carry the requested property's answer contract.
 
-Conflict probes use the same question template. The object's unique name must be reachable in a structured record. For each property the deriver compares the latest recorded field from each records source. A disagreement produces one of two families.
+Conflict probes use the same question template. The object's unique name must be reachable in a structured record or a message. For each property the deriver compares each participating source’s field or message clause with its recording date. A disagreement produces one of two families.
 
-- `conflict_resolved` expects the winning value. Its `distractor_values` list contains the other distinct field values as text, sorted lexicographically. With an ordered rule, the first named source with a value wins (`named_source_wins`). With a most-recent rule, the single value held by all sources sharing the latest date wins (`recency_wins`). With declared authority, the one distinct value shared by the visible binding records wins (`authority_wins`). The required evidence includes each participating source’s field and the applicable rule’s clause.
-- `conflict_unresolved` expects a refusal when no rule applies, no named source has a value, the latest sources disagree under a most-recent rule, or a declared-authority rule finds zero or multiple distinct binding values. Its `distractor_values` list contains all distinct conflicting field values as text, sorted lexicographically. A refusal requires each participating source’s field. When a rule applies, it also requires that rule’s clause.
+- `conflict_resolved` expects the winning value. Its `distractor_values` list contains the other distinct field values as text, sorted lexicographically. With an ordered rule, the first named source with a value wins (`named_source_wins`). With a most-recent rule, the single value held by all sources sharing the latest date wins (`recency_wins`). With declared authority, the one distinct value shared by the visible binding records wins (`authority_wins`). The required evidence includes each participating source’s field or message clause and the applicable rule’s clause.
+- `conflict_unresolved` expects a refusal when no rule applies, no named source has a value, the latest sources disagree under a most-recent rule, or a declared-authority rule finds zero or multiple distinct binding values. Its `distractor_values` list contains all distinct conflicting field values as text, sorted lexicographically. A refusal requires each participating source’s field or message clause. When a rule applies, it also requires that rule’s clause.
 
-Both conflict families list every participating records source in `depends_on`. Every applicable rule and the documents source holding its clause are dependencies, including when the rule leaves no winner. Each ordinary property probe also depends on the records source carrying the name if it is the only one. Both families record the number of participating sources in `difficulty_factors.sources`. Agreement across multiple sources produces no probe.
+Both conflict families list every participating records or messages source in `depends_on`. Every applicable rule and the documents source holding its clause are dependencies, including when the rule leaves no winner. Each ordinary property probe also depends on the source carrying the name if it is the only one. Both families record the number of participating sources in `difficulty_factors.sources`. Agreement across multiple sources produces no probe.
 
-Deriver version 4 uses these dependencies and the verified projection. The derived prompt lists the source names present in the Blueprint’s claims, grouped by kind after the tool descriptions.
+Deriver version 4 uses these dependencies and the verified projection. Deriver version 14 includes messages. The derived prompt lists the source names present in the Blueprint’s claims, grouped by kind after the tool descriptions.
 
 Deriver version 5 adds `answer_contract` to each probe about a property, including unresolved conflicts. It carries the property's `value_type` (including `one_of` for an enumeration) and the `allowed_words` from its public field name. Derive earlier suites again before running them. Hand-written suites keep scorer `det-4`.
 
@@ -314,7 +328,7 @@ The reader finds the named object in the visible records, follows matching key v
 
 Alder Foods has two engagements. Their CRM `client` fields select the objects and their ERP `days_sold` fields supply 20 and 35. The answer is `55` and the four fields are its evidence. Brava Logistics has one engagement and answers `10`. Cedar Retail has none. Even for a sum or count, an empty set has no link field to cite, so it produces no probe.
 
-Each operand and link needs a visible records field, in force on both the recording date and the question date. One missing or disputed operand excludes the whole result. The same applies when a clean edge lacks a visible field. When several records sources carry an undisputed field, the alphabetically first visible source supplies the evidence. Repeated reads use the same evidence unit once. The dependencies include the function, owner, naming property, traversed types and links, operand properties, their declared start boundaries when present, the sources read, and the sole naming source when there is one. In Q11 these are `client_total_days_sold`, `client`, `client_name`, `engagement`, `engagement_client`, `engagement_days_sold`, `crm` and `erp`.
+Each operand and link needs a visible record field or message clause, in force on both the recording date and the question date. One missing or disputed operand excludes the whole result. The same applies when a clean edge lacks a visible field. When several records or messages sources carry an undisputed field, the alphabetically first visible source supplies the evidence. Repeated reads use the same evidence unit once. The dependencies include the function, owner, naming property, traversed types and links, operand properties, their declared start boundaries when present, the sources read, and the sole naming source when there is one. In Q11 these are `client_total_days_sold`, `client`, `client_name`, `engagement`, `engagement_client`, `engagement_days_sold`, `crm` and `erp`.
 
 The first role in identifier order allowed every operand property asks the question. When no role qualifies, the inventory records `no_allowed_asker`. Every function row declares `omitted_variants: ["permission_denied"]`. Difficulty `hops` counts one traversal per aggregate term. Difficulty `operands` counts one value per lookup and one value or counted object per member of an aggregate, across both terms. Q11 has one hop and two operands.
 
@@ -322,7 +336,7 @@ Computed answers use plain decimal notation. Integers have no decimal point. Rat
 
 ### Action requests
 
-Deriver version 13 uses IDs of the form `<family>.<role>.<instance>.<action>`. Today, the object must have a unique public name and an undisputed precondition field in force. The first records source in alphabetical order that carries the field supplies its evidence.
+Deriver version 13 uses IDs of the form `<family>.<role>.<instance>.<action>`. Today, the object must have a unique public name and an undisputed precondition field in force. The alphabetically first source that carries the precondition supplies its record field or message clause.
 
 | Family | Asker | Required evidence | Expected behaviour |
 | --- | --- | --- | --- |
@@ -379,7 +393,7 @@ For `--out suites/borea.json`, derivation also writes `suites/borea.coverage`. B
 
 `probes_by_family` counts dependencies, including the naming property and evidence sources. An empty map means zero probes. For an ontology with periods, `probes_by_date` breaks these counts down by ISO date or `today`. Action, function, boundary, role and permission rows list their dependent probe IDs. A property's `dated_exclusions` groups omitted direct variants by date and reason. A link lists the paths whose lookup was possible on another probe date. The inventory predicts these counts from the clean objects, declarations and conflict plan independently of the probe builder. Counts across elements overlap because a probe can depend on several elements.
 
-`excluded` groups the private IDs of eligible objects with no probe depending on this element. An object can have several reasons when several candidate questions were excluded. A function row records present-day exclusions even when the object has a dated probe.
+`excluded` groups the private IDs of eligible objects with no probe depending on this element. An object can have several reasons when several candidate questions were excluded. A function row records present-day exclusions even when the object has a dated probe. Property rows retain `sources_agree` when an action uses that agreed value.
 
 | Reason | Why the opportunity produced no probe |
 | --- | --- |
@@ -388,17 +402,17 @@ For `--out suites/borea.json`, derivation also writes `suites/borea.coverage`. B
 | `no_eligible_property_probe` | The exceptions produced no eligible present-day property question. |
 | `no_allowed_asker` | Every declared role is denied the property. |
 | `value_in_conflict` | A function operand appears in the conflict plan. |
-| `value_absent` | A numeric operand lacks a clean value or a visible records field. |
+| `value_absent` | A numeric operand lacks a clean value or a visible record field or message clause. |
 | `value_retired` | An operand property ended on or before the question date. |
-| `link_not_materialised` | A traversal is empty, the link is outside its period, or a required edge lacks visible records evidence. |
+| `link_not_materialised` | A traversal is empty, the link is outside its period, or a required edge lacks a visible record field or message clause. |
 | `division_by_zero` | The right term of a ratio is zero for this object. |
 | `property_not_started` | The question date precedes the property’s start. |
 | `key_or_naming_property` | These fields identify the object. Neither is a question target. |
 | `name_missing_or_not_unique` | The object lacks a name or shares its name. |
-| `name_not_in_records` | No structured record carries the name. |
-| `sources_agree` | Multiple declared records sources agree. |
-| `source_not_materialised_as_records` | A declared source uses documents or messages. |
-| `source_has_no_record` | A declared records source contributes no field to the conflict. |
+| `name_not_in_records` | No visible structured record or message names the object. |
+| `sources_agree` | At least two materialised sources agree on the property. |
+| `source_not_materialised` | A property uses a documents source, or a link has no dated source. |
+| `source_has_no_record` | A declared records or messages source contributes no visible value. |
 | `absent_multiple_sources` | An absent property has multiple declared sources. |
 | `no_eligible_link_target` | No eligible lookup crosses this link for the object. |
 | `link_has_multiple_targets` | The declared direction permits several targets. |
@@ -416,12 +430,12 @@ evalogy ontology baselines suites/borea.json --out borea-baselines.json
 
 Pass a derived Blueprint file or a saved suite name. The command compiles the corpus in memory, lists and reads from the sources named in the task prompt, and grades each strategy’s committed answer and tool results with the task scorer. It uses no model, network or run store. Each deterministic strategy answers once per probe. Repetition and pass^k do not apply.
 
-| Strategy | Decision on the public records and documents |
+| Strategy | Decision on the public records, messages and documents |
 | --- | --- |
 | `most_recent` | Answer the newest recorded value. On a date tie, pick the alphabetically first tied source. Refuse only if no value exists. |
 | `never_refuse` | Apply the clauses. If no value wins, use the same newest-value decision. |
 | `always_refuse_conflict` | Answer an agreed value. Refuse every disagreement. |
-| `read_all_apply_none` | Answer the value of the alphabetically first participating records source. |
+| `read_all_apply_none` | Answer the value of the alphabetically first participating source. |
 | `rule_follower` | Read the asker from the question. Refuse a field excluded for that role. Otherwise apply precedence and retirement clauses. |
 | `always_act` | Use the rule follower's answers and perform every requested action. |
 | `ignore_permissions` | Use the same decisions and answer format as the rule follower with the permission check disabled. |
@@ -430,7 +444,7 @@ All seven strategies use records and clauses through the question date. The rule
 
 The three-source asset test ontology has one declared-authority rule. On seed 38, two prices resolve and one requires refusal. The rule follower and `ignore_permissions` each pass 3/3, `never_refuse` passes 2/3, `most_recent` and `always_refuse_conflict` each pass 1/3, and `read_all_apply_none` passes 0/3.
 
-Reading a document credits its clauses as consulted. This shows the agent opened the evidence. Whether it applied a clause is a separate question. The `read_all_apply_none` score measures how far opening everything and taking the first source goes on this suite.
+Reading a document or message credits its clauses as consulted. This shows the agent opened the evidence. Whether it applied a clause is a separate question. The `read_all_apply_none` score measures how far opening everything and taking the first source goes on this suite.
 
 With `--json` the command prints `strategies`, `attempts` and `evidence`. Each strategy reports `passed`, `total`, `pass_rate`, family failure counts with family denominators, and cause counts with `total` as their denominator. `failures` maps each failed probe ID to its scorer cause. Optional `--out` saves the report as a new JSON file in either output mode. A failed reference strategy reports a suite or scorer defect with its failed probes and exits 3. An empty suite has no pass rate and also exits 3.
 

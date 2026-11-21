@@ -3,6 +3,8 @@
 import errno
 import hashlib
 import json
+from collections import Counter
+from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -15,7 +17,7 @@ from .formats import (
     StructuredRecord,
     canonical_bytes,
 )
-from .instances import BindingValue, CleanInstances, ConflictPlan, planned_value
+from .instances import BindingValue, CleanInstances, ConflictPlan, Value, planned_value
 from .structure import (
     Action,
     Function,
@@ -55,34 +57,53 @@ def _available_field(name: str, used: set[str]) -> str:
     return field
 
 
-def project_records(
+@dataclass
+class ProjectedMessage:
+    record: ClauseRecord
+    value: Value
+
+
+def _project_instances(
     structure: Structure, clean: CleanInstances, plan: ConflictPlan | None, salt: str,
-) -> tuple[list[StructuredRecord], PrivateManifest]:
+) -> tuple[list[StructuredRecord], list[ProjectedMessage], PrivateManifest]:
     records = []
+    messages = []
     manifest = PrivateManifest(raw_records={}, lineage=[])
     names = {owner: structure.field_names(owner) for owner in structure.object_types}
+    subjects = {i: obj.properties.get(structure.object_types[obj.object_type].naming_property)
+                for i, obj in clean.instances.items()}
+    counts = Counter((obj.object_type, str(subjects[i])) for i, obj in clean.instances.items())
+
+    def subject(i: str, *, target: bool = False) -> str:
+        obj = clean.instances[i]
+        owner = obj.object_type
+        value = subjects[i]
+        type_name = owner.replace("_", " ")
+        if value is None or (target and counts[owner, str(value)] != 1):
+            value = obj.properties[structure.object_types[owner].key_property]
+            return f"{type_name} with key {json.dumps(value, ensure_ascii=False)}"
+        return f"{type_name} named {json.dumps(str(value), ensure_ascii=False)}"
+
     for identifier, obj in sorted(clean.instances.items()):
         key = structure.object_types[obj.object_type].key_property
         fields = names[obj.object_type]
         raw_ids: list[str] = []
         manifest.raw_records[identifier] = raw_ids
         for source, day in sorted(obj.dates.items()):
-            record_id = _digest(canonical_bytes([salt, source, identifier]))
-            raw_ids.append(record_id)
-            record = StructuredRecord(id=record_id, source=source, date=day, fields={})
-            elements: list[tuple[str, str]] = []
+            is_message = structure.sources[source].kind == "messages"
             properties = dict(obj.properties)
+            binding = False
             if plan is not None:
                 for name, values in plan.conflicts.get(identifier, {}).items():
                     if source in values:
                         entry = values[source]
                         properties[name] = planned_value(entry)
-                        record.binding = isinstance(entry, BindingValue)
-            for name, value in sorted(properties.items()):
-                prop = structure.properties[name]
-                if (name == key or source in prop.sources) and in_force_on(prop.period, day):
-                    record.fields[fields[name]] = value
-                    elements.append((fields[name], name))
+                        binding = isinstance(entry, BindingValue)
+            entries: list[tuple[str, str, Value, str | None]] = [
+                (name, fields[name], value, None) for name, value in sorted(properties.items())
+                if ((name == key and not is_message) or source in structure.properties[name].sources)
+                and in_force_on(structure.properties[name].period, day)
+            ]
             used = set(fields.values())
             for name, targets in sorted(obj.links.items()):
                 link = structure.links[name]
@@ -91,15 +112,43 @@ def project_records(
                 target_key = structure.object_types[link.to_type].key_property
                 for i, target in enumerate(sorted(targets)):
                     field = fields[name] if i == 0 else _available_field(fields[name], used)
-                    record.fields[field] = clean.instances[target].properties[target_key]
-                    elements.append((field, name))
-            elements.extend([(fields[key], obj.object_type), (fields[key], source)])
-            records.append(record)
-            for field, element in elements:
-                manifest.lineage.append(LineageEntry(
-                    evidence_unit=f"{record_id}#{field}", element=element, clean_record=identifier
-                ))
-    return records, manifest
+                    entries.append((name, field, clean.instances[target].properties[target_key], target))
+            if is_message:
+                for name, _, value, linked in entries:
+                    parts = [salt, "message", source, identifier, name]
+                    if linked is not None:
+                        parts.append(linked)
+                        stated = "the " + subject(linked, target=True)
+                    else:
+                        stated = _message_value(value)
+                    message_id = _digest(canonical_bytes(parts))
+                    label = fields[name].replace("_", " ")
+                    clause = f"The {label} of the {subject(identifier)} is {stated}."
+                    raw_ids.append(message_id)
+                    message = ClauseRecord(id=message_id, source=source, date=day, binding=binding, clauses=[clause])
+                    messages.append(ProjectedMessage(message, value))
+                    for element in (name, source):
+                        manifest.lineage.append(LineageEntry(evidence_unit=message_id + "#1", element=element, clean_record=identifier))
+            else:
+                record_id = _digest(canonical_bytes([salt, source, identifier]))
+                raw_ids.append(record_id)
+                record = StructuredRecord(id=record_id, source=source, date=day, binding=binding,
+                                          fields={field: value for _, field, value, _ in entries})
+                records.append(record)
+                elements = [(field, name) for name, field, _, _ in entries]
+                elements.extend([(fields[key], obj.object_type), (fields[key], source)])
+                for field, element in elements:
+                    manifest.lineage.append(LineageEntry(
+                        evidence_unit=f"{record_id}#{field}", element=element, clean_record=identifier
+                    ))
+    messages.sort(key=lambda item: (item.record.date, item.record.id))
+    return records, messages, manifest
+
+
+def _message_value(value: Value) -> str:
+    if isinstance(value, str) and (value.startswith(("the ", '"', "-")) or value[:1].isdigit() or not value.isprintable()):
+        return json.dumps(value, ensure_ascii=False)
+    return str(value)
 
 
 def _owner_phrase(owner: str) -> str:
@@ -140,11 +189,10 @@ def _rule_clause(rule: PrecedenceRule, phrase: str, start: date | None) -> str:
 
 
 def _governance_documents(
-    ontology: Ontology, records: list[StructuredRecord], manifest: PrivateManifest, salt: str, today: date,
+    ontology: Ontology, first_day: date | None, manifest: PrivateManifest, salt: str, today: date,
 ) -> list[ClauseRecord]:
     governance = ontology.governance
     structure = ontology.structure
-    first_day = min((r.date for r in records), default=None)
     retirements = [
         (name, element.owner if isinstance(element, Property) else element.from_type, element.period.end)
         for _, name, element in structure.elements()
@@ -233,21 +281,24 @@ def validate_generation_support(ontology: Ontology) -> None:
 
 def project_organisation(
     ontology: Ontology, clean: CleanInstances, plan: ConflictPlan | None, salt: str,
-) -> tuple[list[StructuredRecord], list[ClauseRecord], PrivateManifest]:
+) -> tuple[list[StructuredRecord], list[ClauseRecord], list[ProjectedMessage], PrivateManifest]:
     validate_generation_support(ontology)
     if "today" not in clean.model_fields_set and ontology.has_periods():
         raise ValueError("today is required when the ontology has existence periods")
     clean.validate_structure(ontology.structure, plan)
-    records, manifest = project_records(ontology.structure, clean, plan, salt)
-    documents = _governance_documents(ontology, records, manifest, salt, clean.today)
-    return records, documents, manifest
+    records, messages, manifest = _project_instances(ontology.structure, clean, plan, salt)
+    first = min([r.date for r in records] + [m.record.date for m in messages], default=None)
+    documents = _governance_documents(ontology, first, manifest, salt, clean.today)
+    return records, documents, messages, manifest
 
 
-def raw_files(records: list[StructuredRecord], documents: list[ClauseRecord], today: date) -> dict[str, bytes]:
+def raw_files(records: list[StructuredRecord], documents: list[ClauseRecord], messages: list[ProjectedMessage], today: date) -> dict[str, bytes]:
     files = {"raw/records/records.json": canonical_bytes([r.model_dump(mode="json") for r in records]),
              "raw/today.json": canonical_bytes({"today": today.isoformat()})}
     if documents:
         files["raw/documents/documents.json"] = canonical_bytes([d.model_dump(mode="json") for d in documents])
+    if messages:
+        files["raw/messages/messages.json"] = canonical_bytes([m.record.model_dump(mode="json") for m in messages])
     return files
 
 
@@ -262,8 +313,8 @@ def write_organisation(
     plan_bytes = canonical_bytes(plan.model_dump(mode="json")) if plan is not None else b""
     if salt is None:
         salt = _digest(canonical_bytes(instances) + plan_bytes)
-    records, documents, manifest = project_organisation(ontology, clean, plan, salt)
-    artifacts = raw_files(records, documents, clean.today)
+    records, documents, messages, manifest = project_organisation(ontology, clean, plan, salt)
+    artifacts = raw_files(records, documents, messages, clean.today)
     artifacts["clean/instances.json"] = clean_bytes
     artifacts["private/salt.json"] = canonical_bytes(salt)
     artifacts["private/manifest.json"] = canonical_bytes(manifest.model_dump(mode="json", exclude_none=True))

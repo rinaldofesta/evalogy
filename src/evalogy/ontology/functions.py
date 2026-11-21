@@ -79,9 +79,11 @@ def function_result(ontology: Ontology, clean: CleanInstances, plan: ConflictPla
     def source_for(obj_id: str, element: str) -> str | None:
         obj = clean.instances[obj_id]
         decl = structure.properties[element] if element in structure.properties else structure.links[element]
-        sources = obj.dates if element == structure.object_types[obj.object_type].key_property else decl.sources
+        sources = set(decl.sources)
+        if element == structure.object_types[obj.object_type].key_property:
+            sources.update(s for s in obj.dates if structure.sources[s].kind == "records")
         return min((s for s in sources if s in obj.dates and obj.dates[s] <= day
-                    and structure.sources[s].kind == "records" and in_force_on(decl.period, obj.dates[s])), default=None)
+                    and structure.sources[s].kind != "documents" and in_force_on(decl.period, obj.dates[s])), default=None)
 
     def ambiguous_traversal(term: Traversal) -> FunctionExclusion | None:
         link = structure.links[term.link]

@@ -172,7 +172,7 @@ def _derived_contract(blueprint: Blueprint) -> str:
 def _prompt_for(blueprint: Blueprint, scaffold: str) -> str:
     if blueprint.derivation is not None:
         groups = []
-        for silo, label in (("records", "structured records"), ("documents", "documents")):
+        for silo, label in (("records", "structured records"), ("documents", "documents"), ("messages", "messages")):
             sources = sorted({c.source for c in blueprint.claims if c.silo == silo and c.source is not None})
             if sources:
                 groups.append(f"{label}: {', '.join(sources)}")

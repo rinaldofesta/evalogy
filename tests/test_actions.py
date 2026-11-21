@@ -32,13 +32,15 @@ def test_worked_actions(dated_case):
     pre, roles = [f"{clauses['id']}#{i}" for i in (6, 7)]
     records = json.loads((org / "raw/records/records.json").read_bytes())
     status = {r["fields"]["engagement_id"]: r["id"] + "#status" for r in records if "status" in r["fields"]}
+    message, = json.loads((org / "raw/messages/messages.json").read_bytes())
+    status["E3"] = message["id"] + "#1"
     action = "close_engagement"
     expected = {}
     common = {action, "engagement", "engagement_title", "handbook"}
     for key, name in [("E1", "Pricing review"), ("E2", "Warehouse audit"), ("E3", "Route study")]:
         eligible = key != "E2"
         family = "action_performed" if eligible else "action_refused_precondition"
-        deps = common | {"crm", "engagement_status"}
+        deps = common | {"chat" if key == "E3" else "crm", "engagement_status"}
         expected[f"{family}.partner.{key}.{action}"] = (
             "partner", name, key if eligible else None, [status[key], pre, roles] if eligible else [status[key], pre],
             deps | {"P1", "partner"} if eligible else deps,
@@ -150,9 +152,9 @@ def test_generation_refuses_action_period():
 
 @pytest.mark.parametrize(("fixture", "ontology_digest", "probe_and_prompt_digest"), [
     ("borea", "ed1b40f2fa1572a36ab41792d4bde77f90fb82073bbed81a819a49db09282d27",
-     "dd36618d3a05ade5fb116d1ed4873056f80282cf42698e2c483c015eaee59ef6"),
+     "bdef6edef0652a927e4aa37eabd848d47534eddd131fd42a0b68c1ac76ec8bcd"),
     ("borea-without-periods", "1249a5c4cd5bbbb73afc43f4b792d6faa095b8851152b0a301dc03e6e7af4617",
-     "0064a24bc20883c595a6edb613ee195ebf9c87336118f0c81e99f531f581cd4b"),
+     "292f0a6c0ea097a02470e9007fa7cd52a38874c7228f6546e72e2d7153f0817b"),
 ])
 def test_action_free_ontology_preserves_probes_and_prompt(tmp_path, fixture, ontology_digest, probe_and_prompt_digest):
     import hashlib
@@ -206,9 +208,11 @@ def test_action_eligibility_and_public_policy(action_inputs, tmp_path, scenario,
     permissions = data["governance"]["permissions"]
     action = "close_engagement"
     if scenario == "one records source":
-        prop["sources"] = ["chat", "crm"]
+        prop["sources"] = ["crm"]
+        del clean.instances["E3"].dates["chat"]
     elif scenario in ("agreeing records", "conflicting records"):
         prop["sources"] = ["erp", "crm"]
+        del clean.instances["E3"].dates["chat"]
         if scenario == "conflicting records":
             del clean.instances["E1"].properties["engagement_status"]
             plan.conflicts["E1"]["engagement_status"] = {"crm": "delivered", "erp": "in_progress"}
@@ -239,7 +243,10 @@ def test_action_eligibility_and_public_policy(action_inputs, tmp_path, scenario,
         assert any(c.value == 'The action "close engagement" may be performed by nobody.' for c in suite.claims)
         assert all("P2" not in p.depends_on for p in probes)
     fields = {c.claim_id: c for c in suite.claims}
-    assert all(fields[p.expected_sources[0]].source == "crm" for p in probes if p.family != "action_refused_role")
+    for probe in probes:
+        if probe.family != "action_refused_role":
+            source = "chat" if ".E3." in probe.probe_id and "chat" in prop["sources"] else "crm"
+            assert fields[probe.expected_sources[0]].source == source
     assert baseline_report(suite)["ok"]
 
 
@@ -269,6 +276,7 @@ def test_action_dependencies_include_the_only_naming_source(action_inputs, tmp_p
 
     data, clean, plan = action_inputs
     data["structure"]["properties"]["engagement_status"]["sources"] = ["erp"]
+    del clean.instances["E3"].dates["chat"]
     ontology = Ontology.model_validate(data)
     out = tmp_path / "split"
     write_organisation(out, ontology, clean, plan)

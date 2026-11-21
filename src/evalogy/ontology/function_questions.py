@@ -9,7 +9,7 @@ from fractions import Fraction
 from .formats import StructuredRecord
 from .functions import combine, number_text, plural_group
 from .instances import Value
-from .public_records import joined_rows, named_rows
+from .public_records import field_unit, joined_rows, named_rows, records_field
 
 _QUOTED = re.compile(r'"(?:[^"\\]|\\.)*"')
 _WORDS = r"[\w -]+?"
@@ -96,10 +96,10 @@ def _groups(key: str, records: list[StructuredRecord]) -> RecordGroups:
 
 
 def _value(rows: list[StructuredRecord], field: str) -> tuple[Fraction, str]:
-    found = [r for r in rows if field in r.fields]
+    found = [r for r in rows if records_field(r, field)]
     if not found or len({r.fields[field] for r in found}) != 1:
         raise ValueError(f"expected one public numeric value for {field!r}")
-    return Fraction(str(found[0].fields[field])), f"{found[0].id}#{field}"
+    return Fraction(str(found[0].fields[field])), field_unit(found[0], field)
 
 
 def _linked_groups(term: PublicTerm, start: Value, origin_key: str, origins: RecordGroups,
@@ -110,13 +110,13 @@ def _linked_groups(term: PublicTerm, start: Value, origin_key: str, origins: Rec
             continue
         for row in rows:
             for field, target in row.fields.items():
-                if field == origin_key or target is None or target not in targets or (not term.forward and target != start):
+                if not records_field(row, field) or field == origin_key or target is None or target not in targets or (not term.forward and target != start):
                     continue
                 base = re.sub(r"-[0-9]+$", "", field)
                 link = base if base in row.fields else field
                 identity = target if term.forward else origin
                 evidence = edges.setdefault(link, {}).setdefault(identity, {})
-                evidence.setdefault(field, f"{row.id}#{field}")
+                evidence.setdefault(field, field_unit(row, field))
     for reached in edges.values():
         yield {identity: set(fields.values()) for identity, fields in reached.items()}
 
@@ -144,7 +144,7 @@ def _readings(term: PublicTerm, records: list[StructuredRecord],
                 used = frozenset(u for units in reached.values() for u in units)
                 if term.op == "count":
                     yield used, Fraction(len(reached))
-                elif all(any(term.field in r.fields for r in groups[i]) for i in reached):
+                elif all(any(records_field(r, term.field) for r in groups[i]) for i in reached):
                     operands = [_value(groups[i], term.field) for i in reached]
                     yield used.union(unit for _, unit in operands), combine(term.op, [v for v, _ in operands])
 

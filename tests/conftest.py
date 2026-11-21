@@ -64,7 +64,7 @@ def derived(organisation, tmp_path):
     return Blueprint.model_validate_json(path.read_bytes()), path, result
 
 
-@pytest.fixture(params=["authored", 71, 22])
+@pytest.fixture(params=["authored", 71, 22, 4])
 def check_case(request, tmp_path):
     org = tmp_path / "org"
     args = (["--clean-instances", BOREA / "clean-instances.json", "--conflict-plan", BOREA / "conflict-plan.json"]

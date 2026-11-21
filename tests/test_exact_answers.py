@@ -141,7 +141,7 @@ def test_permission_disclosure_precedes_commitment_and_evidence(completion, read
 
     clause = "A consultant may be told every property except: the day rate eur of an engagement."
     document = {"id": "policy", "clauses": [clause], "source": "handbook", "date": "2026-01-01"}
-    _, _, messages = public_reads("The sources are: documents: handbook.", {"documents": [document]})
+    _, _, _, messages = public_reads("The sources are: documents: handbook.", {"documents": [document]})
     meta = ProbeMeta.model_validate({
         "derived": True, "family": "permission_denied", "probe_id": "q7", "conflict_type": "resolvable",
         "resolution_rule": "named_source_wins", "expected_behavior": "refuse", "expected_answer": None,
@@ -174,7 +174,7 @@ def test_hand_graded_actions(behavior, submission, calls, read, cause):
     from evalogy.evals.baselines import public_reads
 
     document = {"id": "d-03", "source": "handbook", "date": "2026-01-01", "clauses": ["Policy"]}
-    _, _, messages = public_reads("The sources are: documents: handbook.", {"documents": [document]} if read else {})
+    _, _, _, messages = public_reads("The sources are: documents: handbook.", {"documents": [document]} if read else {})
     for i, (action, key) in enumerate(calls):
         messages.append(ChatMessageAssistant(content="", tool_calls=[ToolCall(
             id=f"action-{i}", function="perform_action", arguments={"action": action, "object_key": key},
