@@ -66,7 +66,11 @@ def test_worked_example(derived, organisation, tmp_path):
     assert suite.derivation.today == "2026-09-01"
     assert result == {"ok": True, "digest": hashlib.sha256(path.read_bytes()).hexdigest(),
                       "counts": {FAMILY: 2, RESOLVED: 3, UNRESOLVED: 1, LINKED: 3, JOIN: 3, ABSENT: 4}, "skipped_objects": 0,
+                      "level_table_version": "1", "counts_by_level": {"0": 6, "1": 10},
+                      "counts_by_family_and_level": {FAMILY: {"0": 2}, ABSENT: {"0": 4}, RESOLVED: {"1": 3},
+                                                    UNRESOLVED: {"1": 1}, LINKED: {"1": 3}, JOIN: {"1": 3}},
                       "inventory": json.loads(path.with_suffix(".coverage").read_bytes())}
+    assert sum(result["counts"].values()) == sum(result["counts_by_level"].values()) == len(suite.probes)
     second = tmp_path / "second.json"
     assert success(derive(BOREA / "ontology", org, second)) == result
     assert second.read_bytes() == path.read_bytes()

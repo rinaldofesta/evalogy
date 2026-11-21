@@ -15,6 +15,7 @@ from evalogy.mcp.raw_corpus import list_identifiers, read_identifier
 from evalogy.models import Blueprint, parse_calendar_date
 from evalogy.ontology.actions import ActionTargets, PublicAction, action_reply, public_catalogue
 from evalogy.ontology.formats import ClauseRecord, StructuredRecord
+from evalogy.ontology.levels import level, load_level_table
 from evalogy.ontology.strategies import (
     STRATEGIES,
     public_sources,
@@ -74,6 +75,12 @@ def strategy_attempt(name, evidence, reads, actions):
     return strategy_submission(name, evidence), messages
 
 
+def _failure_counts(groups, failures):
+    failed = Counter(groups[key] for key in failures)
+    totals = Counter(groups.values())
+    return {group: {"failed": failed[group], "total": n} for group, n in sorted(totals.items())}
+
+
 def baseline_report(suite: Blueprint) -> dict:
     if suite.derivation is None:
         raise ValueError("baselines require a derived suite")
@@ -91,7 +98,8 @@ def baseline_report(suite: Blueprint) -> dict:
     families = {p.probe_id: p.family for p in suite.probes}
     if not all(families.values()):
         raise ValueError("derived baselines require a family on every probe")
-    totals = Counter(families.values())
+    table = load_level_table()
+    levels = {p.probe_id: level(p, table) for p in suite.probes}
     failures_by_strategy = {name: {} for name in STRATEGIES}
     for sample in blueprint_to_dataset(suite):
         meta = ProbeMeta.model_validate(sample.metadata)
@@ -112,25 +120,26 @@ def baseline_report(suite: Blueprint) -> dict:
 
     results = {}
     for name, failures in failures_by_strategy.items():
-        failed = Counter(families[key] for key in failures)
         passed = len(suite.probes) - len(failures)
         results[name] = {
             "passed": passed, "total": len(suite.probes), "pass_rate": passed / len(suite.probes),
-            "by_family": {f: {"failed": failed[f], "total": n} for f, n in sorted(totals.items())},
+            "by_family": _failure_counts(families, failures), "by_level": _failure_counts(levels, failures),
             "by_cause": dict(Counter(failures.values())), "failures": failures,
         }
     return {"ok": not results["rule_follower"]["failures"],
             "attempts": "One decision per probe. Repeated attempts (k) do not apply to deterministic strategies.",
-            "evidence": EVIDENCE, "strategies": results}
+            "evidence": EVIDENCE, "strategies": results, "level_table_version": table.version}
 
 
 def render_baselines(report: dict) -> str:
-    lines = [report["attempts"], report["evidence"]]
+    lines = [report["attempts"], report["evidence"], f"Level table version: {report['level_table_version']}"]
     for name, row in report["strategies"].items():
         lines.append(f"{name}: {row['passed']}/{row['total']} passed ({row['pass_rate']:.2%})")
-        families = [f"{f} {v['failed']}/{v['total']}" for f, v in row["by_family"].items()]
+        for group in ("family", "level"):
+            counts = [f"{key} {v['failed']}/{v['total']}" for key, v in row[f"by_{group}"].items()]
+            lines.append(f"  Failed by {group}: " + ", ".join(counts))
         causes = [f"{c} {n}/{row['total']}" for c, n in sorted(row["by_cause"].items())]
-        lines.extend(["  Failed by family: " + ", ".join(families), "  Failed by cause: " + (", ".join(causes) or "none")])
+        lines.append("  Failed by cause: " + (", ".join(causes) or "none"))
     if not report["ok"]:
         lines.append(report["error"]["message"])
     return "\n".join(lines)

@@ -337,6 +337,31 @@ Deriver version 4 uses these dependencies and the verified projection. Deriver v
 
 Deriver version 5 adds `answer_contract` to each probe about a property, including unresolved conflicts. It carries the property's `value_type` (including `one_of` for an enumeration) and the `allowed_words` from its public field name. Derive earlier suites again before running them. Hand-written suites keep scorer `det-4`.
 
+### Levels
+
+A probe's level counts the distinct difficulty factors whose recorded value reaches the threshold in the table. Each factor contributes at most one. An empty or absent `difficulty_factors` gives level 0. An unknown factor or a value outside the integer count format is an error.
+
+| Factor | Counts from | Meaning |
+|---|---:|---|
+| `hops` | 1 | Cross at least one link |
+| `sources` | 2 | Use more than one source |
+| `permission` | 1 | Apply a permission restriction |
+| `validity` | 1 | Recognise a retired property |
+| `action` | 1 | Decide whether to perform an action |
+| `operands` | 2 | Combine more than one operand |
+
+Table version **1** is a proposal. Each study freezes its table at preregistration, before any panel model runs. Two factors named in the specification are not recorded today: a dated question and a rule that depends on a period.
+
+The dated Borea fixture gives these levels for the [worked example](specs/worked-example.md). For Q5 and Q9 the fixture asks on the last day before the relevant change, June 30 and March 31 respectively.
+
+| Level | Questions |
+|---:|---|
+| 0 | Q1, Q9, Q10 |
+| 1 | Q2, Q3, Q4, Q5, Q6, Q8, Q12, Q13 |
+| 2 | Q7, Q11, Q14 |
+
+Q7 combines sources and permission, Q11 combines hops and operands, and Q14 combines action and permission. Reports compute levels from the factors in the suite when read. The derive command returns family totals in `counts`, level totals in `counts_by_level`, and the distribution within each family in `counts_by_family_and_level`. All three reports name the table in `level_table_version`.
+
 ### Function results
 
 Deriver version 11 adds `function_result.<instance>.<function>` for each uniquely named object with a public naming field and a checkable result. It also tries the existing candidate dates for every property the expression reads. A count alone has only a present-day question.
@@ -485,7 +510,7 @@ The three-source asset test ontology has one declared-authority rule. On seed 38
 
 Reading a document or message credits its clauses as consulted. This shows the agent opened the evidence. Whether it applied a clause is a separate question. The `read_all_apply_none` score measures how far opening everything and taking the first source goes on this suite.
 
-With `--json` the command prints `strategies`, `attempts` and `evidence`. Each strategy reports `passed`, `total`, `pass_rate`, family failure counts with family denominators, and cause counts with `total` as their denominator. `failures` maps each failed probe ID to its scorer cause. Optional `--out` saves the report as a new JSON file in either output mode. A failed reference strategy reports a suite or scorer defect with its failed probes and exits 3. An empty suite has no pass rate and also exits 3.
+With `--json` the command prints `strategies`, `attempts`, `evidence` and `level_table_version`. Each strategy reports `passed`, `total`, `pass_rate` and failure counts. In `by_family` and `by_level`, each denominator is the number of probes in that group. Cause counts use the strategy's `total` as their denominator. `failures` maps each failed probe ID to its scorer cause. Optional `--out` saves the report as a new JSON file in either output mode. A failed reference strategy reports a suite or scorer defect with its failed probes and exits 3. An empty suite has no pass rate and also exits 3.
 
 ## Build
 
@@ -576,7 +601,7 @@ The log must hold exactly one outcome for each probe and attempt from 1 through 
 
 Each report lists key and naming properties in `non_removable` with their owning type. Each removal’s `had_direct_probes` says whether any reference probe explicitly depended on the named element, before any cascade. A zero detection loss can therefore be distinguished from zero direct coverage.
 
-Each removal reports the probe IDs and counts kept and excluded in each family. The reference and restricted results give strict pass^k, mean pass rate and the verdict label. A probe fails if any attempt fails. In `detections_lost`, divide failed attempts and each cause count by `attempts` (all excluded attempts), and failed probes by `probes` (all excluded probes). `reference_detections` gives the same counts over the full suite.
+Each removal reports the probe IDs and counts kept and excluded in each family. Its `by_level` gives the counts kept and excluded over the reference `total` for each level. The report names the table in `level_table_version`. The reference and restricted results give strict pass^k, mean pass rate and the verdict label. A probe fails if any attempt fails. In `detections_lost`, divide failed attempts and each cause count by `attempts` (all excluded attempts), and failed probes by `probes` (all excluded probes). `reference_detections` gives the same counts over the full suite.
 
 Rows for different removals are not additive because one failed attempt can be lost by several removals. Every report carries this sentence in `non_additivity`. For multiple removals, `overlap.pairs` reports each pair's `elements`, common `excluded_probes` and common `failed_attempts`. Compare `overlap.distinct_failed_attempts`, the number lost at least once, with `overlap.sum_failed_attempts`, the sum over rows.
 

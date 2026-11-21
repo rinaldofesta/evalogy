@@ -11,8 +11,8 @@
 
 **Blocked by:** 08 (Structure families complete); 09 (Precedence rules and conflicts); 11 (Existence periods, validity and the stale ontology); 12 (Permissions); 14 (Actions)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] The function reads factors only; it never reads a model's result.
-- [ ] Its table is a declared file with a version.
-- [ ] Every probe of the worked example gets the level annotated there.
+- [x] The function computes the level from the probe's recorded difficulty factors alone.
+- [x] Its table is a declared file with a version.
+- [x] A test pins the level computed for every question of the worked example.

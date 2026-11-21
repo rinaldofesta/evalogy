@@ -59,6 +59,12 @@ _Avoid_: recall, completeness score
 The smallest piece of raw data that lineage points to: one field of a record, or one numbered clause of a document or message.
 _Avoid_: record (too coarse), span, chunk
 
+**Difficulty factor**:
+A measurable feature of what a probe asks the agent to do, such as crossing links or using several sources.
+
+**Level**:
+The number of distinct difficulty factors that reach their counting threshold on a probe.
+
 **Run condition**:
 What an agent is given beyond the question and the tools: nothing, a refusal scaffold, or an ontology as context. A run has exactly one.
 _Avoid_: arm (kept for a study's design), mode, setting

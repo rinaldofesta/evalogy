@@ -588,12 +588,21 @@ def ontology_derive(
     from evalogy.ontology.derive import derive_with_inventory
     from evalogy.ontology.formats import canonical_bytes
     from evalogy.ontology.inventory import LOOKUP_NO_LINK
+    from evalogy.ontology.levels import level, load_level_table
 
     if out.parent.resolve() == paths.suites_dir() and out.suffix == ".json":
         _validate_new_suite_name(out.stem)
         paths.ensure_home()
     try:
         suite, skipped, inventory = derive_with_inventory(load_ontology(path), organisation)
+        table = load_level_table()
+        levels = Counter()
+        family_levels = {LOOKUP_NO_LINK: Counter()}
+        for probe in suite.probes:
+            number = level(probe, table)
+            levels[number] += 1
+            if probe.family is not None:
+                family_levels.setdefault(probe.family, Counter())[number] += 1
         data = canonical_bytes(suite.model_dump(mode="json", by_alias=True))
         out.parent.mkdir(parents=True, exist_ok=True)
         with TemporaryDirectory(dir=out.parent) as stage:
@@ -613,15 +622,19 @@ def ontology_derive(
     except ValueError as exc:
         raise SpecError(scrub_error(str(exc))) from None
     digest = sha256(data).hexdigest()
-    counts = Counter({LOOKUP_NO_LINK: 0})
-    counts.update(p.family for p in suite.probes if p.family is not None)
+    counts = {family: sum(row.values()) for family, row in family_levels.items()}
     if json_output:
         _print_json({"ok": True, "digest": digest, "counts": counts, "skipped_objects": skipped,
-                     "inventory": inventory.model_dump()})
+                     "level_table_version": table.version, "counts_by_level": dict(sorted(levels.items())),
+                     "counts_by_family_and_level": family_levels, "inventory": inventory.model_dump()})
     else:
         typer.echo(f"digest: {digest}")
         for family, count in counts.items():
-            typer.echo(f"{family}: {count}")
+            breakdown = ", ".join(f"level {n}: {v}" for n, v in sorted(family_levels[family].items()))
+            typer.echo(f"{family}: {count}" + (f" ({breakdown})" if breakdown else ""))
+        typer.echo(f"Level table version: {table.version}")
+        for number, count in sorted(levels.items()):
+            typer.echo(f"Level {number}: {count}")
         typer.echo(f"skipped objects: {skipped}")
         for element, row in inventory.elements.items():
             families = ", ".join(f"{f} {n}" for f, n in sorted(row.probes_by_family.items())) or "0 probes"

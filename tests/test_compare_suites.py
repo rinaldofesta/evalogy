@@ -76,6 +76,8 @@ def test_paired_rates_losses_control_and_flips(stored_run):
         "conflict_resolved.E1.engagement_day_rate_eur", "conflict_resolved.E3.engagement_day_rate_eur"]}
     assert row["detections_lost"] == {"failed_attempts": 1, "attempts": 2, "failed_probes": 1, "probes": 1,
                                       "by_cause": {"wrong_value": 1}}
+    assert row["by_level"] == {"0": {"kept": 6, "excluded": 0, "total": 6},
+                               "1": {"kept": 9, "excluded": 1, "total": 10}}
     assert row["reference_detections"] == {**row["detections_lost"], "attempts": 32, "probes": 16}
     control = row["control"]["by_family"]
     assert control["method"] == "exact" and control["enumerated"] == 3 and "draws" not in control
@@ -215,6 +217,7 @@ def test_text_output_and_read_only_store(stored_run):
                  "--control-draws", 5, "--control-seed", 1)
     assert result.exit_code == 0, result.output
     for phrase in [SCOPE, "not evaluable", "No probes excluded.", "By family", "By size", "exact", NON_ADDITIVITY,
+                   "Level table version: 1", "Level 1: 9/10 kept, 1/10 excluded",
                    FAMILY_QUESTION, SIZE_QUESTION, "not informative", "1/3 (33.33%)", "1/16 (6.25%)",
                    "crm and R1", "Distinct failed attempts lost: 1", "sum over rows: 2"]:
         assert phrase in result.stdout

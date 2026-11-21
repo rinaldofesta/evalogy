@@ -29,7 +29,7 @@ Spec: [`../2026-11-20-ontology-derived-suites.md`](../2026-11-20-ontology-derive
 | 22 | [Reference ontology of professional services](22-reference-ontology-of-professional-services.md) | 08, 09, 11, 12, 13, 14, 15 | needs-owner |
 | 23 | [Second independent review and agreement](23-second-independent-review-and-agreement.md) | 22 | needs-owner |
 | 24 | [Mapping to OWL, SHACL and PROV-O](24-mapping-to-owl-shacl-and-prov-o.md) | 11, 14 | ready-for-agent |
-| 25 | [Level function](25-level-function.md) | 08, 09, 11, 12, 14 | ready-for-agent |
+| 25 | [Level function](25-level-function.md) | 08, 09, 11, 12, 14 | done |
 | 26 | [Pilot and freeze](26-pilot-and-freeze.md) | 20, 21, 23, 25 | needs-owner |
 | 27 | [Declared-authority criterion](27-declared-authority-criterion.md) | 09 | done |
 | 28 | [Derived probes: one truth, complete dependencies, reachable names](28-derived-probes-one-truth-complete-dependencies-reachable-nam.md) | 09, 10 | done |

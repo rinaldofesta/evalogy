@@ -14,7 +14,15 @@ from datetime import date
 from enum import Enum
 from typing import Annotated, Any, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictInt,
+    field_validator,
+    model_validator,
+)
 
 from evalogy.silos import registry as silo_types
 
@@ -169,7 +177,7 @@ class Probe(BaseModel):
     as_of: CalendarDay | None = Field(default=None, exclude_if=_is_none)
     family: str | None = Field(default=None, exclude_if=_is_none)
     depends_on: list[str] | None = Field(default=None, exclude_if=_is_none)
-    difficulty_factors: dict[str, int] | None = Field(default=None, exclude_if=_is_none)
+    difficulty_factors: dict[str, StrictInt] | None = Field(default=None, exclude_if=_is_none)
     distractor_values: list[str] | None = Field(default=None, exclude_if=_is_none)
     answer_contract: AnswerContract | None = Field(default=None, exclude_if=_is_none)
 

@@ -22,6 +22,7 @@ def test_borea_baselines_score_once_without_a_store(derived, tmp_path, monkeypat
     monkeypatch.setenv("EVALOGY_HOME", str(home))
     payload = success("ontology", "baselines", path, "--out", out)
     assert payload == json.loads(out.read_bytes())
+    assert payload["level_table_version"] == "1"
     assert not home.exists()
     assert payload["ok"] and "deterministic" in payload["attempts"]
     unresolved = f"{UNRESOLVED}.C1.client_billing_contact"
@@ -41,12 +42,14 @@ def test_borea_baselines_score_once_without_a_store(derived, tmp_path, monkeypat
         assert row["total"] == 16 and row["passed"] == 16 - len(failures)
         assert row["pass_rate"] == row["passed"] / 16
         assert row["by_cause"] == Counter(failures.values())
+        assert row["by_level"] == {"0": {"failed": 0, "total": 6}, "1": {"failed": len(failures), "total": 10}}
         for family, total in [(FAMILY, 2), (RESOLVED, 3), (UNRESOLVED, 1), (LINKED, 3), (JOIN, 3), (ABSENT, 4)]:
             assert row["by_family"][family] == {
                 "failed": sum(key.startswith(family + ".") for key in failures), "total": total,
             }
     text = cli("ontology", "baselines", path).stdout
     assert "read_all_apply_none" in text and "opened" in text and "deterministic" in text
+    assert "Level table version: 1" in text and "Failed by level: 0 0/6, 1 3/10" in text
 
 
 def test_seed_10_separates_recency_refusal_and_source_order(tmp_path):

@@ -23,6 +23,7 @@ from evalogy.ontology.comparison import check_thresholds, compare_ontologies
 from evalogy.ontology.control import control_losses
 from evalogy.ontology.derive import DERIVER_VERSION
 from evalogy.ontology.formats import files_digest
+from evalogy.ontology.levels import level, load_level_table
 from evalogy.ontology.organisation import verify_organisation
 from evalogy.ontology.reduction import (
     ReducedOntology,
@@ -187,6 +188,9 @@ def compare_suites(run: RunRecord, suites_dir: Path, ontology: Ontology, element
                    *, build: BuildRestriction | None = None) -> dict:
     suite, outcomes, condition, suite_digest, log_digest = _reference_run(run, suites_dir, ontology)
     families: dict[str, list[str]] = defaultdict(list)
+    table = load_level_table()
+    levels = {p.probe_id: level(p, table) for p in suite.probes}
+    level_totals = Counter(levels.values())
     sources = {c.claim_id: c.source for c in suite.claims}
     direct: set[str] = set()
     all_elements = coverage_on(ontology, date.max)
@@ -221,6 +225,7 @@ def compare_suites(run: RunRecord, suites_dir: Path, ontology: Ontology, element
             projections.append(("build", None, projection, bool(direct.difference(build_section["coverage"]))))
     for element, day, reduced, had_direct_probes in projections:
         kept = {p.probe_id for p in restrict_suite(suite, reduced.coverage)}
+        kept_by_level = Counter(levels[key] for key in kept)
         exclusions.append((element, failures.keys() - kept))
         restricted = _result([p for p in outcomes if p.probe_id in kept]) if kept else None
         lost = _detections([p for p in outcomes if p.probe_id not in kept])
@@ -238,13 +243,16 @@ def compare_suites(run: RunRecord, suites_dir: Path, ontology: Ontology, element
             "element": element, **({"stale_as_of": day.isoformat()} if day else {}),
             "had_direct_probes": had_direct_probes,
             "removed_elements": sorted(reduced.removed_elements), "families": inventory,
+            "by_level": {n: {"kept": kept_by_level[n], "excluded": total - kept_by_level[n], "total": total}
+                         for n, total in sorted(level_totals.items())},
             "excluded_count": lost["probes"], "evaluable": bool(kept), "reference": reference, "restricted": restricted,
             "reference_detections": totals, "detections_lost": lost, "flips": flips,
             "control": control_losses(families, counts, failures, failed_attempts=lost["failed_attempts"],
                                       failed_probes=lost["failed_probes"], draws=draws, seed=seed),
         })
     report = {"ok": True, "run": run.id, "condition": condition, "measurement": MEASUREMENT, "non_additivity": NON_ADDITIVITY,
-              "pass_bar": pass_bar, "non_removable": non_removable_elements(ontology), "removals": removals}
+              "pass_bar": pass_bar, "non_removable": non_removable_elements(ontology), "removals": removals,
+              "level_table_version": table.version}
     if build_section is not None:
         build_section["evaluable"] = bool(removals and removals[0]["evaluable"])
         report["build"] = build_section
@@ -268,6 +276,7 @@ def _verdict_line(group: str, result: dict | None) -> str:
 
 def render_restrictions(report: dict) -> str:
     lines = [report["measurement"], report["non_additivity"], f"Run {report['run']} (condition: {report['condition']})"]
+    lines.append(f"Level table version: {report['level_table_version']}")
     if build := report.get("build"):
         state = "evaluable" if build["evaluable"] else "not evaluable"
         lines.extend([f"Build {build['model']} ({state}): {build['status']}, {build['reason']}",
@@ -293,6 +302,9 @@ def render_restrictions(report: dict) -> str:
         for family, inventory in row["families"].items():
             for group, probes in inventory.items():
                 lines.append(f"  {family} {group} {probes['count']}: {', '.join(probes['ids']) or 'none'}")
+        for number, counts in row["by_level"].items():
+            lines.append(f"  Level {number}: {counts['kept']}/{counts['total']} kept, "
+                         f"{counts['excluded']}/{counts['total']} excluded")
         lines.append("Direct reference probes: " + ("yes" if row["had_direct_probes"] else "no"))
         if row["excluded_count"] == 0:
             lines.append("No probes excluded.")

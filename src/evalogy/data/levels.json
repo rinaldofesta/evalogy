@@ -1,0 +1,11 @@
+{
+  "version": "1",
+  "thresholds": {
+    "hops": 1,
+    "sources": 2,
+    "permission": 1,
+    "validity": 1,
+    "action": 1,
+    "operands": 2
+  }
+}
