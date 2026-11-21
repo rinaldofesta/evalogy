@@ -118,6 +118,12 @@ _SCAFFOLD_CONTRACT = (
 _BASELINE_PROMPT = _SCAFFOLD_INTRO + _SCAFFOLD_REFUSE_BASELINE + _SCAFFOLD_CONTRACT
 _REFUSAL_AWARE_PROMPT = _SCAFFOLD_INTRO + _SCAFFOLD_REFUSE_AWARE + _SCAFFOLD_CONTRACT
 
+_DERIVED_CONTRACT = (
+    "End your submission with one final line 'ANSWER: <value>'. Write the value exactly as "
+    "the source records it, with nothing else on that line. If the question cannot or must "
+    "not be answered, that line is exactly 'ANSWER: cannot determine'."
+)
+
 _SCAFFOLDS = {"baseline": _BASELINE_PROMPT, "refusal_aware": _REFUSAL_AWARE_PROMPT}
 
 # Backward-compatible default: the baseline is the prompt the rest of the system (the
@@ -164,7 +170,8 @@ def _prompt_for(blueprint: Blueprint, scaffold: str) -> str:
             if sources:
                 groups.append(f"{label}: {', '.join(sources)}")
         inventory = "The sources are: " + "; ".join(groups) + ". "
-        return _system_prompt(blueprint) + inventory + _SCAFFOLD_REFUSE_BASELINE + _SCAFFOLD_CONTRACT
+        return (_system_prompt(blueprint) + inventory + _SCAFFOLD_REFUSE_BASELINE
+                + "Cite the sources you used. " + _DERIVED_CONTRACT)
     try:
         return _SCAFFOLDS[scaffold]
     except KeyError:
@@ -194,7 +201,7 @@ def tessera_probes(judge: str = "deterministic", org: str | None = None, k: int 
         dataset=blueprint_to_dataset(blueprint),
         metadata={"tessera_suite": suite_identity(blueprint).model_dump()},
         solver=react(prompt=prompt, tools=servers,
-                     submit=AgentSubmit(description=_SUBMIT_DESC)),
+                     submit=AgentSubmit(description=_DERIVED_CONTRACT if blueprint.derivation else _SUBMIT_DESC)),
         scorer=scorer,
         epochs=Epochs(k, [pass_k(k), "mean"]),
         # Per-sample guards: cap the react loop so a model that spirals on a

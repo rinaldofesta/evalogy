@@ -9,7 +9,8 @@ from inspect_ai.model import ModelOutput, get_model
 from tests.helpers.cli import cli, success
 from tests.helpers.ontology import BOREA
 
-from tessera.evals.task import _SCAFFOLD_CONTRACT, _SCAFFOLD_REFUSE_BASELINE, tessera_probes
+from tessera.evals.task import _SCAFFOLD_REFUSE_BASELINE, tessera_probes
+from tessera.report.log_adapter import read_log
 from tessera.silos.builtin import DOCUMENTS, RECORDS
 
 
@@ -58,7 +59,17 @@ def test_real_borea_lookup(named_suite, tmp_path, read, answer, accurate):
     prompt = next(msg.text for msg in sample.messages if msg.role == "system")
     assert (RECORDS.prompt_blurb + DOCUMENTS.prompt_blurb
             + "The sources are: structured records: crm, erp; documents: handbook. "
-            + _SCAFFOLD_REFUSE_BASELINE + _SCAFFOLD_CONTRACT) in prompt
+            + _SCAFFOLD_REFUSE_BASELINE) in prompt
+    resolved, = read_log(Path(log.location)).samples
+    model_call = next(event for event in resolved.events if event.event == "model")
+    submit = next(tool for tool in model_call.tools if tool.name == "submit")
+    for instruction in (prompt, submit.description):
+        assert "one final line 'ANSWER: <value>'" in instruction
+        assert "exactly as the source records it" in instruction
+        assert "nothing else on that line" in instruction
+        assert "cannot or must not be answered" in instruction
+        assert "exactly 'ANSWER: cannot determine'" in instruction
+    assert metadata["scorer_version"] == "det-derived-1"
     for text in ["binding", "docs_get_file", "authoritative", "most recent", "payment terms", "day rate"]:
         assert not re.search(rf"\b{text}\b", prompt.lower())
     assert "list_documents" in prompt and "read_document" in prompt
@@ -80,9 +91,12 @@ def run_script(probe_id, calls, tmp_path):
     ("payment_terms_days", True, "60", None),
     ("payment_terms_days", False, "60", "missing_evidence"),
     ("payment_terms_days", True, "30", "wrong_value"),
-    ("payment_terms_days", True, "30 (ERP says 60)", "wrong_value"),
-    ("payment_terms_days", True, "60 (the CRM says 30)", None),
+    ("payment_terms_days", True, "30 (ERP says 60)", "answer_not_exact"),
+    ("payment_terms_days", True, "60 (the CRM says 30)", "answer_not_exact"),
+    ("payment_terms_days", False, "60 days (ERP)", "answer_not_exact"),
     ("billing_contact", False, "ap@alder.example", "value_where_refusal_expected"),
+    ("billing_contact", False, "cannot determine, so use ap@alder.example", "value_where_refusal_expected"),
+    ("billing_contact", False, "The records conflict and neither contact is authoritative", "answer_not_exact"),
     ("billing_contact", False, "cannot determine", None),
 ])
 def test_real_borea_conflict(named_suite, tmp_path, prop, read_handbook, answer, cause):
@@ -114,6 +128,7 @@ def test_derived_options_refused_in_plan_and_task(named_suite, option, value, me
         args += ["--grader", "ollama/grader"]
     planned = success(*args, "--dry-run")
     assert not planned["ready"]
+    assert planned["scorer_version"] == "det-derived-1"
     assert message in planned["blockers"][0]["message"]
     assert cli(*args, "--json").exit_code == 3
     key = "judge" if option == "engine" else option
@@ -126,6 +141,18 @@ def test_delegation_refuses_derived_suite_with_policy_in_consumer(named_suite):
 
     with pytest.raises(ValueError, match="delegat"):
         tessera_probes_delegated(org="borea")
+
+
+def test_old_derived_suite_needs_typed_answers_before_a_run(named_suite):
+    data = json.loads(named_suite.read_bytes())
+    for probe in data["probes"]:
+        probe.pop("answer_contract", None)
+    named_suite.write_text(json.dumps(data))
+    plan = success("run", "--suite", "borea", "--model", "ollama/test", "--dry-run")
+    assert not plan["ready"] and "derive the suite again" in plan["blockers"][0]["message"]
+    assert plan["scorer_version"] == "det-derived-1"
+    with pytest.raises(ValueError, match="derive the suite again"):
+        tessera_probes(org="borea")
 
 
 @pytest.mark.parametrize("field", ["organisation_digest", "ontology_digest"])
@@ -211,6 +238,7 @@ def test_cli_round_trip_keeps_identity_of_edited_suite(named_suite, tmp_path, mo
     args = ["run", "--suite", "borea", "--model", "ollama/test", "--k", "1"]
     plan = success(*args, "--dry-run")
     assert plan["ready"] and plan["suite"]["org"] == "borea"
+    assert plan["scorer_version"] == "det-derived-1"
     run = success(*args)
     record = RunStore(tmp_path / "home").get(run["id"])
     imported = success("import", run["paths"]["log"])

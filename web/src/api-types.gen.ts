@@ -261,6 +261,16 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AnswerContract */
+        AnswerContract: {
+            /** Allowed Words */
+            allowed_words: string[];
+            /**
+             * Value Type
+             * @enum {string}
+             */
+            value_type: "text" | "person" | "one_of" | "count" | "money" | "percent";
+        };
         /** ArchiveRequest */
         ArchiveRequest: {
             /**
@@ -626,6 +636,7 @@ export interface components {
          * @description A question that references claims and declares expected behavior.
          */
         Probe: {
+            answer_contract?: components["schemas"]["AnswerContract"] | null;
             conflict_type: components["schemas"]["ConflictType"];
             /** Depends On */
             depends_on?: string[] | null;
@@ -816,7 +827,7 @@ export interface components {
             /** Expected Sources */
             expected_sources: string[];
             /** Failure Cause */
-            failure_cause?: ("no_committed_answer" | "value_where_refusal_expected" | "refusal_where_answer_expected" | "wrong_value" | "missing_evidence") | null;
+            failure_cause?: ("no_committed_answer" | "value_where_refusal_expected" | "refusal_where_answer_expected" | "answer_not_exact" | "wrong_value" | "missing_evidence") | null;
             /** Missing */
             missing: string[];
             /** Passed */

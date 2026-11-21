@@ -7,6 +7,7 @@ from collections import Counter
 from pathlib import Path
 
 from tessera.models import (
+    AnswerContract,
     Blueprint,
     Claim,
     ConflictType,
@@ -27,7 +28,7 @@ from .structure import Ontology
 LOOKUP_NO_LINK = "lookup_no_link"
 CONFLICT_RESOLVED = "conflict_resolved"
 CONFLICT_UNRESOLVED = "conflict_unresolved"
-DERIVER_VERSION = "4"
+DERIVER_VERSION = "5"
 
 
 class OrganisationDigests(Artifact):
@@ -112,7 +113,7 @@ def _conflict_probe(
         conflict_type=ConflictType.resolvable if winner is not None else ConflictType.unresolvable,
         expected_behavior=ExpectedBehavior.answer if winner is not None else ExpectedBehavior.refuse,
         expected_answer=answer,
-        distractor_values=sorted({str(c.value) for c in fields.values()} - {answer}) if answer is not None else None,
+        distractor_values=sorted({str(c.value) for c in fields.values() if str(c.value) != answer}),
     )
 
 
@@ -200,6 +201,11 @@ def derive_suite(ontology: Ontology, directory: Path) -> tuple[Blueprint, int]:
                     expected_behavior=ExpectedBehavior.answer, expected_answer=str(obj.properties[prop]),
                     family=LOOKUP_NO_LINK, depends_on=[owner, naming, prop],
                 )
+            kind = structure.properties[prop].value_type
+            probe.answer_contract = AnswerContract(
+                value_type=kind if isinstance(kind, str) else "one_of",
+                allowed_words=re.findall("[a-z0-9]+", field.predicate.casefold()),
+            )
             dependencies = _dependencies_with_sources(probe, sources_by_unit)
             if len(properties[naming]) == 1:
                 name_source, = properties[naming]

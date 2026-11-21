@@ -111,7 +111,7 @@ def build_catalog(
 ) -> dict:
     """Build the complete credential-safe catalog without performing discovery."""
     # These imports stay local so importing tessera.catalog never initializes inspect_ai.
-    from tessera.evals.scoring import SCORER_VERSIONS
+    from tessera.evals.scoring import DERIVED_SCORER_VERSION, SCORER_VERSIONS
     from tessera.evals.task import _SCAFFOLDS
 
     models = []
@@ -128,6 +128,7 @@ def build_catalog(
         {"engine": engine, "version": version}
         for engine, version in SCORER_VERSIONS.items()
     ]
+    scorers.append({"engine": "deterministic", "version": DERIVED_SCORER_VERSION})
     return Catalog(
         suites=_suite_rows(suites_dir),
         models=models,
@@ -172,5 +173,7 @@ def resolve_suite(ref: str, *, suites_dir: Path | None = None, seed: int = 0,
         available = ", ".join(suite["name"] for suite in _suite_rows(suites_dir))
         raise SpecError(f"unknown suite '{ref}'; available: {available}") from None
     validate_derived_run(blueprint, seed=seed, scaffold=scaffold, judge=engine)
-    row = _suite_row(resolved, blueprint, builtin)
-    return CatalogSuite.model_validate(row).model_dump(), diagnostics
+    row = CatalogSuite.model_validate(_suite_row(resolved, blueprint, builtin)).model_dump()
+    if blueprint.derivation is not None:
+        row["derived"] = True
+    return row, diagnostics

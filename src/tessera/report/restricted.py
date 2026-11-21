@@ -10,7 +10,7 @@ from pathlib import Path
 from tessera.api.receipts import suite_identity
 from tessera.catalog import BUILTIN_SUITES
 from tessera.contract import ReceiptProtocol
-from tessera.evals.scoring import SCORER_VERSIONS
+from tessera.evals.scoring import DERIVED_SCORER_VERSION
 from tessera.models import Blueprint
 from tessera.ontology.control import control_losses
 from tessera.ontology.reduction import reduce_ontology, restrict_suite
@@ -66,7 +66,7 @@ def _reference_run(run: RunRecord, suites_dir: Path, ontology: Ontology) -> tupl
             raise ValueError(f"{field.replace('_', ' ')} differs from the run receipt")
     if ontology.digest() != suite.derivation.ontology_digest:
         raise ValueError("ontology digest differs from the derived suite")
-    version = SCORER_VERSIONS["deterministic"]
+    version = DERIVED_SCORER_VERSION
     if protocol.engine != "deterministic" or protocol.scorer_version != version:
         raise ValueError(f"the receipt must record deterministic scorer version {version}")
 

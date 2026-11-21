@@ -32,6 +32,8 @@ def validate_derived_run(blueprint: Blueprint, *, seed: int = 0, scaffold: str =
         raise DerivedRunError("the docs silo prompt states a precedence policy and cannot run in a derived suite")
     if judge != "deterministic":
         raise DerivedRunError("derived suites require the deterministic scorer")
+    if any(p.expected_behavior == "answer" and p.answer_contract is None for p in blueprint.probes):
+        raise DerivedRunError("missing answer contract: derive the suite again before running it")
 
 
 def _store_dir() -> Path:

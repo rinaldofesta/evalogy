@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 from enum import Enum
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -119,6 +119,11 @@ class Claim(BaseModel):
         return self
 
 
+class AnswerContract(BaseModel):
+    value_type: Literal["text", "person", "one_of", "count", "money", "percent"]
+    allowed_words: list[str]
+
+
 class Probe(BaseModel):
     """A question that references claims and declares expected behavior."""
 
@@ -134,6 +139,7 @@ class Probe(BaseModel):
     depends_on: list[str] | None = Field(default=None, exclude_if=_is_none)
     difficulty_factors: dict[str, int] | None = Field(default=None, exclude_if=_is_none)
     distractor_values: list[str] | None = Field(default=None, exclude_if=_is_none)
+    answer_contract: AnswerContract | None = Field(default=None, exclude_if=_is_none)
 
     @model_validator(mode="after")
     def _coherent(self) -> Probe:

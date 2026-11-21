@@ -1,6 +1,35 @@
 {
   "components": {
     "schemas": {
+      "AnswerContract": {
+        "properties": {
+          "allowed_words": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Allowed Words",
+            "type": "array"
+          },
+          "value_type": {
+            "enum": [
+              "text",
+              "person",
+              "one_of",
+              "count",
+              "money",
+              "percent"
+            ],
+            "title": "Value Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value_type",
+          "allowed_words"
+        ],
+        "title": "AnswerContract",
+        "type": "object"
+      },
       "ArchiveRequest": {
         "properties": {
           "archived": {
@@ -932,6 +961,16 @@
       "Probe": {
         "description": "A question that references claims and declares expected behavior.",
         "properties": {
+          "answer_contract": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnswerContract"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "conflict_type": {
             "$ref": "#/components/schemas/ConflictType"
           },
@@ -1632,6 +1671,7 @@
                   "no_committed_answer",
                   "value_where_refusal_expected",
                   "refusal_where_answer_expected",
+                  "answer_not_exact",
                   "wrong_value",
                   "missing_evidence"
                 ],

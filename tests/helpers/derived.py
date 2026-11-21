@@ -105,8 +105,7 @@ def check_truth(probes, structure, instances, plan, rules):
         else:
             values = plan[identifier][prop]
             value = oracle_value(owner, prop, values, obj["dates"], rules)
-            if value is not None:
-                distractors = sorted(set(map(str, values.values())) - {str(value)})
+            distractors = sorted({str(candidate) for candidate in values.values() if candidate != value})
         check_outcome(probe, value)
         assert probe.distractor_values == distractors, probe.question
 

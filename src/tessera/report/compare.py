@@ -139,6 +139,12 @@ def compare_report_sets(reports_a: Iterable[tuple[int, Mapping[str, Any]]],
         raise ValueError("the experiment has no completed paired repeats")
     first = compare_reports(by_repeat_a[shared_repeats[0]], by_repeat_b[shared_repeats[0]],
                             intervention=intervention)
+    versions = {arm[repeat]["header"].get("scorer_version")
+                for repeat in shared_repeats for arm in (by_repeat_a, by_repeat_b)}
+    if len(versions) > 1 and "scorer_version" not in first["changed_dimensions"]:
+        first["compatible"] = False
+        first["changed_dimensions"].append("scorer_version")
+        first["unexpected_dimensions"].append("scorer_version")
     outcomes_a: dict[str, dict[str, Any]] = {}
     outcomes_b: dict[str, dict[str, Any]] = {}
     for repeat in shared_repeats:

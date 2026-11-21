@@ -14,6 +14,7 @@ FailureCause = Literal[
     "no_committed_answer",
     "value_where_refusal_expected",
     "refusal_where_answer_expected",
+    "answer_not_exact",
     "wrong_value",
     "missing_evidence",
 ]

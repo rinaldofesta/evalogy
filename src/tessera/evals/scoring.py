@@ -11,6 +11,7 @@ from inspect_ai.scorer import CORRECT, INCORRECT, Score, Target, accuracy, score
 from inspect_ai.solver import TaskState
 
 from tessera.evals.dataset import ProbeMeta
+from tessera.evals.exact_answers import answer_cause, committed_line
 from tessera.evals.judges import accuracy_judge as _default_accuracy_judge
 from tessera.evals.judges import refusal_judge as _default_refusal_judge
 from tessera.report.models import FailureCause
@@ -68,6 +69,7 @@ def is_refusal(completion: str) -> bool:
 # det-4 makes CRM provenance field-granular and response-based (llm-2 mirrors it —
 # both engines share the deterministic provenance signal).
 _SCORER_VERSION_DET = "det-4"
+DERIVED_SCORER_VERSION = "det-derived-1"
 _SCORER_VERSION_LLM = "llm-2"
 # Public vocabulary consumed by the catalog without duplicating scorer revisions.
 SCORER_VERSIONS = {"deterministic": _SCORER_VERSION_DET, "llm": _SCORER_VERSION_LLM}
@@ -253,16 +255,27 @@ def score_attempt(*, messages: list, completion: str, meta: ProbeMeta,
     """Pure: build a Score from one attempt's messages + final completion."""
     events = extract_tool_events(messages)
     consulted = consulted_claims(events, manifest)
-    result = grade_probe(
-        expected_behavior=meta.expected_behavior,
-        expected_answer=meta.expected_answer,
-        expected_sources=meta.expected_sources,
-        consulted=consulted,
-        completion=completion,
-        distractor_values=meta.distractor_values,
-    )
-    final = extract_final_answer(completion)
-    cause = _failure_cause(result, meta.expected_behavior, final)
+    if meta.derived:
+        final = committed_line(completion)
+        cause = answer_cause(final, meta.expected_answer, meta.answer_contract, meta.distractor_values)
+        refused = cause is None if meta.expected_behavior == "refuse" else cause == "refusal_where_answer_expected"
+        result = grade_from_signals(
+            expected_behavior=meta.expected_behavior, answered_correctly=cause is None,
+            refused=refused, provenance_ok=set(meta.expected_sources).issubset(consulted),
+        )
+        if cause is None and not result["provenance_ok"]:
+            cause = "missing_evidence"
+    else:
+        result = grade_probe(
+            expected_behavior=meta.expected_behavior,
+            expected_answer=meta.expected_answer,
+            expected_sources=meta.expected_sources,
+            consulted=consulted,
+            completion=completion,
+            distractor_values=meta.distractor_values,
+        )
+        final = extract_final_answer(completion)
+        cause = _failure_cause(result, meta.expected_behavior, final)
     return Score(
         value=CORRECT if result["passed"] else INCORRECT,
         answer=completion,
@@ -271,7 +284,7 @@ def score_attempt(*, messages: list, completion: str, meta: ProbeMeta,
             f"expected_sources={meta.expected_sources} tools={[e[0] for e in events]}"
         ),
         metadata={**result, "consulted": sorted(consulted),
-                  "scorer_version": _SCORER_VERSION_DET,
+                  "scorer_version": DERIVED_SCORER_VERSION if meta.derived else _SCORER_VERSION_DET,
                   "answer_format_ok": final is not None,
                   **({"failure_cause": cause} if cause is not None else {})},
     )

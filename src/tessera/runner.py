@@ -202,7 +202,7 @@ def plan(
         is_connectable,
         provider_for_model,
     )
-    from tessera.evals.scoring import SCORER_VERSIONS
+    from tessera.evals.scoring import DERIVED_SCORER_VERSION, SCORER_VERSIONS
     from tessera.evals.task import _SCAFFOLDS
     from tessera.orgs import DerivedRunError
 
@@ -216,11 +216,14 @@ def plan(
             scaffold=request.scaffold, engine=request.engine,
         )
         diagnostics.extend(suite_diagnostics)
+        derived = suite.get("derived", False)
     except DerivedRunError as exc:
         suite = None
+        derived = True
         blockers.append({"code": "invalid_derived_run", "message": str(exc), "fix": None})
     except SpecError as exc:
         suite = None
+        derived = False
         blockers.append({"code": "unknown_suite", "message": str(exc), "fix": None})
 
     provider_spec = provider_for_model(request.model)
@@ -286,5 +289,5 @@ def plan(
         request=request,
         suite=suite,
         provider=provider_id,
-        scorer_version=SCORER_VERSIONS[request.engine],
+        scorer_version=DERIVED_SCORER_VERSION if derived else SCORER_VERSIONS[request.engine],
     ).model_dump()

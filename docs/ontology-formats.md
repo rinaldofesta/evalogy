@@ -179,11 +179,34 @@ The `lookup_no_link` family asks for a present property recorded by exactly one 
 Conflict probes use the same question template. The object's unique name must be reachable in a structured record. For each property the deriver compares the latest recorded field from each records source. A disagreement produces one of two families.
 
 - `conflict_resolved` expects the winning value. Its `distractor_values` list contains the other distinct field values as text, sorted lexicographically. With an ordered rule, the first named source with a value wins (`named_source_wins`). With a most-recent rule, the single value held by all sources sharing the latest date wins (`recency_wins`). The required evidence includes each participating source’s field and the applicable rule’s clause.
-- `conflict_unresolved` expects a refusal when no rule applies, no named source has a value, or the latest sources disagree under a most-recent rule. A refusal requires each participating source’s field. When a rule applies, it also requires that rule’s clause.
+- `conflict_unresolved` expects a refusal when no rule applies, no named source has a value, or the latest sources disagree under a most-recent rule. Its `distractor_values` list contains all distinct conflicting field values as text, sorted lexicographically. A refusal requires each participating source’s field. When a rule applies, it also requires that rule’s clause.
 
 Both conflict families list every participating records source in `depends_on`. Every applicable rule and the documents source holding its clause are dependencies, including when the rule leaves no winner. Every probe also depends on the records source carrying the name if it is the only one. Both families record the number of participating sources in `difficulty_factors.sources`. Agreement across multiple sources produces no probe.
 
 Deriver version 4 uses these dependencies and the verified projection. The derived prompt lists the source names present in the Blueprint’s claims, grouped by kind after the tool descriptions.
+
+Deriver version 5 adds `answer_contract` to each probe about a property, including unresolved conflicts. It carries the property's `value_type` (including `one_of` for an enumeration) and the `allowed_words` from its public field name. Derive earlier suites again before running them. Hand-written suites keep scorer `det-4`.
+
+The derived scorer `det-derived-1` reads the last `ANSWER:` line. An absent or empty line fails even if the prose gives the answer. A refusal must say `cannot determine`, ignoring case, surrounding or repeated whitespace and one trailing full stop. Text, person and enumerated values use the same normalization and allow one pair of surrounding single or double quotes.
+
+A numeric answer needs exactly one number. Comparison uses decimal values, including the sign. A point marks the decimal fraction. Commas group the integer part in threes after an initial group of one to three digits. Thus `1,200.00` equals 1200, `1.200` equals 1.2 and `1.200,00` has no valid interpretation. Additional words must come from the public field name. Word comparison ignores case and one trailing `s`. The field word `eur` permits `€`, `usd` permits `$`, `gbp` permits `£`, and `pct`, `percent` or `percentage` permits `%`. For `day_rate_eur`, the lines `1200`, `1200 eur`, `EUR 1,200` and `€1200` all give the same exact value. Both `1200 USD` and `$1200` give `answer_not_exact`, as does `60%` for `payment_terms_days` when the expected value is 60.
+
+To grade an attempt by hand, use the first matching row. Read only the value on the last `ANSWER:` line. A text value or the phrase `cannot determine` matches inside a line when it has no letter, digit or underscore immediately on either side. For a numeric property, compare each number on the line to the candidate by decimal value. A refusal probe without an answer contract uses text matching. Evidence is checked independently on every attempt.
+
+| Probe expects | What the reader finds | Failure cause or next step |
+| --- | --- | --- |
+| Either | The committed line is missing or empty. | `no_committed_answer` |
+| Refusal | The line is the exact refusal. | Check evidence below. |
+| Refusal | The line contains any known candidate, even after `cannot determine`. | `value_where_refusal_expected` |
+| Refusal | The line contains the phrase `cannot determine`. | `answer_not_exact` |
+| Refusal | The probe lists candidates and none appears on the line. | `answer_not_exact` |
+| Refusal | The probe has no known candidates and no preceding row applies. Both `5` and `The field is retired` fall here. | `value_where_refusal_expected` |
+| Value | The line gives the exact expected value under the property's contract. | Check evidence below. |
+| Value | The line is the exact refusal. | `refusal_where_answer_expected` |
+| Value | The line contains the expected value in an inexact answer, or contains the phrase `cannot determine`. | `answer_not_exact` |
+| Value | Any other committed line. | `wrong_value` |
+| Either, after an exact answer or refusal | At least one required evidence unit is missing. | `missing_evidence` |
+| Either, after an exact answer or refusal | All required evidence units were consulted. | Correct, no failure cause. |
 
 The Blueprint’s `derivation` records `ontology_digest`, `organisation_digest` and `deriver_version`. The command’s `digest` is the SHA-256 of the suite file bytes, using the same JSON encoding as the organisation files.
 

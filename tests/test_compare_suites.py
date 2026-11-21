@@ -15,6 +15,7 @@ from tessera.api.receipts import suite_identity
 from tessera.evals.dataset import ProbeMeta, blueprint_to_dataset
 from tessera.evals.scoring import score_attempt
 from tessera.models import Blueprint
+from tessera.report.compare import compare_report_sets, compare_reports
 from tessera.store import RunStore
 
 ONTOLOGY = BOREA / "ontology"
@@ -117,9 +118,31 @@ def test_reference_matches_stored_report(stored_run):
     run, _, _ = stored_run()
     stored = success("report", run.id)
     overall = stored["report"]["overall"]
+    assert stored["receipt"]["protocol"]["scorer_version"] == "det-derived-1"
+    current = stored["report"]
+    legacy = {**current, "header": {**current["header"], "model": "another-model", "scorer_version": "det-4"}}
+    comparison = compare_reports(legacy, current, intervention="model")
+    assert not comparison["compatible"] and comparison["unexpected_dimensions"] == ["scorer_version"]
     assert report(run.id, "R1")["R1"]["reference"] == {
         "pass_k_rate": overall["pass_k_rate"], "mean_rate": overall["mean_rate"], "label": stored["verdict"]["label"],
     }
+
+
+@pytest.mark.parametrize(("second_a", "second_b", "compatible"), [
+    ("det-derived-1", "det-derived-1", True),
+    ("det-derived-1", "det-4", False),
+    ("det-4", "det-4", False),
+])
+def test_only_one_scorer_version_can_contribute_to_a_pooled_comparison(second_a, second_b, compatible):
+    a = {"header": {"model": "a", "scorer_version": "det-derived-1"}, "probes": []}
+    b = {"header": {"model": "b", "scorer_version": "det-derived-1"}, "probes": []}
+    result = compare_report_sets(
+        [(1, a), (2, {**a, "header": {**a["header"], "scorer_version": second_a}})],
+        [(1, b), (2, {**b, "header": {**b["header"], "scorer_version": second_b}})],
+        intervention="model",
+    )
+    assert result["compatible"] is compatible
+    assert result["unexpected_dimensions"] == ([] if compatible else ["scorer_version"])
 
 
 def test_paired_rates_losses_control_and_flips(stored_run):
@@ -241,6 +264,7 @@ def test_stored_log_without_causes(stored_run):
     ("out of range", "outside"), ("error", "missing outcome"), ("no score", "missing outcome"),
     ("task k", "epochs"), ("changed log", "log digest"), ("log identity", "log suite identity"),
     ("receipt k", "epochs"), ("receipt scorer", "scorer version"), ("mixed scorer", "scorer version"),
+    ("legacy scorer", "scorer version"),
     ("suite", "suite digest"), ("ontology", "ontology digest"), ("handwritten", "derived suite"),
     ("organisation", "organisation digest"), ("running", "running"), ("failed", "failed"),
 ])
@@ -274,14 +298,14 @@ def test_integrity(stored_run, tmp_path, fault, message):
         else:
             next(iter(sample.scores.values())).metadata["scorer_version"] = "foreign"
         write_eval_log(log, str(directory / "log.eval"))
-    elif fault in {"receipt k", "receipt scorer", "organisation"}:
+    elif fault in {"receipt k", "receipt scorer", "legacy scorer", "organisation"}:
         receipt = run.receipt()
         if fault == "organisation":
             receipt["protocol"]["derivation"]["organisation_digest"] = "0" * 64
         elif fault == "receipt k":
             receipt["protocol"]["epochs"] = 3
         else:
-            receipt["protocol"]["scorer_version"] = "foreign"
+            receipt["protocol"]["scorer_version"] = "det-4" if fault == "legacy scorer" else "foreign"
         (directory / "receipt.json").write_text(json.dumps(receipt))
     elif fault == "suite":
         data = json.loads(suite_path.read_bytes())

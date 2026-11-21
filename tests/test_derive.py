@@ -51,14 +51,20 @@ def test_worked_example(derived, organisation, tmp_path):
                and "difficulty_factors" not in p.model_dump() for p in lookups)
     assert suite.derivation.organisation_digest == digests["organisation"]
     assert suite.derivation.ontology_digest == success(invoke("validate", BOREA / "ontology"))["digest"]
-    assert suite.derivation.deriver_version == "4"
+    assert suite.derivation.deriver_version == "5"
     assert result == {"ok": True, "digest": hashlib.sha256(path.read_bytes()).hexdigest(),
                       "counts": {FAMILY: 2, RESOLVED: 3, UNRESOLVED: 1}, "skipped_objects": 0}
     second = tmp_path / "second.json"
     assert success(derive(BOREA / "ontology", org, second)) == result
     assert second.read_bytes() == path.read_bytes()
     for probe in json.loads(path.read_bytes())["probes"]:
-        assert ("distractor_values" in probe) == (probe["family"] == RESOLVED)
+        assert ("distractor_values" in probe) == (probe["family"] in (RESOLVED, UNRESOLVED))
+        if probe["family"] == UNRESOLVED:
+            assert probe["distractor_values"] == ["ap@alder.example", "p.verdi@alder.example"]
+        field = probe["probe_id"].split(".")[-1].split("_", 1)[1]
+        kind = {"payment_terms_days": "count", "account_owner": "person",
+                "day_rate_eur": "money", "billing_contact": "text"}[field]
+        assert probe["answer_contract"] == {"value_type": kind, "allowed_words": field.split("_")}
 
     out = tmp_path / "compiled"
     entries = compile_blueprint(suite, out)

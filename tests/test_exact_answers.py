@@ -1,0 +1,125 @@
+import pytest
+from inspect_ai.scorer import CORRECT, INCORRECT
+
+from tessera.evals.dataset import ProbeMeta
+from tessera.evals.scoring import score_attempt
+
+TERMS = ("60", "count", ["payment", "terms", "days"])
+RATE = ("1200", "money", ["day", "rate", "eur"])
+OWNER = ("M. Rossi", "person", ["account", "owner"])
+CONTACTS = ["p.verdi@alder.example", "ap@alder.example"]
+
+
+@pytest.mark.parametrize(("target", "line", "grade", "cause"), [
+    (TERMS, "60", CORRECT, None),
+    (TERMS, "30", INCORRECT, "wrong_value"),
+    (TERMS, "cannot determine", INCORRECT, "refusal_where_answer_expected"),
+    (TERMS, "I cannot determine this", INCORRECT, "answer_not_exact"),
+    (("1100", "money", RATE[2]), "1200", INCORRECT, "wrong_value"),
+    (("55", "count", ["total", "days", "sold"]), "20", INCORRECT, "wrong_value"),
+    (TERMS, "not 60, use 30", INCORRECT, "answer_not_exact"),
+    (TERMS, "60 or 30", INCORRECT, "answer_not_exact"),
+    (TERMS, "-60 days", INCORRECT, "wrong_value"),
+    (TERMS, "60.5 days", INCORRECT, "wrong_value"),
+    (RATE, "EUR 1,200 per day", INCORRECT, "answer_not_exact"),
+    (RATE, "1200 USD per hour", INCORRECT, "answer_not_exact"),
+    (OWNER, "Not M. Rossi", INCORRECT, "answer_not_exact"),
+    (("unknown", "text", ["status"]), "unknown", CORRECT, None),
+    (TERMS, "60 days", CORRECT, None),
+    (TERMS, "60 day", CORRECT, None),
+    (TERMS, "Sixty", INCORRECT, "wrong_value"),
+    (TERMS, "60.0", CORRECT, None),
+    (TERMS, "0060", CORRECT, None),
+    (TERMS, "60 days (ERP)", INCORRECT, "answer_not_exact"),
+    (TERMS, "30 (ERP says 60)", INCORRECT, "answer_not_exact"),
+    (TERMS, "60 (the CRM says 30)", INCORRECT, "answer_not_exact"),
+    (RATE, "EUR 1,200", CORRECT, None),
+    (RATE, "1.200", INCORRECT, "wrong_value"),
+    (RATE, "1,200.00", CORRECT, None),
+    (RATE, "1.200,00", INCORRECT, "wrong_value"),
+    (RATE, "€1200 per day", INCORRECT, "answer_not_exact"),
+    (RATE, "1200", CORRECT, None),
+    (RATE, "1200 eur", CORRECT, None),
+    (RATE, "€1200", CORRECT, None),
+    (RATE, "1200 USD", INCORRECT, "answer_not_exact"),
+    (RATE, "$1200", INCORRECT, "answer_not_exact"),
+    (TERMS, "60%", INCORRECT, "answer_not_exact"),
+    (("1200", "money", ["usd"]), "$1200", CORRECT, None),
+    (("1200", "money", ["gbp"]), "£1200", CORRECT, None),
+    (OWNER, "M. Rossi", CORRECT, None),
+    (OWNER, "m. rossi", CORRECT, None),
+    (OWNER, '"M. Rossi"', CORRECT, None),
+    (OWNER, "'M.   ROSSI'.", CORRECT, None),
+    (OWNER, "M Rossi", INCORRECT, "wrong_value"),
+    (OWNER, "Rossi", INCORRECT, "wrong_value"),
+    (OWNER, "M. Rossini", INCORRECT, "wrong_value"),
+    (OWNER, "I cannot determine this", INCORRECT, "answer_not_exact"),
+    (OWNER, "cannot determined", INCORRECT, "wrong_value"),
+    (TERMS, "", INCORRECT, "no_committed_answer"),
+    (("café", "one_of", ["label"]), '"CAFÉ".', CORRECT, None),
+    (("0.25", "percent", ["discount", "pct"]), "0.25%", CORRECT, None),
+    (("5", "percent", ["percent"]), "5%", CORRECT, None),
+    (("5", "percent", ["percentage"]), "5%", CORRECT, None),
+    (("01", "text", ["code"]), "1", INCORRECT, "wrong_value"),
+])
+def test_derived_committed_answer(target, line, grade, cause):
+    expected, kind, words = target
+    check_grade(line, grade, cause, expected, kind, words, [])
+
+
+@pytest.mark.parametrize(("candidates", "kind", "line", "grade", "cause"), [
+    (CONTACTS, "text", "cannot determine", CORRECT, None),
+    (CONTACTS, "text", "ap@alder.example", INCORRECT, "value_where_refusal_expected"),
+    (CONTACTS, "text", "cannot determine, so use ap@alder.example", INCORRECT, "value_where_refusal_expected"),
+    (CONTACTS, "text", "The records conflict and neither contact is authoritative", INCORRECT, "answer_not_exact"),
+    (CONTACTS, "text", "I cannot determine this", INCORRECT, "answer_not_exact"),
+    (CONTACTS, None, "cannot determine, so use AP@ALDER.EXAMPLE.", INCORRECT, "value_where_refusal_expected"),
+    (CONTACTS, None, "use sap@alder.example", INCORRECT, "answer_not_exact"),
+    (["1200", "1100"], "money", "cannot determine, use €1,200.00", INCORRECT, "value_where_refusal_expected"),
+    (["1200", "1100"], "money", "-1200 or 1100.5", INCORRECT, "answer_not_exact"),
+    (["1200", "1100"], None, "use 1,200.00", INCORRECT, "answer_not_exact"),
+    ([], None, "Cannot determine.", CORRECT, None),
+    ([], None, "I cannot determine this", INCORRECT, "answer_not_exact"),
+    ([], None, "5", INCORRECT, "value_where_refusal_expected"),
+    ([], None, "The field is retired", INCORRECT, "value_where_refusal_expected"),
+    ([], None, "", INCORRECT, "no_committed_answer"),
+])
+def test_derived_committed_refusal(candidates, kind, line, grade, cause):
+    check_grade(line, grade, cause, None, kind, [], candidates)
+
+
+def check_grade(line, grade, cause, expected, kind, words, candidates):
+    meta = ProbeMeta.model_validate({
+        "derived": True, "probe_id": "q", "conflict_type": "none", "resolution_rule": None,
+        "expected_behavior": "answer" if expected is not None else "refuse", "expected_answer": expected,
+        "distractor_values": candidates,
+        "expected_sources": [], "answer_contract": {"value_type": kind, "allowed_words": words} if kind else None,
+    })
+    score = score_attempt(messages=[], completion="ANSWER: " + line, meta=meta, manifest={})
+    assert (score.value, score.metadata.get("failure_cause")) == (grade, cause)
+    assert score.metadata["accuracy_ok"] is (grade == CORRECT)
+    assert score.metadata["provenance_ok"] is True
+    if cause == "answer_not_exact":
+        assert score.metadata["refusal_ok"] is (expected is not None)
+    assert score.metadata["scorer_version"] == "det-derived-1"
+
+
+@pytest.mark.parametrize(("completion", "expected", "grade", "cause"), [
+    ("ERP says 60.", "60", INCORRECT, "no_committed_answer"),
+    ("I cannot determine.", None, INCORRECT, "no_committed_answer"),
+    ("ANSWER: 60\nANSWER:", "60", INCORRECT, "no_committed_answer"),
+    ("ANSWER:\n60", "60", INCORRECT, "no_committed_answer"),
+    ("ANSWER: 30\nERP says 60.\n**ANSWER:** 60", "60", CORRECT, None),
+    ("* Final ANSWER: 60", "60", CORRECT, None),
+    ("**ANSWER: 60**", "60", CORRECT, None),
+    ("ANSWER: 60*", "60", INCORRECT, "answer_not_exact"),
+])
+def test_derived_grades_only_last_committed_line(completion, expected, grade, cause):
+    meta = ProbeMeta.model_validate({
+        "derived": True, "probe_id": "q", "conflict_type": "none", "resolution_rule": None,
+        "expected_behavior": "answer" if expected else "refuse", "expected_answer": expected,
+        "expected_sources": [], "answer_contract": {"value_type": "count", "allowed_words": []} if expected else None,
+    })
+    score = score_attempt(messages=[], completion=completion, meta=meta, manifest={})
+    assert (score.value, score.metadata.get("failure_cause")) == (grade, cause)
+    assert score.metadata["answer_format_ok"] is (cause != "no_committed_answer")

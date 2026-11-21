@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from inspect_ai.dataset import MemoryDataset, Sample
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-from tessera.models import Blueprint, Probe
+from tessera.models import AnswerContract, Blueprint, Probe
 
 
 class ProbeMeta(BaseModel, frozen=True):
@@ -20,8 +20,9 @@ class ProbeMeta(BaseModel, frozen=True):
     expected_behavior: str
     expected_answer: str | None
     expected_sources: list[str]
-    # values competing with the expected answer (default keeps old logs readable)
     distractor_values: list[str] = []
+    derived: bool = Field(False, exclude_if=lambda value: not value)
+    answer_contract: AnswerContract | None = Field(None, exclude_if=lambda value: value is None)
 
 
 def _distractor_values(blueprint: Blueprint, probe: Probe) -> list[str]:
@@ -56,6 +57,8 @@ def blueprint_to_dataset(blueprint: Blueprint) -> MemoryDataset:
             expected_answer=probe.expected_answer,
             expected_sources=list(probe.expected_sources),
             distractor_values=_distractor_values(blueprint, probe),
+            derived=blueprint.derivation is not None,
+            answer_contract=probe.answer_contract,
         )
         samples.append(
             Sample(
