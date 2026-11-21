@@ -1,6 +1,6 @@
 # Worked example: Borea Advisory
 
-- **Status**: Draft, waiting for the owner's approval (ticket 03)
+- **Status**: Approved by the owner on 2026-11-21 (ticket 03)
 - **Spec**: [`2026-11-20-ontology-derived-suites.md`](2026-11-20-ontology-derived-suites.md)
 
 A miniature organisation worked out by hand, before any code. It fixes what the rules of the
