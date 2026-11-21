@@ -2,6 +2,17 @@
 
 **What to build:** Elements and property values carry periods, probes carry a date, and a stale ontology can be taken as of a date.
 
+**Decisions for this ticket.**
+- An organisation has a declared today. The prompt of a derived suite states it, and a probe with no date is asked today.
+- An element may carry a start and an end; a period includes its first day and excludes its last. Two rules of one scope may coexist when their periods do not overlap.
+- A rule that starts after the organisation's first day is written in a document dated its start, by a fixed template that says from when it applies and which rule it replaces. A retired property is announced by a clause dated its end. Records dated before the end keep the field: they are the leftovers.
+- A dated probe reads the records dated on or before its date and the elements in force on that date.
+- Dates of dated probes are fixed by rule: for each change that affects a property (a rule starting or ending, the property ending), the day before the change and the day of the change.
+- A period boundary is a coverable fact of its own. A stale ontology as of a date holds the elements started by then and only the ends that had happened by then.
+- For a retired property the candidate values of the refusal are the leftover values, so a committed leftover is counted as a value where a refusal was expected.
+- The validity of a single value over time (several records of one object in one source) is not built here: it needs record history in the generator and is ticket 34.
+- Two parts. Part A: periods in the model, today, generation of dated documents and leftovers. Part B: dated probes, the retired-property family, strategies, inventory, the stale ontology in the reduction.
+
 **Blocked by:** 09 (Precedence rules and conflicts); 10 (Restricted suite and the comparison of suites)
 
 **Status:** ready-for-agent
