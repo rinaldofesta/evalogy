@@ -117,3 +117,19 @@ def test_projection_by_missing_dependency_for_every_element_and_stale_date(dated
         assert restrict_suite(suite, projection.coverage) == [
             p for p in suite.probes if projection.removed_elements.isdisjoint(p.depends_on)
         ]
+
+
+def test_permission_removals(dated_case):
+    from tests.helpers.ontology import DATED_BOREA
+
+    suite, _, _ = dated_case
+    ontology = load_ontology(DATED_BOREA / "ontology")
+    for name, removed, families in [
+        ("P2", {"P2"}, {"permission_denied"}), ("consultant", {"consultant", "P2"}, {"permission_denied"}),
+        ("partner", {"partner", "P1"}, set()), ("P1", {"P1"}, set()),
+    ]:
+        reduced = reduce_ontology(ontology, name)
+        assert reduced.removed_elements == removed
+        assert restrict_suite(suite, reduced.coverage) == [p for p in suite.probes if p.family not in families]
+    coverage = reduce_ontology(ontology, "engagement_day_rate_eur").coverage
+    assert restrict_suite(suite, coverage) == [p for p in suite.probes if "day rate eur" not in p.question]

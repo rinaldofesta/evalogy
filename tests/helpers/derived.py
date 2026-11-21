@@ -1,4 +1,5 @@
 import json
+import re
 from collections import Counter, defaultdict
 from datetime import date, timedelta
 
@@ -27,10 +28,10 @@ from tessera.ontology.strategies import (
 
 def oracle_inputs(org, ontology=BOREA / "ontology"):
     structure = json.loads((ontology / "structure.json").read_bytes())
-    rules = json.loads((ontology / "governance.json").read_bytes())["precedence_rules"]
+    governance = json.loads((ontology / "governance.json").read_bytes())
     instances = json.loads((org / "clean/instances.json").read_bytes())["instances"]
     plan = json.loads((org / "private/conflict-plan.json").read_bytes())["conflicts"]
-    return structure, instances, plan, rules
+    return structure, instances, plan, governance
 
 
 def check_outcome(probe, value):
@@ -50,7 +51,8 @@ def recorded_values(prop, declaration, identifier, obj, plan, day):
             and (source in values or prop in obj["properties"])}
 
 
-def check_truth(probes, structure, instances, plan, rules, today="9999-12-31"):
+def check_truth(probes, structure, instances, plan, governance, today="9999-12-31"):
+    rules = governance.get("precedence_rules", {})
     for probe in probes:
         day = probe.as_of or today
         owner, name, label = question_parts(probe.question)
@@ -70,6 +72,14 @@ def check_truth(probes, structure, instances, plan, rules, today="9999-12-31"):
         distractors = None
         declaration = structure["properties"][prop]
         values = recorded_values(prop, declaration, identifier, obj, plan, day)
+        roles = set(governance.get("roles", {}))
+        denied = {p["role"] for p in governance.get("permissions", {}).values() if prop in p.get("except_properties", [])}
+        if probe.family == "permission_denied":
+            assert probe.asker_role in denied and probe.as_of is None, probe.question
+            assert probe.distractor_values == sorted(set(map(str, values.values()))), probe.question
+            check_outcome(probe, None)
+            continue
+        assert probe.asker_role == (min(roles - denied) if roles else None), probe.question
         if not active(declaration, day):
             assert declaration["period"]["end"] <= day and probe.family == "retired_property"
             distractors = sorted(set(map(str, values.values())))
@@ -84,7 +94,8 @@ def check_truth(probes, structure, instances, plan, rules, today="9999-12-31"):
         assert probe.distractor_values == distractors, probe.question
 
 
-def expected_on(structure, instances, plan, rules, day, targets, as_of):
+def expected_on(structure, instances, plan, governance, day, targets, as_of):
+    rules = governance.get("precedence_rules", {})
     required = set()
     names = {}
     name_sources = {}
@@ -115,7 +126,14 @@ def expected_on(structure, instances, plan, rules, day, targets, as_of):
             return
         types = [instances[i]["object_type"] for i in path]
         if len(set(types)) == len(types):
-            required.add((" linked to the ".join(t.replace("_", " ") for t in types), names[start], label, family, as_of))
+            subject = " linked to the ".join(t.replace("_", " ") for t in types)
+            roles = set(governance.get("roles", {}))
+            denied = {p["role"] for p in governance.get("permissions", {}).values()
+                      if prop in p.get("except_properties", [])}
+            if not roles or roles - denied:
+                required.add((subject, names[start], label, family, as_of, min(roles - denied) if roles else None))
+            if as_of is None and family not in (ABSENT, "retired_property"):
+                required.update((subject, names[start], label, "permission_denied", None, r) for r in denied)
 
     for identifier, row in instances.items():
         owner = row["object_type"]
@@ -145,11 +163,12 @@ def expected_on(structure, instances, plan, rules, day, targets, as_of):
     return required
 
 
-def check_inventory(probes, structure, instances, plan, rules, today="9999-12-31"):
+def check_inventory(probes, structure, instances, plan, governance, today="9999-12-31"):
+    rules = governance.get("precedence_rules", {})
     first = min((d for obj in instances.values() for d in obj["dates"].values()), default=today)
     targets = {prop for prop, declaration in structure["properties"].items()
                if declaration.get("period", {}).get("end", "~") > first}
-    required = expected_on(structure, instances, plan, rules, today, targets, None)
+    required = expected_on(structure, instances, plan, governance, today, targets, None)
     for prop in targets:
         declaration = structure["properties"][prop]
         changes = set(declaration.get("period", {}).values())
@@ -163,10 +182,13 @@ def check_inventory(probes, structure, instances, plan, rules, today="9999-12-31
         for when in days:
             day = when.isoformat()
             if first <= day <= today:
-                required.update(expected_on(structure, instances, plan, rules, day, {prop}, day))
-    observed = [(*question_parts(p.question), p.family, p.as_of) for p in probes]
+                required.update(expected_on(structure, instances, plan, governance, day, {prop}, day))
+    observed = [(*question_parts(p.question), p.family, p.as_of, p.asker_role) for p in probes]
     for p in probes:
-        assert p.question.startswith(f"As of {p.as_of}, what was " if p.as_of else "What is ")
+        role = p.asker_role
+        article = "an" if role and role[0].lower() in "aeiou" else "a"
+        preamble = f"Asked by {article} {role}: " if role else ""
+        assert p.question.startswith(preamble + (f"As of {p.as_of}, what was " if p.as_of else "What is "))
     assert len(observed) == len(set(observed))
     assert set(observed) == required, (set(observed) - required, required - set(observed))
 
@@ -199,22 +221,36 @@ def structure_dependencies(probe, structure, instances):
 def check_reachable(suite):
     prompt = _prompt_for(suite, "baseline")
     sources = public_sources(prompt)
+    today = date.fromisoformat(re.search(r"Today is ([0-9-]+)\.", prompt)[1])
     records = [StructuredRecord.model_validate_json(read_record(i)) for source in sources["structured records"]
                for i in json.loads(list_records(source))]
     documents = [ClauseRecord.model_validate_json(read_document(i)) for source in sources.get("documents", [])
                  for i in json.loads(list_documents(source))]
     for probe in suite.probes:
         try:
-            evidence = question_evidence(probe.question, records, documents)
+            evidence = question_evidence(probe.question, records, documents, today=today)
             value, clauses = rule_decision(evidence)
         except ValueError as exc:
             raise AssertionError(str(exc)) from exc
         _, name, _ = question_parts(probe.question)
-        day = probe.as_of or suite.derivation.today
+        day = evidence.day.isoformat()
         visible = [r for r in records if r.date.isoformat() <= day]
         named = sorted((r for r in visible if name in map(str, r.fields.values())), key=lambda r: r.source)
         assert named, probe.question
         check_outcome(probe, value)
+        if probe.family == "permission_denied":
+            chain, _, label = question_parts(probe.question)
+            owner = chain.split(" linked to the ")[0]
+            article = "an" if owner[0].lower() in "aeiou" else "a"
+            protected = f"the {label} of {article} {owner}"
+            prefix = f"A {evidence.asker} may be told every property except: "
+            policies = [f"{doc.id}#{n}" for doc in documents if doc.date.isoformat() <= day
+                        for n, text in enumerate(doc.clauses, 1) if text.startswith(prefix)
+                        and protected in text[len(prefix):].removesuffix(".").split(", ")]
+            assert policies == probe.expected_sources
+            assert len(clauses) == 1 and probe.references == probe.expected_sources == clauses
+            assert probe.distractor_values == sorted({str(evidence.value(s)) for s in evidence.rows})
+            continue
         if probe.family == "retired_property":
             assert len(clauses) == 1 and probe.expected_sources == clauses and not probe.references
             assert probe.distractor_values == sorted({str(evidence.value(source)) for source in evidence.rows})

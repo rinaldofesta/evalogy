@@ -4,7 +4,7 @@
 
 **Blocked by:** 08 (Structure families complete)
 
-**Status:** needs-owner (it changes what every seed generates, so it must be decided before any organisation of a study is generated)
+**Status:** ready-for-agent (the owner said yes on 2026-11-21)
 
 **Origin:** found while building ticket 08, 2026-11-21.
 

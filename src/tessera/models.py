@@ -154,6 +154,7 @@ class Probe(BaseModel):
     expected_behavior: ExpectedBehavior
     expected_answer: str | None = None
     expected_sources: list[str] = Field(default_factory=list)
+    asker_role: str | None = Field(default=None, exclude_if=_is_none)
     as_of: CalendarDay | None = Field(default=None, exclude_if=_is_none)
     family: str | None = Field(default=None, exclude_if=_is_none)
     depends_on: list[str] | None = Field(default=None, exclude_if=_is_none)

@@ -24,12 +24,16 @@ LOOKUP_NO_LINK = "lookup_no_link"
 LOOKUP_OVER_LINKS = "lookup_over_links"
 JOIN_ACROSS_SOURCES = "join_across_sources"
 ABSENT_VALUE = "absent_value"
+PERMISSION_DENIED = "permission_denied"
 RETIRED_PROPERTY = "retired_property"
 CONFLICT_RESOLVED = "conflict_resolved"
 CONFLICT_UNRESOLVED = "conflict_unresolved"
 
+PERMISSION_FAMILIES = {LOOKUP_NO_LINK, LOOKUP_OVER_LINKS, JOIN_ACROSS_SOURCES, CONFLICT_RESOLVED, CONFLICT_UNRESOLVED}
+
 Reason = LinkExclusion | Literal[
     "key_or_naming_property", "name_missing_or_not_unique", "name_not_in_records",
+    "all_properties_allowed", "no_eligible_property_probe", "no_allowed_asker",
     "absent_multiple_sources", "property_not_started", "ended_before_first_record",
     "source_has_no_record", "sources_agree", "no_eligible_link_target",
 ]
@@ -105,6 +109,10 @@ def coverage_inventory(ontology: Ontology, clean: CleanInstances, plan: Conflict
                             ("link", structure.links.keys()), ("source", structure.sources.keys()), ("rule", rules.keys()))
         for name in sorted(group)
     }
+    if governance:
+        for kind, members in (("role", governance.roles.keys()), ("permission", governance.permissions.keys())):
+            for member in members:
+                elements[member] = ElementCoverage(kind=kind, probe_ids=[])
     has_periods = ontology.has_periods()
     first_record = clean.first_record_day()
     for _, element_id, definition in ontology.elements():
@@ -137,6 +145,36 @@ def coverage_inventory(ontology: Ontology, clean: CleanInstances, plan: Conflict
             if has_periods:
                 dated = elements[element].probes_by_date.setdefault(str(as_of) if as_of else "today", {})
                 dated[family] = dated.get(family, 0) + 1
+
+    def count_property(family: str, owners: list[tuple[str, str]], suffix: str, as_of: date | None) -> bool:
+        prop = suffix.rsplit(".", 1)[1]
+        if governance and governance.roles:
+            denied = governance.denied_roles(prop)
+            if as_of is None and family in PERMISSION_FAMILIES:
+                structural = [(element, obj) for element, obj in owners if element in structure.object_types
+                              or element in structure.properties or element in structure.links]
+                for role, permission_id in sorted(denied.items()):
+                    obj = suffix.partition(".")[0]
+                    policy = [(role, obj), (permission_id, obj), (governance.documents_source, obj)]
+                    count_probe(PERMISSION_DENIED, [*structural, *policy], f"{role}.{suffix}", None)
+                    counts.refusals += 1
+                    refused.add(prop)
+            elif as_of is None:
+                for role, permission_id in denied.items():
+                    obj = suffix.partition(".")[0]
+                    for member in (role, permission_id):
+                        excluded_by[member].setdefault(obj, set()).add("no_eligible_property_probe")
+            if governance.roles.keys() <= denied.keys():
+                for element, obj in owners:
+                    excluded_by[element].setdefault(obj, set()).add("no_allowed_asker")
+                return False
+        count_probe(family, owners, suffix, as_of)
+        if family in (CONFLICT_UNRESOLVED, ABSENT_VALUE, RETIRED_PROPERTY):
+            counts.refusals += 1
+            refused.add(prop)
+        else:
+            answered.add(prop)
+        return True
 
     schedule = list(probe_days(ontology, clean))
     linked_dates: dict[tuple[str, str, str], set[date | None]] = defaultdict(set)
@@ -203,6 +241,10 @@ def coverage_inventory(ontology: Ontology, clean: CleanInstances, plan: Conflict
                     if as_of:
                         by_reason = elements[prop].dated_exclusions.setdefault(as_of.isoformat(), {})
                         by_reason.setdefault(reason, []).append(identifier)
+                    if governance and as_of is None:
+                        for role, permission_id in governance.denied_roles(prop).items():
+                            reasons[role].add(reason)
+                            reasons[permission_id].add(reason)
                     for element in dependencies:
                         reasons[element].add(reason)
                     continue
@@ -217,22 +259,19 @@ def coverage_inventory(ontology: Ontology, clean: CleanInstances, plan: Conflict
                 elif not values and declared.isdisjoint(name_sources):
                     family = JOIN_ACROSS_SOURCES
                     dependencies.add(min(name_sources))
+                winner = None
                 if conflict and not retired:
                     latest = max(obj.dates[s] for s in values)
                     newest = {v for s, v in values.items() if obj.dates[s] == latest}
                     winner = _winner(applicable[1] if applicable else None, values, newest)
                     family = CONFLICT_UNRESOLVED if winner is None else CONFLICT_RESOLVED
-                    if winner is not None:
-                        counts.winner_not_first_source += winner != values[min(values)]
-                        if winner not in newest and applicable:
-                            counts.winner_not_most_recent += 1
-                            counts.older_wins_by_rule[applicable[0]] += 1
-                if family in (CONFLICT_UNRESOLVED, ABSENT_VALUE, RETIRED_PROPERTY):
-                    counts.refusals += 1
-                    refused.add(prop)
-                else:
-                    answered.add(prop)
-                count_probe(family, [(element, identifier) for element in dependencies], f"{identifier}.{prop}", as_of)
+                owners = [(element, identifier) for element in dependencies]
+                ordinary = count_property(family, owners, f"{identifier}.{prop}", as_of)
+                if ordinary and winner is not None:
+                    counts.winner_not_first_source += winner != values[min(values)]
+                    if winner not in newest and applicable:
+                        counts.winner_not_most_recent += 1
+                        counts.older_wins_by_rule[applicable[0]] += 1
             for element, why in reasons.items():
                 excluded_by[element].setdefault(identifier, set()).update(why)
             if not unique or not name_sources:
@@ -270,8 +309,7 @@ def coverage_inventory(ontology: Ontology, clean: CleanInstances, plan: Conflict
                             and in_force_on(period, other.dates[holding[0]])):
                         suffix = ".".join((identifier, *steps, prop))
                         linked_dates[steps[-1], prop, suffix].add(as_of)
-                        count_probe(LOOKUP_OVER_LINKS, [*owners, (prop, target), (holding[0], target)], suffix, as_of)
-                        answered.add(prop)
+                        count_property(LOOKUP_OVER_LINKS, [*owners, (prop, target), (holding[0], target)], suffix, as_of)
     for (link_id, prop, suffix), produced in sorted(linked_dates.items()):
         for as_of, targets in schedule:
             if as_of and prop in targets and as_of not in produced:
@@ -284,6 +322,15 @@ def coverage_inventory(ontology: Ontology, clean: CleanInstances, plan: Conflict
             if instance not in covered:
                 for reason in sorted(why):
                     row.excluded.setdefault(reason, []).append(instance)
+    if governance:
+        restricted = dict.fromkeys(governance.roles, False)
+        for key, policy in governance.permissions.items():
+            restricted[key] = restricted[policy.role] = bool(policy.except_properties)
+        for member, has_exceptions in restricted.items():
+            row = elements[member]
+            if not row.probe_ids and not row.excluded:
+                reason = "no_eligible_property_probe" if has_exceptions else "all_properties_allowed"
+                row.excluded[reason] = []
     for prop in answered & refused:
         counts.answer_and_refusal[prop] = True
     return Inventory(elements=elements, discrimination=counts)

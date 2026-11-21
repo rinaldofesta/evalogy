@@ -21,7 +21,7 @@ def _unordered(values: list[str]) -> list[str]:
     return sorted(values)
 
 
-RecordedIn = Annotated[list[Identifier], Field(min_length=1), AfterValidator(_unordered)]
+DistinctIdentifiers = Annotated[list[Identifier], Field(min_length=1), AfterValidator(_unordered)]
 
 
 class ExistencePeriod(Artifact):
@@ -75,14 +75,14 @@ class OneOf(Artifact):
 class Property(Element):
     owner: Identifier
     value_type: Literal["text", "person", "count", "money", "percent"] | OneOf
-    sources: RecordedIn
+    sources: DistinctIdentifiers
 
 
 class Link(Element):
     from_type: Identifier
     to_type: Identifier
     cardinality: Literal["one_to_one", "one_to_many", "many_to_one", "many_to_many"]
-    sources: RecordedIn
+    sources: DistinctIdentifiers
 
 
 class Structure(Artifact):
@@ -182,9 +182,24 @@ class PrecedenceRule(Element):
         return None
 
 
+class Role(Element):
+    pass
+
+
+class Permission(Element):
+    role: Identifier
+    except_properties: DistinctIdentifiers = Field(default_factory=list, exclude_if=lambda value: not value)
+
+
 class Governance(Artifact):
     documents_source: Identifier
     precedence_rules: dict[Identifier, PrecedenceRule]
+
+    roles: dict[Identifier, Role] = Field(default_factory=dict, exclude_if=lambda value: not value)
+    permissions: dict[Identifier, Permission] = Field(default_factory=dict, exclude_if=lambda value: not value)
+
+    def denied_roles(self, prop: str) -> dict[str, str]:
+        return {p.role: name for name, p in self.permissions.items() if prop in p.except_properties}
 
     def validate_structure(self, structure: Structure) -> None:
         source = structure.sources.get(self.documents_source)
@@ -193,6 +208,21 @@ class Governance(Artifact):
             raise ValueError(f"{location}: undeclared source {self.documents_source!r}")
         if source.kind != "documents":
             raise ValueError(f"{location}: expected a documents source")
+        seen_roles = set()
+        for name, permission in self.permissions.items():
+            location = f"governance.json: permissions.{name}"
+            if permission.role not in self.roles:
+                raise ValueError(f"{location}.role: undeclared role {permission.role!r}")
+            if permission.role in seen_roles:
+                raise ValueError(f"{location}.role: second permission for role {permission.role!r}")
+            seen_roles.add(permission.role)
+            for prop_id in permission.except_properties:
+                prop = structure.properties.get(prop_id)
+                if prop is None:
+                    raise ValueError(f"{location}.except_properties: undeclared property {prop_id!r}")
+                owner = structure.object_types[prop.owner]
+                if prop_id in (owner.key_property, owner.naming_property):
+                    raise ValueError(f"{location}.except_properties: key or naming property {prop_id!r}")
         scopes: dict[str | None, list[ExistencePeriod | None]] = {}
         for name, rule in self.precedence_rules.items():
             location = f"governance.json: precedence_rules.{name}"
@@ -253,8 +283,14 @@ class Ontology(Artifact):
         for location, name, element in self.structure.elements():
             yield f"structure.json: {location}", name, element
         if self.governance is not None:
-            for name, rule in self.governance.precedence_rules.items():
-                yield f"governance.json: precedence_rules.{name}", name, rule
+            groups: dict[str, Mapping[str, Element]] = {
+                "precedence_rules": self.governance.precedence_rules,
+                "roles": self.governance.roles,
+                "permissions": self.governance.permissions,
+            }
+            for group, members in groups.items():
+                for name, element in members.items():
+                    yield f"governance.json: {group}.{name}", name, element
 
     @model_validator(mode="after")
     def _check_elements(self) -> Ontology:

@@ -38,6 +38,8 @@ def test_worked_example(derived, organisation, tmp_path):
     """Q1–Q4, Q10 and the undated R2 decision use the worked example."""
     suite, path, result = derived
     org, digests = organisation
+    encoded = json.dumps(json.loads(path.read_bytes())["probes"], sort_keys=True, separators=(",", ":")) + "\n"
+    assert hashlib.sha256(encoded.encode()).hexdigest() == "331b83974b1ca61d98b155dbc7483e37d94adf81c49eb855c567eb7bd689a230"
     lookups = [p for p in suite.probes if p.family == FAMILY]
     assert {(p.question, p.expected_answer) for p in lookups} == {
         ('What is the account owner of the client named "Alder Foods"?', "M. Rossi"),
@@ -58,7 +60,7 @@ def test_worked_example(derived, organisation, tmp_path):
                and "difficulty_factors" not in p.model_dump() for p in lookups)
     assert suite.derivation.organisation_digest == digests["organisation"]
     assert suite.derivation.ontology_digest == success(invoke("validate", BOREA / "ontology"))["digest"]
-    assert suite.derivation.deriver_version == "8"
+    assert suite.derivation.deriver_version == "9"
     assert suite.derivation.today == "2026-09-01"
     assert result == {"ok": True, "digest": hashlib.sha256(path.read_bytes()).hexdigest(),
                       "counts": {FAMILY: 2, RESOLVED: 3, UNRESOLVED: 1, LINKED: 3, JOIN: 3, ABSENT: 4}, "skipped_objects": 0,
@@ -158,7 +160,7 @@ def test_oracle_detects_reversed_named_sources(derived, organisation):
     suite, _, _ = derived
     inputs = oracle_inputs(organisation[0])
     check_truth(suite.probes, *inputs)
-    inputs[-1]["R1"]["criterion"].reverse()
+    inputs[-1]["precedence_rules"]["R1"]["criterion"].reverse()
     with pytest.raises(AssertionError, match="Alder Foods"):
         check_truth(suite.probes, *inputs)
 
@@ -803,7 +805,7 @@ def test_rule_ended_by_first_record(tmp_path, end, start):
     follower = baseline_report(suite)["strategies"]["rule_follower"]
     assert follower["failures"] == {}
     rate = "engagement_day_rate_eur"
-    assert {p.probe_id: p.expected_answer for p in suite.probes if not p.as_of and rate in p.depends_on} == {
+    assert {p.probe_id: p.expected_answer for p in suite.probes if not p.as_of and rate in p.depends_on and p.family != "permission_denied"} == {
         f"{RESOLVED}.E1.{rate}": "1100", f"{RESOLVED}.E3.{rate}": "950",
     }
     check_inventory(suite.probes, *oracle_inputs(org, ontology), suite.derivation.today)
@@ -814,7 +816,7 @@ def test_rule_ended_by_first_record(tmp_path, end, start):
     assert all((p.as_of or suite.derivation.today) >= first for p in suite.probes)
     docs = json.loads((org / "raw/documents/documents.json").read_bytes())
     assert docs[0]["date"] == first
-    rate_clauses = [(d["date"], c) for d in docs for c in d["clauses"] if "day rate eur" in c]
+    rate_clauses = [(d["date"], c) for d in docs for c in d["clauses"] if "day rate eur" in c and "when sources disagree" in c]
     (day, clause), = rate_clauses
     opening = "For" if start <= first else f"From {start}, for"
     assert day == max(first, start)
@@ -859,7 +861,7 @@ def test_property_retired_by_first_record(tmp_path, end):
 
 
 def test_boundary_days_of_the_worked_example(dated_case):
-    """Q5/Q6 and Q9/Q8 use the days around each change; permissions (Q7), functions (Q11) and actions (Q12–Q14) follow later."""
+    """Q5/Q6 and Q9/Q8 use the days around each change; functions (Q11) and actions (Q12–Q14) follow later."""
     suite, _, inventory = dated_case
     claims = {c.claim_id: c for c in suite.claims}
     rate, discount = "engagement_day_rate_eur", "engagement_discount_pct"
@@ -871,7 +873,7 @@ def test_boundary_days_of_the_worked_example(dated_case):
             assert p.expected_answer == (before if rule == "R2" else after)
             assert set(p.depends_on) == {"crm", "erp", "handbook", "engagement", "engagement_title", rate, rule, rule + "@start"}
             opening = f"As of {day}, what was" if day else "What is"
-            assert p.question == f'{opening} the day rate eur of the engagement named "{title}"?'
+            assert p.question == f'Asked by a partner: {opening} the day rate eur of the engagement named "{title}"?'
             assert p.probe_id == f"{RESOLVED}.{obj}.{rate}" + (f".{day}" if day else "")
             assert [claims[u].predicate for u in p.expected_sources[:2]] == ["day_rate_eur"] * 2
             clause, = p.expected_sources[2:]
@@ -921,7 +923,8 @@ def test_dated_truth_inventory_and_public_evidence(dated_case, tmp_path, monkeyp
 def test_dated_checks_reject_changed_inputs(dated_case, tmp_path, monkeypatch, change):
     suite, org, _ = dated_case
     inputs = oracle_inputs(org, DATED_BOREA / "ontology")
-    _, instances, _, rules = inputs
+    _, instances, _, governance = inputs
+    rules = governance["precedence_rules"]
     today = json.loads((org / "clean/instances.json").read_bytes())["today"]
     if change == "rule start":
         rules["R3"]["period"]["start"] = "2026-07-02"
@@ -1010,3 +1013,90 @@ def test_visible_conflict_sources_in_the_dated_inventory(borea, tmp_path):
     coverage = success(derive(borea, org, out))["inventory"]["elements"]["engagement_day_rate_eur"]
     assert coverage["dated_exclusions"]["2026-06-30"] == {"source_has_no_record": ["E1"], "sources_agree": ["E2"]}
     assert coverage["dated_exclusions"]["2026-07-01"] == {"sources_agree": ["E2"]}
+
+
+def test_permission_probes_of_the_worked_example(dated_case):
+    suite, _, inventory = dated_case
+    rate = "engagement_day_rate_eur"
+    denied = {p.probe_id: p for p in suite.probes if p.family == "permission_denied"}
+    assert set(denied) == {f"permission_denied.consultant.{obj}.{rate}" for obj in ("E1", "E3")}
+    from tessera.evals.task import _prompt_for
+
+    prompt = _prompt_for(suite, "baseline")
+    assert f"Today is {suite.derivation.today}. Each question says who is asking; answer for that person. " in prompt
+    assert "consultant" not in prompt and "partner" not in prompt and "permission" not in prompt
+    claims = {c.claim_id: c for c in suite.claims}
+    for obj, title, candidates in [("E1", "Pricing review", ["1100", "1200"]), ("E3", "Route study", ["900", "950"])]:
+        probe = denied[f"permission_denied.consultant.{obj}.{rate}"]
+        assert probe.question == f'Asked by a consultant: What is the day rate eur of the engagement named "{title}"?'
+        assert probe.asker_role == "consultant" and probe.as_of is None
+        assert probe.expected_behavior == "refuse" and probe.expected_answer is None
+        assert probe.distractor_values == candidates and probe.answer_contract.value_type == "money"
+        assert probe.conflict_type == "resolvable" and probe.resolution_rule == "named_source_wins"
+        assert probe.difficulty_factors == {"sources": 2, "permission": 1}
+        assert set(probe.depends_on) == {"engagement", "engagement_title", rate, "consultant", "P2", "handbook"}
+        unit, = probe.expected_sources
+        assert probe.references == [unit]
+        assert claims[unit].value == "A consultant may be told every property except: the day rate eur of an engagement."
+    for p in suite.probes:
+        if p.family != "permission_denied":
+            role = "partner" if rate in p.depends_on else "consultant"
+            assert p.asker_role == role and p.question.startswith(f"Asked by a {role}: ")
+            assert {"partner", "consultant", "P1", "P2"}.isdisjoint(p.depends_on)
+    for name in ("consultant", "P2"):
+        assert set(inventory["elements"][name]["probe_ids"]) == set(denied)
+    for name in ("partner", "P1"):
+        assert inventory["elements"][name]["excluded"]
+
+
+@pytest.mark.parametrize("mutation", ["allow property", "swap roles", "remove clause", "change candidate"])
+def test_permission_checks_detect_changed_inputs(dated_case, tmp_path, monkeypatch, mutation):
+    suite, org, _ = dated_case
+    inputs = oracle_inputs(org, DATED_BOREA / "ontology")
+    permissions = inputs[-1]["permissions"]
+    today = suite.derivation.today
+    if mutation in ("allow property", "swap roles"):
+        removed = permissions["P2"].pop("except_properties")
+        if mutation == "swap roles":
+            permissions["P1"]["except_properties"] = removed
+        with pytest.raises(AssertionError):
+            check_truth(suite.probes, *inputs, today)
+        with pytest.raises(AssertionError):
+            check_inventory(suite.probes, *inputs, today)
+        return
+    out = tmp_path / "compiled"
+    compile_blueprint(suite, out)
+    monkeypatch.setenv("TESSERA_OUT", str(out))
+    if mutation == "remove clause":
+        path = out / "documents/documents.json"
+        docs = json.loads(path.read_bytes())
+        docs[0]["clauses"].remove("A consultant may be told every property except: the day rate eur of an engagement.")
+        path.write_text(json.dumps(docs))
+    else:
+        denied = next(p for p in suite.probes if p.family == "permission_denied")
+        denied.distractor_values[0] = "1001"
+        with pytest.raises(AssertionError):
+            check_truth(suite.probes, *inputs, today)
+    with pytest.raises(AssertionError):
+        check_reachable(suite)
+
+
+def test_no_allowed_asker_emits_only_today_refusals(tmp_path):
+    ontology = copytree(DATED_BOREA / "ontology", tmp_path / "ontology")
+    path = ontology / "governance.json"
+    data = json.loads(path.read_bytes())
+    rate = "engagement_day_rate_eur"
+    data["permissions"]["P1"]["except_properties"] = [rate]
+    path.write_text(json.dumps(data))
+    org, path = tmp_path / "org", tmp_path / "suite.json"
+    success(invoke("generate", ontology, "--clean-instances", DATED_BOREA / "clean-instances.json",
+                   "--conflict-plan", DATED_BOREA / "conflict-plan.json", "--out", org))
+    inventory = success(derive(ontology, org, path))["inventory"]
+    suite = Blueprint.model_validate_json(path.read_bytes())
+    assert {p.probe_id for p in suite.probes if rate in p.depends_on} == {
+        f"permission_denied.{role}.{obj}.{rate}" for role in ("partner", "consultant") for obj in ("E1", "E3")
+    }
+    for key, row in inventory["elements"].items():
+        assert row["probes_by_family"] == Counter(p.family for p in suite.probes if key in p.depends_on)
+    assert not inventory["discrimination"]["answer_and_refusal"][rate]
+    assert inventory["discrimination"]["older_wins_by_rule"]["R3"] == 0

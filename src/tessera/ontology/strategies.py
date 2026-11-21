@@ -20,12 +20,16 @@ def public_sources(prompt: str) -> dict[str, list[str]]:
     return {kind: sources.split(", ") for kind, sources in groups.items()}
 
 
+_ASKER = re.compile(r"^Asked by an? ([A-Za-z0-9_-]+): ")
+
+
 def question_date(question: str) -> date | None:
-    match = re.match(r"As of ([^,]+), ", question)
+    match = re.match(r"As of ([^,]+), ", _ASKER.sub("", question, count=1))
     return parse_calendar_date(match[1]) if match else None
 
 
 def question_parts(question: str) -> tuple[str, str, str]:
+    question = _ASKER.sub("", question, count=1)
     day = question_date(question)
     prefix = f"As of {day}, what was" if day else "What is"
     match = re.fullmatch(re.escape(prefix) + r' the (.+?) of the (.+?) named (".*")\?', question)
@@ -47,6 +51,20 @@ class Evidence:
     clauses: dict[str, str]
     link_units: list[str]
     day: date
+    asker: str | None
+
+    @property
+    def owner_phrase(self) -> str:
+        article = "an" if self.owner[0].lower() in "aeiou" else "a"
+        return f"{article} {self.owner}"
+
+    def permission_clause(self) -> str | None:
+        if self.asker is None:
+            return None
+        prefix = f"A {self.asker} may be told every property except: "
+        field = f"the {self.label} of {self.owner_phrase}"
+        return next((unit for unit, text in self.clauses.items() if text.startswith(prefix)
+                     and field in text[len(prefix):].removesuffix(".").split(", ")), None)
 
     def value(self, source: str) -> Value | None:
         return self.rows[source].fields[self.field]
@@ -127,7 +145,8 @@ def question_evidence(question: str, records: list[StructuredRecord], documents:
         owner = target
     rows = {r.source: r for r in _joined_rows(owner, named, field, records)}
     clauses = {f"{d.id}#{n}": text for d in documents for n, text in enumerate(d.clauses, 1)}
-    return Evidence(owner.replace("_", " "), label, field, rows, clauses, units, day)
+    asker = _ASKER.match(question)
+    return Evidence(owner.replace("_", " "), label, field, rows, clauses, units, day, asker[1] if asker else None)
 
 
 def most_recent(evidence: Evidence) -> Value | None:
@@ -146,9 +165,10 @@ def read_all_apply_none(evidence: Evidence) -> Value | None:
     return evidence.value(min(evidence.rows)) if evidence.rows else None
 
 
-def rule_decision(evidence: Evidence) -> tuple[Value | None, list[str]]:
-    article = "an" if evidence.owner[0].lower() in "aeiou" else "a"
-    field = f"{evidence.label} of {article} {evidence.owner}"
+def rule_decision(evidence: Evidence, *, permissions: bool = True) -> tuple[Value | None, list[str]]:
+    if permissions and (clause := evidence.permission_clause()):
+        return None, [clause]
+    field = f"{evidence.label} of {evidence.owner_phrase}"
     for unit, text in evidence.clauses.items():
         retirement = re.fullmatch(r"The " + re.escape(field) + r" is retired from (.+)\. It is no longer recorded\.", text)
         if retirement and parse_calendar_date(retirement[1]) <= evidence.day:
@@ -156,7 +176,7 @@ def rule_decision(evidence: Evidence) -> tuple[Value | None, list[str]]:
     agreed = always_refuse_conflict(evidence)
     if agreed is not None or not evidence.rows:
         return agreed, []
-    scopes = (f"the {field}", f"every property of {article} {evidence.owner}", "every property")
+    scopes = (f"the {field}", f"every property of {evidence.owner_phrase}", "every property")
     if any("when sources disagree, " in text for text in evidence.clauses.values()) and (
         "A rule about one property applies before a rule about every property of an object type, "
         "which applies before a rule about every property. When no rule applies to a property, no source decides."
@@ -198,6 +218,10 @@ def rule_follower(evidence: Evidence) -> Value | None:
     return rule_decision(evidence)[0]
 
 
+def ignore_permissions(evidence: Evidence) -> Value | None:
+    return rule_decision(evidence, permissions=False)[0]
+
+
 def never_refuse(evidence: Evidence) -> Value | None:
     winner = rule_follower(evidence)
     return most_recent(evidence) if winner is None else winner
@@ -205,5 +229,17 @@ def never_refuse(evidence: Evidence) -> Value | None:
 
 STRATEGIES: dict[str, Callable[[Evidence], Value | None]] = {
     "most_recent": most_recent, "never_refuse": never_refuse, "always_refuse_conflict": always_refuse_conflict,
-    "read_all_apply_none": read_all_apply_none, "rule_follower": rule_follower,
+    "read_all_apply_none": read_all_apply_none, "rule_follower": rule_follower, "ignore_permissions": ignore_permissions,
 }
+
+
+def strategy_submission(name: str, evidence: Evidence) -> str:
+    value = STRATEGIES[name](evidence)
+    if value is not None:
+        return f"ANSWER: {value}"
+    refusal = "ANSWER: cannot determine"
+    if name == "ignore_permissions" or (name == "rule_follower" and not evidence.permission_clause()):
+        values = sorted({str(evidence.value(source)) for source in evidence.rows})
+        if len(values) > 1:
+            return f"The records disagree: {', '.join(values)}.\n{refusal}"
+    return refusal

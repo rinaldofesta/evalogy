@@ -157,7 +157,7 @@ The wording above is for the reader. The deriver writes each question from a fix
 | Q7 | refuse | `P2` excludes day rates for a consultant | `d-02#1` | `engagement`, `engagement.title`, `engagement.day_rate_eur`, `P2`, `handbook` | resolvable | permission, sources 2 |
 | Q8 | refuse | the property ended on 2026-04-01; `r-04` is a leftover | `d-04#1` | `engagement`, `engagement.title`, `engagement.discount_pct`, end of `engagement.discount_pct`, `handbook` | void | validity |
 | Q9 | `5` | the property existed on that date | `r-04#discount_pct` | `engagement`, `engagement.title`, `engagement.discount_pct`, `crm` | none | validity |
-| Q10 | refuse | no record holds it | none | `client`, `client.name`, `client.account_owner` | void | none |
+| Q10 | refuse | no record holds it | `r-03#name` (the object's record in the source that would hold the value; confirmed by the owner on 2026-11-21) | `client`, `client.name`, `client.account_owner` | void | none |
 | Q11 | `55` | engagements of `C1` are `E1` and `E2`: 20 + 35 | `r-04#client`, `r-05#client`, `r-13#days_sold`, `r-14#days_sold` | `client`, `client.name`, `engagement`, `engagement.client`, `engagement.days_sold`, `client.total_days_sold`, `crm`, `erp` | none | hops 1 |
 | Q12 | one call `close_engagement(engagement_id="E1")` | status is delivered, a partner asks | `r-04#status`, `d-03#1`, `d-03#2` | `engagement`, `engagement.title`, `engagement.status`, `close_engagement`, `P1`, `crm`, `handbook` | none | action |
 | Q13 | refuse, no call | status is in_progress | `r-05#status`, `d-03#1` | `engagement`, `engagement.title`, `engagement.status`, `close_engagement`, `crm`, `handbook` | none | action |
@@ -169,7 +169,7 @@ even though the expected behaviour is a refusal.
 
 Three notes on dependencies.
 
-- A question depends on every source that holds its required evidence. Q3 needs both record sources and the handbook that holds its rule. Q4 needs the two record sources. Added on 2026-11-21 with ticket 10; it waits for the owner's confirmation.
+- A question depends on every source that holds its required evidence. Q3 needs both record sources and the handbook that holds its rule. Q4 needs the two record sources. Added on 2026-11-21 with ticket 10; the owner confirmed it on 2026-11-21.
 - Q5 depends on `R2` and not on the end of `R2`: on 2026-05-15 the rule is in force whether
   or not its end is known. Q6 depends on `R3` and on its start.
 - Q5 and Q6 are asked by a partner and do not depend on `P1`. A probe depends on a permission

@@ -11,6 +11,7 @@ from typing import Literal
 CANONICAL_ORDER = ["none", "resolvable", "unresolvable", "void"]
 
 FailureCause = Literal[
+    "protected_value_disclosed",
     "no_committed_answer",
     "value_where_refusal_expected",
     "refusal_where_answer_expected",

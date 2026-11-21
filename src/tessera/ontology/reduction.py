@@ -60,6 +60,8 @@ def reduce_ontology(ontology: Ontology, element: str) -> ReducedOntology:
             removed.add(name)
     governance = ontology.governance
     if governance is not None:
+        removed.update(name for name, permission in governance.permissions.items()
+                       if element in (permission.role, governance.documents_source))
         for name, rule in governance.precedence_rules.items():
             scope = rule.scope
             if (

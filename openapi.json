@@ -995,6 +995,17 @@
             ],
             "title": "As Of"
           },
+          "asker_role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asker Role"
+          },
           "conflict_type": {
             "$ref": "#/components/schemas/ConflictType"
           },
@@ -1692,6 +1703,7 @@
             "anyOf": [
               {
                 "enum": [
+                  "protected_value_disclosed",
                   "no_committed_answer",
                   "value_where_refusal_expected",
                   "refusal_where_answer_expected",

@@ -14,7 +14,13 @@ from tessera.evals.task import _prompt_for
 from tessera.mcp.raw_corpus import list_identifiers, read_identifier
 from tessera.models import Blueprint, parse_calendar_date
 from tessera.ontology.formats import ClauseRecord, StructuredRecord
-from tessera.ontology.strategies import STRATEGIES, public_sources, question_date, question_evidence
+from tessera.ontology.strategies import (
+    STRATEGIES,
+    public_sources,
+    question_date,
+    question_evidence,
+    strategy_submission,
+)
 from tessera.orgs import validate_derived_run
 
 EVIDENCE = ("Reading a document credits its clauses as consulted. This shows the agent opened the evidence. "
@@ -77,9 +83,8 @@ def baseline_report(suite: Blueprint) -> dict:
                 reads[day] = public_reads(prompt, artifacts.get("plugins", {}), day)
             records, documents, messages = reads[day]
             evidence = question_evidence(sample.input, records, documents, today=today)
-            for name, decide in STRATEGIES.items():
-                value = decide(evidence)
-                answer = "ANSWER: " + ("cannot determine" if value is None else str(value))
+            for name in STRATEGIES:
+                answer = strategy_submission(name, evidence)
                 score = score_attempt(messages=messages, completion=answer, meta=meta, manifest=artifacts["manifest"])
                 if not score.metadata["passed"]:
                     failures_by_strategy[name][sample.id] = score.metadata["failure_cause"]

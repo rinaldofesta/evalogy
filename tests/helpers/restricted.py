@@ -15,7 +15,7 @@ from tessera.evals.dataset import ProbeMeta, blueprint_to_dataset
 from tessera.evals.scoring import score_attempt
 from tessera.evals.task import _prompt_for
 from tessera.models import Blueprint
-from tessera.ontology.strategies import STRATEGIES, question_evidence
+from tessera.ontology.strategies import question_evidence, strategy_submission
 from tessera.store import RunStore
 
 ONTOLOGY = BOREA / "ontology"
@@ -54,22 +54,22 @@ def build_stored_run(tmp_path, home, agent="intermittent", seed=None, handwritte
     if deriver_version is not None:
         suite.derivation.deriver_version = deriver_version
         suite_file.write_text(suite.model_dump_json(by_alias=True))
-    strategy = STRATEGIES["rule_follower" if agent in ("no_document", "intermittent") else agent]
+    strategy = "rule_follower" if agent in ("no_document", "intermittent") else agent
     manifest = artifacts["manifest"]
     samples = []
     for sample in blueprint_to_dataset(suite):
         meta = ProbeMeta(**sample.metadata)
-        value = strategy(question_evidence(sample.input, records, documents))
+        submission = strategy_submission(strategy, question_evidence(sample.input, records, documents))
         for epoch in (1, 2):
-            answer = "cannot determine" if value is None else str(value)
+            answer = submission
             if agent == "intermittent" and sample.id == PAYMENT and epoch == 1:
-                answer = "30"
-            score = score_attempt(messages=messages, completion="ANSWER: " + answer, meta=meta, manifest=manifest)
+                answer = "ANSWER: 30"
+            score = score_attempt(messages=messages, completion=answer, meta=meta, manifest=manifest)
             if old_causes:
                 score.metadata.pop("failure_cause", None)
             samples.append(EvalSample(
                 id=sample.id, input=sample.input, target=sample.target, epoch=epoch, metadata=sample.metadata,
-                output=ModelOutput.from_content("scripted", "ANSWER: " + answer), messages=messages,
+                output=ModelOutput.from_content("scripted", answer), messages=messages,
                 scores={"deterministic_reliability_scorer": score},
             ))
     path = tmp_path / "scripted.eval"

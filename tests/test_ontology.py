@@ -355,3 +355,21 @@ def test_same_scope_adjacent_overlapping_and_gap(borea, start, end, on_july_firs
     else:
         rule = applicable_precedence_rule(load_ontology(borea), "engagement_day_rate_eur", date(2026, 7, 1))
         assert rule[0] == on_july_first
+
+
+@pytest.mark.parametrize(("field", "value", "reason"), [
+    ("role", "outsider", "undeclared role"),
+    ("role", "partner", "second permission"),
+    ("except_properties", ["bad"], "undeclared property"),
+    ("except_properties", [], "at least 1"),
+    ("except_properties", ["client_id"], "key or naming property"),
+    ("except_properties", ["client_name"], "key or naming property"),
+])
+def test_permission_validation_locates_the_declaration(field, value, reason):
+    ontology = load_ontology(DATED_BOREA / "ontology").model_dump(mode="json")
+    ontology["governance"]["permissions"]["P2"][field] = value
+    from tessera.ontology.structure import Ontology
+
+    with pytest.raises(ValueError) as error:
+        Ontology.model_validate(ontology)
+    assert all(word in str(error.value) for word in ("permissions", "P2", field, reason))

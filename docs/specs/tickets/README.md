@@ -16,7 +16,7 @@ Spec: [`../2026-11-20-ontology-derived-suites.md`](../2026-11-20-ontology-derive
 | 09 | [Precedence rules and conflicts](09-precedence-rules-and-conflicts.md) | 06 | done |
 | 10 | [Restricted suite and the comparison of suites](10-restricted-suite-and-the-comparison-of-suites.md) | 07 | done |
 | 11 | [Existence periods, validity and the stale ontology](11-existence-periods-validity-and-the-stale-ontology.md) | 09, 10 | done |
-| 12 | [Permissions](12-permissions.md) | 07 | ready-for-agent |
+| 12 | [Permissions](12-permissions.md) | 07 | done |
 | 13 | [Functions](13-functions.md) | 08 | ready-for-agent |
 | 14 | [Actions](14-actions.md) | 07, 12 | ready-for-agent |
 | 15 | [Messages source and noise levels](15-messages-source-and-noise-levels.md) | 06 | ready-for-agent |
@@ -37,5 +37,5 @@ Spec: [`../2026-11-20-ontology-derived-suites.md`](../2026-11-20-ontology-derive
 | 30 | [The reduction command verifies each attempt](30-the-reduction-command-verifies-each-attempt.md) | 10 | done |
 | 31 | [Controls that can be read without the tool](31-controls-that-can-be-read-without-the-tool.md) | 10 | done |
 | 32 | [Coverage inventory and strategy baselines](32-coverage-inventory-and-strategy-baselines.md) | 28 | done |
-| 33 | [Seeded organisations leave some values absent](33-seeded-organisations-leave-some-values-absent.md) | 08 | needs-owner |
+| 33 | [Seeded organisations leave some values absent](33-seeded-organisations-leave-some-values-absent.md) | 08 | ready-for-agent |
 | 34 | [Value history inside a source](34-value-history-inside-a-source.md) | 11 | ready-for-agent |

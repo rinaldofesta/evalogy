@@ -21,6 +21,7 @@ class ProbeMeta(BaseModel, frozen=True):
     expected_answer: str | None
     expected_sources: list[str]
     distractor_values: list[str] = []
+    family: str | None = Field(None, exclude_if=lambda value: value is None)
     derived: bool = Field(False, exclude_if=lambda value: not value)
     answer_contract: AnswerContract | None = Field(None, exclude_if=lambda value: value is None)
 
@@ -57,6 +58,7 @@ def blueprint_to_dataset(blueprint: Blueprint) -> MemoryDataset:
             expected_answer=probe.expected_answer,
             expected_sources=list(probe.expected_sources),
             distractor_values=_distractor_values(blueprint, probe),
+            family=probe.family if blueprint.derivation else None,
             derived=blueprint.derivation is not None,
             answer_contract=probe.answer_contract,
         )

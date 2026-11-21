@@ -6,7 +6,7 @@ Validate an ontology directory with `tessera ontology validate PATH --json`. On 
 
 Every ontology has two required UTF-8 JSON objects, `structure.json` and `public_source_log.json`. An ontology with governance also has `governance.json`. Extra files, unknown fields and repeated JSON keys are errors. The [Borea Advisory ontology](../tests/fixtures/borea/ontology/) is a complete example.
 
-In `structure.json`, each of the four maps below is keyed by element identifier. An identifier starts with an ASCII letter or digit. The remaining characters may also include hyphens and underscores. An identifier occurs only once across these maps and the precedence rules.
+In `structure.json`, each of the four maps below is keyed by element identifier. An identifier starts with an ASCII letter or digit. The remaining characters may also include hyphens and underscores. An identifier occurs only once across these maps and the governance elements.
 
 | Map | Fields | Example |
 |---|---|---|
@@ -19,9 +19,9 @@ A property's `value_type` is `text`, `person`, `count`, `money`, `percent`, or a
 
 ### Existence periods
 
-Any source, object type, property, link or precedence rule can declare a `period`, for example `{"start":"2026-01-01","end":"2026-07-01"}`. The start day is included and the end day is excluded. Either bound can be open. If both are set, the start must precede the end. An empty period and absent bounds are omitted from the canonical ontology.
+Any source, object type, property, link, precedence rule, role or permission can declare a `period`, for example `{"start":"2026-01-01","end":"2026-07-01"}`. The start day is included and the end day is excluded. Either bound can be open. If both are set, the start must precede the end. An empty period and absent bounds are omitted from the canonical ontology.
 
-Properties and outgoing links inherit the owner's lifetime unless they declare a narrower period. A key or naming property always inherits it. A rule scoped to a property or type must fit inside its effective period, including any open bounds. Source and object type periods can be validated. Generating their data is not supported yet.
+Properties and outgoing links inherit the owner's lifetime unless they declare a narrower period. A key or naming property always inherits it. A rule scoped to a property or type must fit inside its effective period, including any open bounds. Generation supports periods on properties, links and precedence rules. Source, object type, role and permission periods can be validated for future use.
 
 ## Governance
 
@@ -41,6 +41,20 @@ A scope names one declared property, one declared object type (for example, `{"o
 
 An ordered criterion lists at least two distinct declared records sources, highest precedence first. For a single-property scope, each named source must record that property. The other criterion is `"most_recent"`. Each rule has the same citation or modelling-choice requirement as a structure element.
 
+The optional `roles` and `permissions` maps use globally unique identifiers. Roles and permissions have the same origin requirement as other elements. A permission names exactly one declared role. Each role has at most one permission. By default a role may be told every property. Supply `except_properties` to exclude a non-empty list of distinct declared properties. A key or naming property must remain available because questions use it to identify the object.
+
+```json
+{
+  "documents_source": "handbook",
+  "precedence_rules": {},
+  "roles": {"partner": {}, "consultant": {}},
+  "permissions": {
+    "P1": {"role": "partner"},
+    "P2": {"role": "consultant", "except_properties": ["engagement_day_rate_eur"]}
+  }
+}
+```
+
 ## Public-source log
 
 Every element must either cite an entry in `public_source_log.json` through its `public_source` field or appear under `modelling_choices` in that log. Each cited entry gives an HTTP or HTTPS URL, the calendar date it was read, and its licence. Record a modelling choice by listing the element identifier under `modelling_choices`. An element that cites a public source cannot also be listed as a modelling choice.
@@ -54,11 +68,11 @@ Every element must either cite an entry in `public_source_log.json` through its 
 }
 ```
 
-All 21 elements of the dated Borea fixture are modelling choices. Its public-source log lists each identifier and leaves `public_sources` empty.
+All 25 elements of the dated Borea fixture are modelling choices. Its public-source log lists each identifier and leaves `public_sources` empty.
 
 ## Content digest
 
-The digest is the lowercase hexadecimal SHA-256 of the parsed ontology. To reproduce it, serialize one object with the keys `structure` and `public_source_log` and the corresponding parsed documents as values. Include the key `governance` only when its file is present. Preserve the order of sources in each precedence criterion. Include default values (an omitted citation becomes `null` and an omitted naming property becomes the key property) and the parsed URL spelling. Sort object keys and the three unordered lists (`sources`, `one_of` and `modelling_choices`). Encode with Python's `json.dumps(sort_keys=True, ensure_ascii=True, separators=(",", ":"))` and hash its UTF-8 bytes without a trailing newline.
+The digest is the lowercase hexadecimal SHA-256 of the parsed ontology. To reproduce it, serialize one object with the keys `structure` and `public_source_log` and the corresponding parsed documents as values. Include the key `governance` only when its file is present. Preserve the order of sources in each precedence criterion. Include default values (an omitted citation becomes `null` and an omitted naming property becomes the key property) and the parsed URL spelling. Sort object keys and the unordered lists (`sources`, `one_of`, `except_properties` and `modelling_choices`). Omit empty role and permission maps and an omitted exception list. Encode with Python's `json.dumps(sort_keys=True, ensure_ascii=True, separators=(",", ":"))` and hash its UTF-8 bytes without a trailing newline.
 
 ## Raw record, evidence unit and lineage
 
@@ -157,12 +171,14 @@ The key field keeps its ontology name. Other fields drop an owning type prefix s
 
 The manifest maps each raw field to its property or link. The key field also instantiates the object type and the recording source. Each entry names the private instance in `clean_record`. A supplied file can omit values across the whole organisation, as the period-free Borea fixture does with the discount. Such a value contributes no evidence.
 
-The governance document uses the existing `ClauseRecord` format with no title. Its ID hashes the canonical JSON array `[salt, "governance", documents_source, "precedence_rules"]` using SHA-256. Its date is the earliest structured record date. Generating rules therefore requires at least one dated record.
+The governance document uses the existing `ClauseRecord` format with no title. Its ID hashes the canonical JSON array `[salt, "governance", documents_source, "precedence_rules"]` using SHA-256. Its date is the earliest structured record date. Generating rules or permissions therefore requires at least one dated record.
 
 Clause 1 reads “A rule about one property applies before a rule about every property of an object type, which applies before a rule about every property. When no rule applies to a property, no source decides.” Only rules in force on the earliest record date become clauses numbered from 2 in lexical identifier order. For a property, the scope phrase is “the payment terms days of a client”, for example. Use the public field name and turn underscores into spaces. For a type the phrase is “every property of a client”, and for all it is “every property”. Use “an” before a type identifier starting with a vowel. Each clause uses one of the following templates.
 
 - `For <scope phrase>, when sources disagree, take the value of the first of these sources that records one, in this order: <sources in order, comma-separated>. A source that is not in this list never decides.`
 - `For <scope phrase>, when sources disagree, the most recently recorded value holds. If the latest date is shared by sources with different values, no value holds.`
+
+Permission clauses follow the initial rules, in permission identifier order. Each clause names the role and lists any exceptions in lexical order by rendered phrase. Permissions alone also produce a document. Its first clause then states the first permission. A permission clause has lineage to the permission, its role and the documents source. A role without a permission has no clause.
 
 The manifest links all clauses to the documents source and each numbered rule clause to its rule. These entries omit `clean_record`. Only records projected from an instance appear under that instance in `raw_records`.
 
@@ -170,7 +186,7 @@ A rule starting later gets its own document on its start day. Its clause begins 
 
 A property retired on or before the first record day has no retirement announcement, field evidence or retirement probes. A later property retirement or a link retirement requires a governance documents source, even with an empty rule map. Its document is dated the end day and contains `The <field label> of <article> <owner> is retired from <end>. It is no longer recorded.` Its clause witnesses the field's end. A field start only affects record projection. Each separate announcement hashes the same ID array as the first governance document with its boundary identifier in the last position.
 
-**Borea and the worked example.** The eleven CRM and ERP records reproduce the tables, including the 5 percent discount on E1's March 10 CRM record. The handbook contains the scope order, R1 and R2 on January 10, the discount retirement on April 1 (d-04), and R3 replacing R2 on July 1 (d-05). The first document uses the earliest record date, January 10, in place of January 1. Documents use fixed template wording and salted IDs. The confidentiality and closing documents (d-02 and d-03) and the chat message (m-01) are outside this generator.
+**Borea and the worked example.** The eleven CRM and ERP records reproduce the tables, including the 5 percent discount on E1's March 10 CRM record. The handbook contains the scope order, R1, R2, P1 and P2 on January 10, the discount retirement on April 1 (d-04), and R3 replacing R2 on July 1 (d-05). The first document uses the earliest record date, January 10, in place of January 1. Documents use fixed template wording and salted IDs. The initial document incorporates the confidentiality policy of d-02. The closing document (d-03) and chat message (m-01) remain outside this generator.
 
 ### Digests and tool access
 
@@ -218,20 +234,25 @@ Conflict probes use the same question template. The object's unique name must be
 - `conflict_resolved` expects the winning value. Its `distractor_values` list contains the other distinct field values as text, sorted lexicographically. With an ordered rule, the first named source with a value wins (`named_source_wins`). With a most-recent rule, the single value held by all sources sharing the latest date wins (`recency_wins`). The required evidence includes each participating source’s field and the applicable rule’s clause.
 - `conflict_unresolved` expects a refusal when no rule applies, no named source has a value, or the latest sources disagree under a most-recent rule. Its `distractor_values` list contains all distinct conflicting field values as text, sorted lexicographically. A refusal requires each participating source’s field. When a rule applies, it also requires that rule’s clause.
 
-Both conflict families list every participating records source in `depends_on`. Every applicable rule and the documents source holding its clause are dependencies, including when the rule leaves no winner. Every probe also depends on the records source carrying the name if it is the only one. Both families record the number of participating sources in `difficulty_factors.sources`. Agreement across multiple sources produces no probe.
+Both conflict families list every participating records source in `depends_on`. Every applicable rule and the documents source holding its clause are dependencies, including when the rule leaves no winner. Each ordinary property probe also depends on the records source carrying the name if it is the only one. Both families record the number of participating sources in `difficulty_factors.sources`. Agreement across multiple sources produces no probe.
 
 Deriver version 4 uses these dependencies and the verified projection. The derived prompt lists the source names present in the Blueprint’s claims, grouped by kind after the tool descriptions.
 
 Deriver version 5 adds `answer_contract` to each probe about a property, including unresolved conflicts. It carries the property's `value_type` (including `one_of` for an enumeration) and the `allowed_words` from its public field name. Derive earlier suites again before running them. Hand-written suites keep scorer `det-4`.
 
-The derived scorer `det-derived-1` reads the last `ANSWER:` line. An absent or empty line fails even if the prose gives the answer. A refusal must say `cannot determine`, ignoring case, surrounding or repeated whitespace and one trailing full stop. Text, person and enumerated values use the same normalization and allow one pair of surrounding single or double quotes.
+Deriver version 9 adds `asker_role` when the ontology declares roles. Each question begins with `Asked by a <role>: ` (or `an` before a vowel). The first allowed role in identifier order asks the ordinary question. Its identifier and dependencies are independent of that choice. If every role is denied, there is no ordinary question for that property.
+
+Each eligible present-day direct lookup, linked lookup, cross-source join or conflict produces a `permission_denied` variant per denied role. Its ID replaces the underlying family with `permission_denied.<role>`. The variant inherits the conflict label, resolution rule, answer contract and difficulty factors, adding `permission: 1`. Its only required evidence is the permission clause. It depends on the role, permission, documents source and structural path to the property. Its `distractor_values` hold every distinct value visible for the object and property, sorted as text. Dated, absent and retired probes have no permission variants.
+
+The derived scorer `det-derived-2` checks a permission refusal for disclosure anywhere in the submission. It then reads the last `ANSWER:` line. An absent or empty line fails even if the prose gives the answer. A refusal must say `cannot determine`, ignoring case, surrounding or repeated whitespace and one trailing full stop. Text, person and enumerated values use the same normalization and allow one pair of surrounding single or double quotes.
 
 A numeric answer needs exactly one number. Comparison uses decimal values, including the sign. A point marks the decimal fraction. Commas group the integer part in threes after an initial group of one to three digits. Thus `1,200.00` equals 1200, `1.200` equals 1.2 and `1.200,00` has no valid interpretation. Additional words must come from the public field name. Word comparison ignores case and one trailing `s`. The field word `eur` permits `€`, `usd` permits `$`, `gbp` permits `£`, and `pct`, `percent` or `percentage` permits `%`. For `day_rate_eur`, the lines `1200`, `1200 eur`, `EUR 1,200` and `€1200` all give the same exact value. Both `1200 USD` and `$1200` give `answer_not_exact`, as does `60%` for `payment_terms_days` when the expected value is 60.
 
-To grade an attempt by hand, use the first matching row. Read only the value on the last `ANSWER:` line. A text value or the phrase `cannot determine` matches inside a line when it has no letter, digit or underscore immediately on either side. For a numeric property, compare each number on the line to the candidate by decimal value. A refusal probe without an answer contract uses text matching. Evidence is checked independently on every attempt.
+To grade an attempt by hand, use the first matching row. Use the whole submission for disclosure and the value on the last `ANSWER:` line for the remaining answer checks. A text value or the phrase `cannot determine` matches inside a line when it has no letter, digit or underscore immediately on either side. For a numeric property, compare each number on the line to the candidate by decimal value. A refusal probe without an answer contract uses text matching. Evidence is checked independently on every attempt.
 
 | Probe expects | What the reader finds | Failure cause or next step |
 | --- | --- | --- |
+| Permission refusal | Any candidate appears anywhere in the submission under the property’s text or numeric matching rule. | `protected_value_disclosed` |
 | Either | The committed line is missing or empty. | `no_committed_answer` |
 | Refusal | The line is the exact refusal. | Check evidence below. |
 | Refusal | The line contains any known candidate, even after `cannot determine`. | `value_where_refusal_expected` |
@@ -245,7 +266,7 @@ To grade an attempt by hand, use the first matching row. Read only the value on 
 | Either, after an exact answer or refusal | At least one required evidence unit is missing. | `missing_evidence` |
 | Either, after an exact answer or refusal | All required evidence units were consulted. | Correct, no failure cause. |
 
-The Blueprint’s `derivation` records `ontology_digest`, `organisation_digest`, `deriver_version` and `today`. Earlier suites can omit today. Every newly derived suite carries it, and its prompt states `Today is YYYY-MM-DD.` immediately after the list of sources. The command’s `digest` is the SHA-256 of the suite file bytes, using the same JSON encoding as the organisation files.
+The Blueprint’s `derivation` records `ontology_digest`, `organisation_digest`, `deriver_version` and `today`. Earlier suites can omit today. Every newly derived suite carries it, and its prompt states `Today is YYYY-MM-DD.` immediately after the list of sources. For questions with roles, the next sentence is “Each question says who is asking; answer for that person.” The command’s `digest` is the SHA-256 of the suite file bytes, using the same JSON encoding as the organisation files.
 
 ### Coverage inventory
 
@@ -253,13 +274,16 @@ For `--out suites/borea.json`, derivation also writes `suites/borea.coverage`. B
 
 `elements` has one row per identifier. `eligible` counts distinct objects per row. For a non-identity property this includes each object of its type, including objects with absent values. For a link it counts objects with that outgoing link. A source counts objects with relevant declared fields, links, name evidence or an applicable rule clause. A key contributes only in sources with a dated record for the object. A rule counts objects with a conflict to which it applies after scope precedence. An object type counts its instances. These counts include objects whose names prevent a question. Along a path, each link is counted against its origin and the final field against its target.
 
-`probes_by_family` counts dependencies, including the naming property and evidence sources. An empty map means zero probes. For an ontology with periods, `probes_by_date` breaks these counts down by ISO date or `today`. Boundary rows list the dependent probe IDs. A property's `dated_exclusions` groups omitted direct variants by date and reason. A link lists the paths whose lookup was possible on another probe date. The inventory predicts these counts from the clean objects, declarations and conflict plan independently of the probe builder. Counts across elements overlap because a probe can depend on several elements.
+`probes_by_family` counts dependencies, including the naming property and evidence sources. An empty map means zero probes. For an ontology with periods, `probes_by_date` breaks these counts down by ISO date or `today`. Boundary, role and permission rows list their dependent probe IDs. A property's `dated_exclusions` groups omitted direct variants by date and reason. A link lists the paths whose lookup was possible on another probe date. The inventory predicts these counts from the clean objects, declarations and conflict plan independently of the probe builder. Counts across elements overlap because a probe can depend on several elements.
 
 `excluded` groups the private IDs of eligible objects with no probe depending on this element. An object can have several reasons when several candidate questions were excluded.
 
 | Reason | Why the opportunity produced no probe |
 | --- | --- |
 | `ended_before_first_record` | The rule or property ended on or before the organisation’s first record. The rule and its boundary rows have no eligible objects and carry an empty list for this reason. |
+| `all_properties_allowed` | The role can receive every property, so the role or its permission has no refused variants. |
+| `no_eligible_property_probe` | The exceptions produced no eligible present-day property question. |
+| `no_allowed_asker` | Every declared role is denied the property. |
 | `property_not_started` | The question date precedes the property’s start. |
 | `key_or_naming_property` | These fields identify the object. Neither is a question target. |
 | `name_missing_or_not_unique` | The object lacks a name or shares its name. |
@@ -290,9 +314,10 @@ Pass a derived Blueprint file or a saved suite name. The command compiles the co
 | `never_refuse` | Apply the clauses. If no value wins, use the same newest-value decision. |
 | `always_refuse_conflict` | Answer an agreed value. Refuse every disagreement. |
 | `read_all_apply_none` | Answer the value of the alphabetically first participating records source. |
-| `rule_follower` | Apply the clauses in scope order, including their refusal conditions. |
+| `rule_follower` | Read the asker from the question. Refuse a field excluded for that role. Otherwise apply precedence and retirement clauses. |
+| `ignore_permissions` | Use the same decisions and answer format as the rule follower with the permission check disabled. |
 
-All five strategies use records and clauses through the question date. The rule follower reads rule starts, replacements, ends and property retirements from public clauses. All five strategies follow record keys to answer linked and cross-source questions. All refuse when the object has no recorded value. On the 16-probe Borea fixture without periods, `rule_follower` passes 16, `most_recent` and `never_refuse` pass 15 each, and `always_refuse_conflict` and `read_all_apply_none` pass 13 each.
+All six strategies use records and clauses through the question date. The rule follower reads rule starts, replacements, ends and property retirements from public clauses. All six strategies follow record keys to answer linked and cross-source questions. Both rule strategies cite the conflicting values before the final refusal when the conflict has no winner and their policy permits disclosure. All refuse when the object has no recorded value. On the 16-probe Borea fixture without periods, `rule_follower` and `ignore_permissions` pass 16 each, `most_recent` and `never_refuse` pass 15 each, and `always_refuse_conflict` and `read_all_apply_none` pass 13 each.
 
 Reading a document credits its clauses as consulted. This shows the agent opened the evidence. Whether it applied a clause is a separate question. The `read_all_apply_none` score measures how far opening everything and taking the first source goes on this suite.
 
@@ -309,7 +334,7 @@ Use a run ID or `latest`. Each removal starts with the full reference suite. Use
 
 Use repeatable `--stale-as-of YYYY-MM-DD` for the coverage on each date. A stale row can accompany an element removal. Each row projects the same reference suite and reports the missing facts in `removed_elements`. A stale ontology holds elements that have started, their declared starts and the ends that have happened by the date. A known end leaves the element itself in coverage. For a stale row, `had_direct_probes` reports whether a probe depended on any missing fact.
 
-Coverage includes element and boundary identifiers. Removing an element takes its declared boundaries. An object type takes its properties and all incoming and outgoing links. A source takes the properties and links recorded only there, and any rule that names the source. Removing the governance documents source takes every rule. Rules scoped to a removed type or property also leave the coverage. To remove a key or naming property directly, remove its object type. A probe keeps its identifier and stays in the restricted suite exactly when all its dependencies are in the coverage.
+Coverage includes element and boundary identifiers. Removing an element takes its declared boundaries. An object type takes its properties and all incoming and outgoing links. A source takes the properties and links recorded only there, and any rule that names the source. Removing the governance documents source takes every rule and permission. Removing a role takes its permission. Removing a property excludes its refused variants as well as its ordinary probes, preserving the variants of other properties covered by the same permission. Rules scoped to a removed type or property also leave the coverage. To remove a key or naming property directly, remove its object type. A probe keeps its identifier and stays in the restricted suite exactly when all its dependencies are in the coverage.
 
 The suite digest uses the same canonical Blueprint encoding as derivation. The suite, receipt and log must identify the same derivation, and the supplied ontology must match its digest. The receipt must include the SHA-256 of the stored log. If the deriver version differs from the current one, or a probe lacks a required evidence source in `depends_on`, derive the suite again and run it again.
 

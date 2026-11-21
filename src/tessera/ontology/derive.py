@@ -38,18 +38,25 @@ from .inventory import (
     JOIN_ACROSS_SOURCES,
     LOOKUP_NO_LINK,
     LOOKUP_OVER_LINKS,
+    PERMISSION_DENIED,
+    PERMISSION_FAMILIES,
     RETIRED_PROPERTY,
     Inventory,
     coverage_inventory,
 )
 from .structure import Ontology, in_force_on
 
-DERIVER_VERSION = "8"
+DERIVER_VERSION = "9"
 
 
 class OrganisationDigests(Artifact):
     ontology: str
     digests: dict[str, str]
+
+
+def _asked_by(role: str, question: str) -> str:
+    article = "an" if role[0].lower() in "aeiou" else "a"
+    return f"Asked by {article} {role}: {question}"
 
 
 def _dependencies_with_sources(probe: Probe, sources: dict[str, str | None]) -> list[str]:
@@ -326,7 +333,28 @@ def _probes_on(ontology: Ontology, clean: CleanInstances, as_of: date | None, ta
                 if as_of is not None:
                     probe.as_of = as_of.isoformat()
                     probe.probe_id += "." + probe.as_of
-                probes.append(probe)
+                governance = ontology.governance
+                if governance is None or not governance.roles:
+                    probes.append(probe)
+                    continue
+                denied = governance.denied_roles(prop)
+                allowed = governance.roles.keys() - denied.keys()
+                if allowed:
+                    probe.asker_role = min(allowed)
+                    probe.question = _asked_by(probe.asker_role, question)
+                    probes.append(probe)
+                if as_of is None and probe.family in PERMISSION_FAMILIES:
+                    for role, permission in sorted(denied.items()):
+                        units = [clauses[permission]]
+                        probes.append(Probe(
+                            probe_id=f"{PERMISSION_DENIED}.{role}.{prefix}.{prop}", family=PERMISSION_DENIED,
+                            question=_asked_by(role, question), asker_role=role, expected_behavior=ExpectedBehavior.refuse,
+                            expected_sources=units, references=units, answer_contract=probe.answer_contract,
+                            distractor_values=sorted({str(c.value) for c in fields.values()}),
+                            conflict_type=probe.conflict_type, resolution_rule=probe.resolution_rule,
+                            depends_on=[*path_deps, prop, role, permission, governance.documents_source],
+                            difficulty_factors={**(probe.difficulty_factors or {}), "permission": 1},
+                        ))
     return probes, skipped
 
 

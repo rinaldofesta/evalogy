@@ -31,7 +31,7 @@ def test_reference_matches_stored_report(stored_run):
     run, _, _ = stored_run()
     stored = success("report", run.id)
     overall = stored["report"]["overall"]
-    assert stored["receipt"]["protocol"]["scorer_version"] == "det-derived-1"
+    assert stored["receipt"]["protocol"]["scorer_version"] == "det-derived-2"
     current = stored["report"]
     legacy = {**current, "header": {**current["header"], "model": "another-model", "scorer_version": "det-4"}}
     comparison = compare_reports(legacy, current, intervention="model")
@@ -433,3 +433,15 @@ def test_stale_borea_and_element_rows_share_one_reference_run(stored_run):
     assert set(may["removed_elements"]) == {"R3", "R3@start", "R2@end"}
     assert set(march["removed_elements"]) == set(may["removed_elements"]) | {"engagement_discount_pct@end"}
     assert report["overlap"]["distinct_failed_attempts"] == 8
+
+
+def test_replay_attributes_disclosure_to_permissions(stored_run):
+    run, _, _ = stored_run("ignore_permissions", fixture=DATED_BOREA)
+    result = reduce_cli(run.id, "--remove", "P2", "--remove", "consultant", "--remove", "R3",
+                        "--control-draws", 5, "--control-seed", 1, ontology=DATED_BOREA / "ontology")
+    assert result.exit_code == 0, result.output
+    permission, role, rule = json.loads(result.stdout)["removals"]
+    for row in (permission, role):
+        assert row["detections_lost"] == {"attempts": 4, "failed_attempts": 4, "probes": 2, "failed_probes": 2,
+                                          "by_cause": {"protected_value_disclosed": 4}}
+    assert rule["detections_lost"]["failed_attempts"] == 0

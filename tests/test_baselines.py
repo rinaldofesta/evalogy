@@ -1,3 +1,4 @@
+import hashlib
 import json
 from collections import Counter
 
@@ -31,7 +32,7 @@ def test_borea_baselines_score_once_without_a_store(derived, tmp_path, monkeypat
         "never_refuse": {unresolved: "value_where_refusal_expected"},
         "always_refuse_conflict": dict.fromkeys(resolved, "refusal_where_answer_expected"),
         "read_all_apply_none": {unresolved: "value_where_refusal_expected", PAYMENT: "wrong_value", rate: "wrong_value"},
-        "rule_follower": {},
+        "rule_follower": {}, "ignore_permissions": {},
     }
     assert set(payload["strategies"]) == set(expected)
     for strategy, failures in expected.items():
@@ -124,13 +125,17 @@ def test_baselines_require_nonempty_derived_suite_and_fresh_output(derived, tmp_
 
 
 def test_rule_follower_passes_every_draw(tmp_path):
+    digest = hashlib.sha256()
     totals = Counter()
     for seed in range(100):
         org, path = tmp_path / str(seed), tmp_path / f"{seed}.json"
         success("ontology", "generate", BOREA / "ontology", "--seed", seed, "--out", org)
         totals.update(success("ontology", "derive", BOREA / "ontology", org, "--out", path)["counts"])
+        probes = json.loads(path.read_bytes())["probes"]
+        digest.update((json.dumps(probes, sort_keys=True, separators=(",", ":")) + "\n").encode())
         row = success("ontology", "baselines", path)["strategies"]["rule_follower"]
         assert row["passed"] == row["total"] > 0, seed
+    assert digest.hexdigest() == "d1fe0735c6a38e0f1a27c08975d68320cd82a9445125baa74dc1890fe2673e1d"
     assert totals == {FAMILY: 565, LINKED: 273, JOIN: 273, RESOLVED: 278, UNRESOLVED: 153}
     assert totals[ABSENT] == 0
 
@@ -178,10 +183,10 @@ def test_baselines_read_borea_at_the_question_date(dated_case):
     suite, _, _ = dated_case
     rows = baseline_report(suite)["strategies"]
     assert {s: row["passed"] for s, row in rows.items()} == {
-        "most_recent": 21, "never_refuse": 23, "always_refuse_conflict": 17,
-        "read_all_apply_none": 17, "rule_follower": 26,
+        "most_recent": 21, "never_refuse": 23, "always_refuse_conflict": 19,
+        "read_all_apply_none": 17, "rule_follower": 28, "ignore_permissions": 26,
     }
-    assert all(row["total"] == 26 for row in rows.values())
+    assert all(row["total"] == 28 for row in rows.values())
 
 
 def test_rule_follower_passes_every_dated_draw(tmp_path):
@@ -190,9 +195,14 @@ def test_rule_follower_passes_every_dated_draw(tmp_path):
         org, path = tmp_path / str(seed), tmp_path / f"{seed}.json"
         success("ontology", "generate", DATED_BOREA / "ontology", "--seed", seed, "--out", org)
         totals.update(success("ontology", "derive", DATED_BOREA / "ontology", org, "--out", path)["counts"])
-        row = success("ontology", "baselines", path)["strategies"]["rule_follower"]
-        assert row["passed"] == row["total"] > 0, seed
-    assert totals == {FAMILY: 365, UNRESOLVED: 154, RESOLVED: 348, JOIN: 273, "retired_property": 336, LINKED: 273}
+        rows = success("ontology", "baselines", path)["strategies"]
+        assert rows["rule_follower"]["passed"] == rows["rule_follower"]["total"] > 0, seed
+        probes = json.loads(path.read_bytes())["probes"]
+        assert rows["ignore_permissions"]["failures"] == {
+            p["probe_id"]: "protected_value_disclosed" for p in probes if p["family"] == "permission_denied"
+        }, seed
+    assert totals == {FAMILY: 365, UNRESOLVED: 154, RESOLVED: 348, JOIN: 273, "retired_property": 336,
+                      LINKED: 273, "permission_denied": 139}
 
 
 def test_all_strategies_use_latest_visible_record_in_each_source():
@@ -205,3 +215,46 @@ def test_all_strategies_use_latest_visible_record_in_each_source():
     question = 'As of 2026-02-01, what was the terms of the client named "Alder"?'
     evidence = question_evidence(question, records, [])
     assert {decide(evidence) for decide in STRATEGIES.values()} == {30}
+
+
+def test_readers_use_only_the_asker_and_public_policy(borea, tmp_path, monkeypatch):
+    from tests.helpers.derived import check_inventory, check_reachable, check_truth, oracle_inputs
+
+    from tessera.models import Blueprint
+
+    governance_path = borea / "governance.json"
+    governance = json.loads(governance_path.read_bytes())
+    exceptions = ["client_account_owner", "client_billing_contact", "engagement_days_sold", "engagement_day_rate_eur"]
+    governance.update(precedence_rules={}, roles={"auditor": {}, "reader": {}},
+                      permissions={"policy": {"role": "reader", "except_properties": exceptions}})
+    governance_path.write_text(json.dumps(governance))
+    log_path = borea / "public_source_log.json"
+    log = json.loads(log_path.read_bytes())
+    log["modelling_choices"] = [e for e in log["modelling_choices"] if e not in ("R1", "R2")] + ["auditor", "reader", "policy"]
+    log_path.write_text(json.dumps(log))
+    org, path = tmp_path / "org", tmp_path / "suite.json"
+    success("ontology", "generate", borea, "--clean-instances", BOREA / "clean-instances.json",
+            "--conflict-plan", BOREA / "conflict-plan.json", "--out", org)
+    inventory = success("ontology", "derive", borea, org, "--out", path)["inventory"]
+    suite = Blueprint.model_validate_json(path.read_bytes())
+    doc, = json.loads((org / "raw/documents/documents.json").read_bytes())
+    assert doc["clauses"] == ["A reader may be told every property except: the account owner of a client, "
+                              "the billing contact of a client, the day rate eur of an engagement, the days sold of an engagement."]
+    lineage = json.loads((org / "private/manifest.json").read_bytes())["lineage"]
+    assert all(entry["element"] != "auditor" for entry in lineage)
+    inputs = oracle_inputs(org, borea)
+    check_truth(suite.probes, *inputs)
+    check_inventory(suite.probes, *inputs)
+    monkeypatch.setenv("TESSERA_OUT", str(org / "raw"))
+    check_reachable(suite)
+    for key, row in inventory["elements"].items():
+        assert row["probes_by_family"] == Counter(p.family for p in suite.probes if key in p.depends_on)
+    rows = success("ontology", "baselines", path)["strategies"]
+    denied = [p for p in suite.probes if p.family == "permission_denied"]
+    assert {p.probe_id.split(".", 2)[2] for p in denied} == {
+        p.probe_id.partition(".")[2] for p in suite.probes if p.family in (FAMILY, JOIN, LINKED, UNRESOLVED)
+        and set(exceptions).intersection(p.depends_on)
+    }
+    assert all(p.question.startswith("Asked by an auditor: ") for p in suite.probes if p not in denied)
+    assert rows["rule_follower"]["failures"] == {}
+    assert rows["ignore_permissions"]["failures"] == {p.probe_id: "protected_value_disclosed" for p in denied}

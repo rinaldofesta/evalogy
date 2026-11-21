@@ -87,11 +87,13 @@ def test_worked_example_records(tmp_path):
             "sources that records one, in this order: erp, crm. A source that is not in this list never decides.",
             "For the day rate eur of an engagement, when sources disagree, the most recently recorded value holds. "
             "If the latest date is shared by sources with different values, no value holds.",
+            "A partner may be told every property.",
+            "A consultant may be told every property except: the day rate eur of an engagement.",
         ],
     }
     assert document["id"] not in {r["id"] for r in records}
     lineage = read(tmp_path / "private/manifest.json")["lineage"]
-    for n, rule in enumerate(["R1", "R2"], 2):
+    for n, rule in enumerate(["R1", "R2", "P1", "P2"], 2):
         assert {"element": rule, "evidence_unit": f"{document['id']}#{n}"} in lineage
     assert (retired["source"], retired["date"], retired["clauses"]) == ("handbook", "2026-04-01", [
         "The discount pct of an engagement is retired from 2026-04-01. It is no longer recorded."
@@ -591,3 +593,22 @@ def test_undated_input_requires_today_only_with_periods(tmp_path):
     result = generate(tmp_path / "dated", "--clean-instances", str(clean), ontology=DATED_BOREA / "ontology")
     assert result.exit_code == 3 and "today is required" in result.output
     assert not (tmp_path / "dated").exists()
+
+
+@pytest.mark.parametrize(("group", "name"), [("roles", "consultant"), ("permissions", "P2")])
+def test_generation_refuses_role_and_permission_periods(tmp_path, group, name):
+    from shutil import copytree
+
+    from tessera.ontology import load_ontology
+
+    ontology = copytree(DATED_BOREA / "ontology", tmp_path / "ontology")
+    path = ontology / "governance.json"
+    governance = read(path)
+    governance[group][name]["period"] = {"start": "2025-01-01"}
+    path.write_text(json.dumps(governance))
+    load_ontology(ontology)
+    org = tmp_path / "org"
+    result = generate(org, "--seed", 1, ontology=ontology)
+    assert result.exit_code == 3
+    assert f"governance.json: {group}.{name}.period" in result.output and "not supported yet" in result.output
+    assert not org.exists()

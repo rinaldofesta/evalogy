@@ -10,3 +10,4 @@
 - [ ] Two binding records with different values have no winner: the expected behaviour is a refusal.
 - [ ] The three derive checks and their mutations pass for this criterion.
 - [ ] The existing `authority_wins` label is used for the resolved probes.
+- [ ] A text value equal to the refusal phrase 'cannot determine' is rejected when clean instances and conflict plans are validated: the answer contract could not tell it from a refusal.

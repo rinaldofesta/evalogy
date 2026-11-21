@@ -641,6 +641,8 @@ export interface components {
             answer_contract?: components["schemas"]["AnswerContract"] | null;
             /** As Of */
             as_of?: string | null;
+            /** Asker Role */
+            asker_role?: string | null;
             conflict_type: components["schemas"]["ConflictType"];
             /** Depends On */
             depends_on?: string[] | null;
@@ -831,7 +833,7 @@ export interface components {
             /** Expected Sources */
             expected_sources: string[];
             /** Failure Cause */
-            failure_cause?: ("no_committed_answer" | "value_where_refusal_expected" | "refusal_where_answer_expected" | "answer_not_exact" | "wrong_value" | "missing_evidence") | null;
+            failure_cause?: ("protected_value_disclosed" | "no_committed_answer" | "value_where_refusal_expected" | "refusal_where_answer_expected" | "answer_not_exact" | "wrong_value" | "missing_evidence") | null;
             /** Missing */
             missing: string[];
             /** Passed */

@@ -20,9 +20,11 @@ from .structure import (
     ObjectType,
     ObjectTypeScope,
     Ontology,
+    Permission,
     PrecedenceRule,
     Property,
     PropertyScope,
+    Role,
     Scope,
     Source,
     Structure,
@@ -157,12 +159,13 @@ def _governance_documents(
             manifest.lineage.append(LineageEntry(evidence_unit=unit, element=element))
 
     rules = governance.precedence_rules
-    if rules:
+    if rules or governance.permissions:
         if first_day is None:
             raise ValueError("cannot date the governance document: organisation has no raw records")
         first = document("precedence_rules", first_day)
-        add_clause(first, "A rule about one property applies before a rule about every property of an object type, "
-                   "which applies before a rule about every property. When no rule applies to a property, no source decides.")
+        if rules:
+            add_clause(first, "A rule about one property applies before a rule about every property of an object type, "
+                       "which applies before a rule about every property. When no rule applies to a property, no source decides.")
         rules = {name: rule for name, rule in rules.items() if not ended_by(rule.period, first_day)}
         ends = {(rule.scope_id, rule.period.end): name for name, rule in rules.items() if rule.period and rule.period.end}
         starts = {(rule.scope_id, rule.period.start) for rule in rules.values() if rule.period and rule.period.start}
@@ -184,6 +187,13 @@ def _governance_documents(
             if end and (rule.scope_id, end) not in starts:
                 doc = document(f"{name}@end", end)
                 add_clause(doc, f"From {end}, the rule for {phrase} no longer applies.", f"{name}@end")
+        for name, permission in sorted(governance.permissions.items()):
+            clause = f"A {permission.role} may be told every property"
+            phrases = sorted("the " + _field_phrase(structure, structure.properties[prop].owner, prop)
+                             for prop in permission.except_properties)
+            if phrases:
+                clause += " except: " + ", ".join(phrases)
+            add_clause(first, clause + ".", name, permission.role)
     for name, owner, end in sorted(retirements):
         phrase = _field_phrase(structure, owner, name)
         doc = document(f"{name}@end", end)
@@ -192,9 +202,9 @@ def _governance_documents(
 
 
 def validate_generation_support(ontology: Ontology) -> None:
-    for location, _, element in ontology.structure.elements():
-        if isinstance(element, (Source, ObjectType)) and element.period is not None:
-            raise ValueError(f"structure.json: {location}.period: generation with a source or object type period is not supported yet")
+    for location, _, element in ontology.elements():
+        if isinstance(element, (Source, ObjectType, Role, Permission)) and element.period is not None:
+            raise ValueError(f"{location}.period: generation with this element's period is not supported yet")
 
 
 def project_organisation(

@@ -172,6 +172,8 @@ def _prompt_for(blueprint: Blueprint, scaffold: str) -> str:
         inventory = "The sources are: " + "; ".join(groups) + ". "
         if blueprint.derivation.today is not None:
             inventory += f"Today is {blueprint.derivation.today}. "
+        if any(probe.asker_role is not None for probe in blueprint.probes):
+            inventory += "Each question says who is asking; answer for that person. "
         return (_system_prompt(blueprint) + inventory + _SCAFFOLD_REFUSE_BASELINE
                 + "Cite the sources you used. " + _DERIVED_CONTRACT)
     try:

@@ -69,7 +69,7 @@ def test_real_borea_lookup(named_suite, tmp_path, read, answer, accurate):
         assert "nothing else on that line" in instruction
         assert "cannot or must not be answered" in instruction
         assert "exactly 'ANSWER: cannot determine'" in instruction
-    assert metadata["scorer_version"] == "det-derived-1"
+    assert metadata["scorer_version"] == "det-derived-2"
     for text in ["binding", "docs_get_file", "authoritative", "most recent", "payment terms", "day rate"]:
         assert not re.search(rf"\b{text}\b", prompt.lower())
     assert "list_documents" in prompt and "read_document" in prompt
@@ -128,7 +128,7 @@ def test_derived_options_refused_in_plan_and_task(named_suite, option, value, me
         args += ["--grader", "ollama/grader"]
     planned = success(*args, "--dry-run")
     assert not planned["ready"]
-    assert planned["scorer_version"] == "det-derived-1"
+    assert planned["scorer_version"] == "det-derived-2"
     assert message in planned["blockers"][0]["message"]
     assert cli(*args, "--json").exit_code == 3
     key = "judge" if option == "engine" else option
@@ -150,7 +150,7 @@ def test_old_derived_suite_needs_typed_answers_before_a_run(named_suite):
     named_suite.write_text(json.dumps(data))
     plan = success("run", "--suite", "borea", "--model", "ollama/test", "--dry-run")
     assert not plan["ready"] and "derive the suite again" in plan["blockers"][0]["message"]
-    assert plan["scorer_version"] == "det-derived-1"
+    assert plan["scorer_version"] == "det-derived-2"
     with pytest.raises(ValueError, match="derive the suite again"):
         tessera_probes(org="borea")
 
@@ -238,7 +238,7 @@ def test_cli_round_trip_keeps_identity_of_edited_suite(named_suite, tmp_path, mo
     args = ["run", "--suite", "borea", "--model", "ollama/test", "--k", "1"]
     plan = success(*args, "--dry-run")
     assert plan["ready"] and plan["suite"]["org"] == "borea"
-    assert plan["scorer_version"] == "det-derived-1"
+    assert plan["scorer_version"] == "det-derived-2"
     run = success(*args)
     record = RunStore(tmp_path / "home").get(run["id"])
     imported = success("import", run["paths"]["log"])

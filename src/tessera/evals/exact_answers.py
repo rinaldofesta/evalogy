@@ -70,7 +70,8 @@ def _allowed_units(words: list[str]) -> set[str]:
             | {_FIELD_SYMBOLS[word] for word in field_words if word in _FIELD_SYMBOLS})
 
 
-def _contains_candidate(line: str, candidates: list[str], contract: AnswerContract | None) -> bool:
+def contains_candidate(text: str, candidates: list[str], contract: AnswerContract | None) -> bool:
+    line = _fold(text)
     if contract and contract.value_type in _NUMERIC_TYPES:
         numbers, _ = _numeric_parts(line)
         return any(_number(candidate.casefold()) in numbers for candidate in candidates)
@@ -86,7 +87,7 @@ def answer_cause(final: str | None, expected: str | None, contract: AnswerContra
     if expected is None:
         if refused:
             return None
-        if candidates and _contains_candidate(line, candidates, contract):
+        if candidates and contains_candidate(line, candidates, contract):
             return "value_where_refusal_expected"
         if _contains_text(line, "cannot determine") or candidates:
             return "answer_not_exact"
