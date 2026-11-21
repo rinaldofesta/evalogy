@@ -2,6 +2,14 @@
 
 **What to build:** Precedence rules enter the ontology, the generator plants disagreements from a declared conflict plan and writes each rule as a document of numbered clauses, and the deriver produces resolved and unresolved conflict probes.
 
+**Decisions for this ticket.**
+- Governance lives in its own file of the ontology directory. A structure-only ontology has none.
+- Two criteria are built here: an ordered list of named sources, and most recent. Declared authority needs a new attribute on a raw record and is left to a follow-up ticket.
+- A property whose sources disagree is left out of the clean instance and given in the conflict plan with one value per source. A plan is read from a file, or drawn from the seed by a fixed, documented rule.
+- With the most-recent criterion, two records of the same date have no winner: the expected behaviour is a refusal.
+- A resolved conflict requires three pieces of evidence: the two fields and the clause that states the rule.
+- Two parts. Part A: governance model, conflict plan, documents silo type, generation. Part B: the two probe families with their checks.
+
 **Blocked by:** 06 (Derive lookup probes and run them through the normal path)
 
 **Status:** ready-for-agent
