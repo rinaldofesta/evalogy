@@ -215,6 +215,11 @@ def term_words(term: Term, structure: Structure, subject: str) -> str:
 def function_question(function: Function, structure: Structure, name: Value, as_of: date | None) -> str:
     owner = function.owner.replace("_", " ")
     subject = f"the {owner} named {json.dumps(str(name), ensure_ascii=False)}"
+    opening = f"As of {as_of}, what was" if as_of else "What is"
+    return f"{opening} {function_description(function, structure, subject)}?"
+
+
+def function_description(function: Function, structure: Structure, subject: str) -> str:
     words = [term_words(term, structure, subject) for term in function.terms()]
     expr = function.expression
     computation = words[0]
@@ -223,5 +228,4 @@ def function_question(function: Function, structure: Structure, name: Value, as_
             computation = f"the ratio of ({words[0]}) to ({words[1]}), rounded to six decimals with trailing zeros omitted"
         else:
             computation = f"the result of ({words[0]}) minus ({words[1]})"
-    opening = f"As of {as_of}, what was" if as_of else "What is"
-    return f"{opening} {computation}?"
+    return computation

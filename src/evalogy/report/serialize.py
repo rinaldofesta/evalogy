@@ -75,20 +75,8 @@ def report_to_dict(log) -> dict:
     probes_sorted = sorted(probes, key=lambda p: (order.get(p.conflict_type, 99), p.probe_id))
 
     return {
-        "header": {
-            "model": header.model,
-            "engine": header.engine,
-            "grader": header.grader,
-            "org": header.org,
-            "k": header.k,
-            "created": header.created,
-            "location": header.location,
-            "scorer_version": header.scorer_version,
-            "inspect_ai_version": header.inspect_ai_version,
-            "scaffold": header.scaffold,
-            "seed": header.seed,
-            "harness": header.harness,
-        },
+        "header": {k: v for k, v in vars(header).items()
+                   if v is not None or k not in ("condition", "blueprint_sha256", "rendered_ontology_sha256")},
         "overall": {
             "pass_k_rate": overall_pass_k_rate(probes),
             "mean_rate": overall_mean_rate(probes),

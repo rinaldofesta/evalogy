@@ -11,12 +11,12 @@
 
 **Blocked by:** 07 (Attempt contract: failure cause and the new scorer version); 09 (Precedence rules and conflicts)
 
-**Status:** ready-for-agent
+**Status:** done (local commit, not published)
 
-- [ ] The condition is a single field; a combination cannot be requested.
-- [ ] The three prompts are asserted on the text actually sent to the solver: same tools, same probes, no organisation's policy in the fragments.
-- [ ] The rendered ontology holds definitions only; a test fails if an instance, an expected answer, the conflict plan or a lineage entry appears in it.
-- [ ] The run records the condition, the digest of the rendered ontology, the hash of the prompt sent, the model, the declared quantisation and the server.
-- [ ] A prompt that does not fit the model's context window voids the run; nothing is truncated.
-- [ ] Runs under different conditions are refused by the comparability guard.
-- [ ] The Meridian prompt pins are unchanged.
+- [x] The condition is a single field; a combination cannot be requested.
+- [x] The three prompts are asserted on the text actually sent to the solver: same tools, same probes, no organisation's policy in the fragments.
+- [x] The rendered ontology holds definitions only; a test fails if an instance, an expected answer, the conflict plan or a lineage entry appears in it.
+- [x] The run records the condition, the digest of the rendered ontology, the hash of the prompt sent, the model, the declared quantisation and the server.
+- [x] A prompt that does not fit the model's context window voids the run; nothing is truncated.
+- [x] Runs under different conditions are refused by the comparability guard.
+- [x] The Meridian prompt pins are unchanged.

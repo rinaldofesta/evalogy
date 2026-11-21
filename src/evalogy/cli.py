@@ -186,6 +186,8 @@ def _print_plan(payload: dict) -> None:
     typer.echo(f"k: {request['k']}")
     typer.echo(f"scaffold: {request['scaffold']}")
     typer.echo(f"seed: {request['seed']}")
+    if request.get("condition"):
+        typer.echo(f"condition: {request['condition']}")
     typer.echo(f"scorer: {payload['scorer_version']}")
 
 
@@ -835,12 +837,19 @@ def run(
     grader: str | None = typer.Option(None, "--grader"),
     k: int = typer.Option(3, "--k"),
     scaffold: str = typer.Option("baseline", "--scaffold"),
+    condition: list[str] | None = typer.Option(None, "--condition", help="Derived suite condition: none (default), scaffold, or ontology."),
+    ontology: Path | None = typer.Option(None, "--ontology", metavar="DIR"),
+    quantisation: str | None = typer.Option(None, "--quantisation"),
+    server: str | None = typer.Option(None, "--server"),
+    context_window: int | None = typer.Option(None, "--context-window", metavar="TOKENS"),
     seed: int = typer.Option(0, "--seed"),
     min_pass_k: float | None = typer.Option(None, "--min-pass-k"),
     dry_run: bool = typer.Option(False, "--dry-run"),
     json_output: bool = typer.Option(False, "--json"),
 ) -> None:
     """Plan and execute a reliability evaluation."""
+    if condition and len(condition) > 1:
+        raise SpecError("choose exactly one condition")
     if min_pass_k is not None and not 0 <= min_pass_k <= 1:
         raise SpecError("--min-pass-k must be between 0 and 1")
     context = Context()
@@ -851,6 +860,11 @@ def run(
         "grader": grader,
         "k": k,
         "scaffold": scaffold,
+        "condition": condition[0] if condition else None,
+        "ontology": str(ontology) if ontology is not None else None,
+        "quantisation": quantisation,
+        "server": server,
+        "context_window": context_window,
         "seed": seed,
     }
     run_plan = plan(spec, env=os.environ, suites_dir=context.suites_dir)
@@ -917,9 +931,16 @@ def report(
     context = Context()
     log_path = Path(ref)
     if ref.endswith(".eval") and log_path.is_file():
-        from evalogy.report.log_adapter import read_log  # inspect_ai only for raw logs
+        from evalogy.report.log_adapter import length_diagnostics, read_log
 
-        report_data = report_to_dict(read_log(log_path))
+        log = read_log(log_path)
+        if diagnostics := length_diagnostics(log):
+            if json_output:
+                _print_json({"ok": False, "status": "void", "diagnostics": diagnostics, "report": None, "verdict": None})
+            else:
+                typer.echo("Void run: " + ", ".join(d["signature"] for d in diagnostics))
+            raise typer.Exit(code=int(ExitCode.RUNTIME_ERROR))
+        report_data = report_to_dict(log)
         if json_output:
             _print_json({
                 "ok": True,
@@ -1019,7 +1040,7 @@ def import_log(
     if json_output:
         _print_json(payload)
     else:
-        typer.echo(payload["verdict"]["sentence"])
+        typer.echo(payload["verdict"]["sentence"] if payload["verdict"] else payload["error"])
         typer.echo(f"imported as {record.id}")
 
 
@@ -1167,6 +1188,9 @@ def compare(
     context = Context()
     record_a = _record_for_ref(context, a)
     record_b = _record_for_ref(context, b)
+    for record in (record_a, record_b):
+        if record.data["status"] != "completed":
+            raise SpecError(f"run {record.id} is {record.data['status']}: both runs must have completed reports")
     report_a = record_a.report()
     report_b = record_b.report()
     if report_a is None or report_b is None:

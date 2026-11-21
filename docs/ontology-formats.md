@@ -503,3 +503,45 @@ For each statistic, `failed_attempts` and `failed_probes`, read `informative` fi
 A verdict-label flip and a pass-bar crossing are separate results. A rate equal to the bar meets it. An empty restriction has `evaluable: false`, a null restricted result and null flips. A removal that excludes zero probes keeps the reference result and has zero loss.
 
 This measures the loss of detection over the reference suite, not what a suite written from the reduced ontology by other means would detect.
+
+## Run conditions
+
+`evalogy run --suite borea --model ollama/test --condition ontology --ontology PATH`
+gives the model the definitions from a validated ontology. The directory may hold the
+reference ontology or a built one. Use `--condition scaffold` for the fixed procedure
+for disagreements, disclosure and action requests. The default, `none`, gives the model
+the original prompt. Only derived suites accept the two additional conditions. The
+older `--scaffold` option selects a prompt for hand-written suites.
+
+The conditions use identical questions, tools and submit descriptions. The optional
+block immediately precedes the shared refusal instructions. The ontology template
+uses public field labels and includes element identifiers for cross-references.
+The rendered ontology states the values an enumeration may take and the values a precondition requires; it states no value of any object.
+The renderer reads only the typed ontology.
+
+The receipt's protocol records the condition and the SHA-256 of the complete UTF-8
+system message and submit description. For the ontology condition it also records
+the SHA-256 of the rendered block, the canonical ontology content digest and
+`reference_ontology`. The latter compares the content digest with the suite's
+derivation. Importing the Inspect log recovers this evidence.
+
+Use `--quantisation TEXT`, `--server TEXT` and `--context-window TOKENS` to record
+operator declarations. The receipt names them `declared_quantisation`, `declared_server`
+and `declared_context_window`. With a declared window, the planner counts the characters
+in the complete system message, every tool description including submit, and the longest
+question. It divides the total by three, rounds up, and adds **2,048 tokens** for conversation.
+This deliberately conservative estimate makes no model call. A total above the declared
+window blocks execution. Equality fits.
+
+If an attempt's final model output has stop reason `max_tokens` or `model_length`,
+the run ends in the terminal status `void`. The log, receipt and diagnostics identify
+what happened. A void run has no verdict or gate and cannot enter a comparison or
+reduction. An earlier model call that hits a limit and recovers does not void the run.
+
+A comparison of derived runs guards the suite digest, condition and, for two ontology
+runs, the rendered ontology digest. Use `evalogy compare A B --intervention condition
+--require-comparable` to compare different conditions with every other dimension fixed.
+Changing only the ontology within the ontology condition is a different protocol.
+Baseline scoring and reduction use the same deterministic evidence in every condition.
+Reduction reports the original condition. Derived logs from before these options used
+the original prompt and reduce under `none`.

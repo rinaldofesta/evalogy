@@ -60,6 +60,7 @@ export const STATUS_COPY = {
   completed: "finished",
   failed: "failed",
   interrupted: "interrupted",
+  void: "void",
 } as const;
 
 export const conflictLabel = (key: string) => CONFLICT[key]?.label ?? key;

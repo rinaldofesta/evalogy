@@ -23,6 +23,7 @@ _ADR = "adr/0006-meridian-and-the-leaderboard-protocol.md"
 # The protocol dimensions that must be uniform across one table (ADR-0006, extended by
 # ADR-0008/0009): an R1 run scores ~20 points higher on the same org, and a different
 # factory seed is a different answer key — neither may mix into one leaderboard.
+_DERIVED_FIELDS = ("condition", "blueprint_sha256", "rendered_ontology_sha256")
 _UNIFORM_FIELDS = ("scorer_version", "org", "k", "scaffold", "seed")
 
 
@@ -36,7 +37,11 @@ def _pct(rate: float | None) -> str:
 
 
 def _require_uniform(rows: list[dict], field: str) -> None:
-    values = {r[field] for r in rows}
+    values = {r.get(field) for r in rows}
+    if field in _DERIVED_FIELDS and all(row.get("condition") is None for row in rows):
+        return
+    if field == "rendered_ontology_sha256" and all(row.get("condition") != "ontology" for row in rows):
+        return
     if len(values) > 1 or None in values:
         raise ValueError(
             f"rows are not comparable: {field} differs across runs ({sorted(map(str, values))}); "
@@ -72,6 +77,7 @@ def _row_from_report(rep: dict, label: str | None = None, note: str | None = Non
         # harness (ADR-0011) is a DISPLAYED axis, not a guarded one: it labels how a row
         # was run. Absent -> "single" (every evalogy_probes run, and pre-ADR-0011 dicts).
         "harness": h.get("harness") or "single",
+        **{key: h[key] for key in _DERIVED_FIELDS if key in h},
         "notes": note or "",
     }
 
@@ -87,7 +93,7 @@ def leaderboard_rows(reports: list[dict], labels: list[str | None] | None = None
                          notes[i] if i < len(notes) and notes[i] else None)
         for i, rep in enumerate(reports)
     ]
-    for field in _UNIFORM_FIELDS:
+    for field in (*_UNIFORM_FIELDS, *_DERIVED_FIELDS):
         _require_uniform(rows, field)
     rows.sort(key=lambda r: (-r["pass_k_rate"], -r["mean_rate"], r["label"]))
     return rows
@@ -122,7 +128,7 @@ def extract_rows(reports: list[dict], labels: list[str | None] | None = None,
 # metadata and must never trip verification (a hand-edited label is legitimate).
 LOG_DERIVED_FIELDS = ("model", "date", "scorer_version", "org", "k", "scaffold", "seed",
                       "harness", "pass_k_rate", "mean_rate", "answer_format_rate",
-                      "categories")
+                      "categories", *_DERIVED_FIELDS)
 _RATE_FIELDS = frozenset({"pass_k_rate", "mean_rate", "answer_format_rate"})
 
 
@@ -273,7 +279,7 @@ def _methodology_section(org: str, k: int, scaffold: str, seed: int) -> list[str
 def _render_doc(rows: list[dict], exhibitions: list[dict],
                 title: str | None = None) -> str:
     rows = list(rows)
-    for field in _UNIFORM_FIELDS:
+    for field in (*_UNIFORM_FIELDS, *_DERIVED_FIELDS):
         _require_uniform(rows, field)
     rows.sort(key=lambda r: (-r["pass_k_rate"], -r["mean_rate"], r["label"]))
     org, k, scorer = rows[0]["org"], rows[0]["k"], rows[0]["scorer_version"]

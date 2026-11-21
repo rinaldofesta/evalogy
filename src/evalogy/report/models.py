@@ -74,6 +74,9 @@ class RunHeader:
     #                                   an ensemble shim records e.g. "ensemble". Unlike the
     #                                   guarded dims, harness is a DISPLAYED axis: it labels
     #                                   how a row was run, it does not gate comparability.
+    condition: str | None = None
+    blueprint_sha256: str | None = None
+    rendered_ontology_sha256: str | None = None
 
 
 @dataclass(frozen=True)

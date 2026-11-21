@@ -28,11 +28,11 @@ async def start_run(spec: RunSpec, request: Request):
         raise HTTPException(422, detail=planned["blockers"])
 
     store = request.app.state.runs
-    record = store.create(spec.model_dump())
+    record = store.create(planned["request"])
     job = partial(
         execute,
         record,
-        spec.model_dump(),
+        planned["request"],
         store=store,
         suites_dir=request.app.state.blueprint_dir,
         eval_fn=request.app.state.folder_eval_runner,

@@ -114,6 +114,7 @@
             "enum": [
               "unknown_suite",
               "invalid_derived_run",
+              "invalid_run_condition",
               "not_connected",
               "grader_required",
               "grader_not_allowed",
@@ -641,7 +642,8 @@
               "k",
               "scaffold",
               "seed",
-              "harness"
+              "harness",
+              "condition"
             ],
             "title": "Intervention",
             "type": "string"
@@ -1312,6 +1314,22 @@
             ],
             "title": "Blueprint Sha256"
           },
+          "condition": {
+            "anyOf": [
+              {
+                "enum": [
+                  "none",
+                  "scaffold",
+                  "ontology"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Condition"
+          },
           "derivation": {
             "anyOf": [
               {
@@ -1352,6 +1370,17 @@
             ],
             "title": "Harness"
           },
+          "ontology_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ontology Sha256"
+          },
           "org": {
             "anyOf": [
               {
@@ -1362,6 +1391,28 @@
               }
             ],
             "title": "Org"
+          },
+          "reference_ontology": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Ontology"
+          },
+          "rendered_ontology_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rendered Ontology Sha256"
           },
           "scaffold": {
             "anyOf": [
@@ -1395,6 +1446,28 @@
               }
             ],
             "title": "Seed"
+          },
+          "submit_description_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submit Description Sha256"
+          },
+          "system_prompt_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "System Prompt Sha256"
           }
         },
         "required": [
@@ -1413,6 +1486,40 @@
       },
       "ReceiptRuntime": {
         "properties": {
+          "declared_context_window": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Declared Context Window"
+          },
+          "declared_quantisation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Declared Quantisation"
+          },
+          "declared_server": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Declared Server"
+          },
           "effective_models": {
             "items": {
               "type": "string"
@@ -1833,6 +1940,33 @@
       },
       "ReportHeader": {
         "properties": {
+          "blueprint_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blueprint Sha256"
+          },
+          "condition": {
+            "anyOf": [
+              {
+                "enum": [
+                  "none",
+                  "scaffold",
+                  "ontology"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Condition"
+          },
           "created": {
             "title": "Created",
             "type": "string"
@@ -1896,6 +2030,17 @@
               }
             ],
             "title": "Org"
+          },
+          "rendered_ontology_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rendered Ontology Sha256"
           },
           "scaffold": {
             "anyOf": [
@@ -2135,7 +2280,8 @@
               "running",
               "completed",
               "failed",
-              "interrupted"
+              "interrupted",
+              "void"
             ],
             "title": "Status",
             "type": "string"
@@ -2262,6 +2408,34 @@
       },
       "RunRequestSpec": {
         "properties": {
+          "condition": {
+            "anyOf": [
+              {
+                "enum": [
+                  "none",
+                  "scaffold",
+                  "ontology"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Condition"
+          },
+          "context_window": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context Window"
+          },
           "engine": {
             "enum": [
               "deterministic",
@@ -2289,6 +2463,28 @@
             "title": "Model",
             "type": "string"
           },
+          "ontology": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ontology"
+          },
+          "quantisation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantisation"
+          },
           "scaffold": {
             "title": "Scaffold",
             "type": "string"
@@ -2296,6 +2492,17 @@
           "seed": {
             "title": "Seed",
             "type": "integer"
+          },
+          "server": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Server"
           },
           "suite": {
             "title": "Suite",
@@ -2317,6 +2524,34 @@
       "RunSpec": {
         "description": "The request as a user writes it: RunRequestSpec plus defaults and input bounds.\nShape only \u2014 the grader/engine and suite rules are runner.plan's blockers.",
         "properties": {
+          "condition": {
+            "anyOf": [
+              {
+                "enum": [
+                  "none",
+                  "scaffold",
+                  "ontology"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Condition"
+          },
+          "context_window": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context Window"
+          },
           "engine": {
             "default": "deterministic",
             "enum": [
@@ -2348,6 +2583,28 @@
             "title": "Model",
             "type": "string"
           },
+          "ontology": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ontology"
+          },
+          "quantisation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantisation"
+          },
           "scaffold": {
             "default": "baseline",
             "title": "Scaffold",
@@ -2358,6 +2615,17 @@
             "minimum": 0.0,
             "title": "Seed",
             "type": "integer"
+          },
+          "server": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Server"
           },
           "suite": {
             "default": "starter",

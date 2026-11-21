@@ -11,6 +11,8 @@ describe("StatusBadge", () => {
     expect(screen.getByText("finished")).toBeInTheDocument();
     rerender(<StatusBadge status="failed" />);
     expect(screen.getByText("failed")).toBeInTheDocument();
+    rerender(<StatusBadge status="void" />);
+    expect(screen.getByText("void")).toBeInTheDocument();
   });
 
   it("uses no verdict color classes", () => {

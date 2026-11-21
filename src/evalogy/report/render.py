@@ -117,6 +117,8 @@ def render_report(header: RunHeader, overall_pass_k: float, overall_mean: float,
         f"**Model:** {header.model} · **Engine:** {header.engine}{grader}{scorer}{harness}",
         f"**Run:** {header.created} · **Probes:** {len(probes)} × {header.k} epochs{engine_ver}",
     ]
+    if header.condition is not None:
+        title.append(f"**Condition:** {header.condition}")
     if protocol and (derivation := protocol.get("derivation")):
         title.extend([
             f"**Suite SHA-256:** {protocol['blueprint_sha256']}",

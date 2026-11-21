@@ -55,7 +55,7 @@ def _check_attempts(suite: Blueprint, records: list[ProbeEpoch], k: int) -> None
             raise ValueError(f"missing outcome for {key!r}, attempt {missing}")
 
 
-def _reference_run(run: RunRecord, suites_dir: Path, ontology: Ontology) -> tuple[Blueprint, list[ProbeReliability]]:
+def _reference_run(run: RunRecord, suites_dir: Path, ontology: Ontology) -> tuple[Blueprint, list[ProbeReliability], str]:
     status = run.data["status"]
     if status != "completed":
         raise ValueError(f"run {run.id} is {status}: a completed run is required")
@@ -103,6 +103,8 @@ def _reference_run(run: RunRecord, suites_dir: Path, ontology: Ontology) -> tupl
     if (log.eval.metadata or {}).get("evalogy_suite") != identity.model_dump():
         raise ValueError("stored log suite identity differs from the run receipt")
     header, records = eval_log_to_records(log, verify_suite=suite)
+    if header.condition != (protocol.condition or "none"):
+        raise ValueError("stored log condition differs from the run receipt")
     if header.org != org or protocol.org != org:
         raise ValueError("stored log or receipt names a different organisation from the run")
     if header.engine != "deterministic":
@@ -111,7 +113,7 @@ def _reference_run(run: RunRecord, suites_dir: Path, ontology: Ontology) -> tupl
     if header.k != protocol.epochs or protocol.epochs < 1 or str(task_k) != str(header.k):
         raise ValueError("epochs in receipt and log must match and be positive")
     _check_attempts(suite, records, header.k)
-    return suite, reduce_by_probe(records)
+    return suite, reduce_by_probe(records), header.condition
 
 
 def _result(probes: list[ProbeReliability]) -> dict:
@@ -134,7 +136,7 @@ def _inventory(ids: list[str]) -> dict:
 
 def compare_suites(run: RunRecord, suites_dir: Path, ontology: Ontology, elements: list[str],
                    draws: int, seed: int, pass_bar: float | None, stale_dates: tuple[date, ...] = ()) -> dict:
-    suite, outcomes = _reference_run(run, suites_dir, ontology)
+    suite, outcomes, condition = _reference_run(run, suites_dir, ontology)
     families: dict[str, list[str]] = defaultdict(list)
     sources = {c.claim_id: c.source for c in suite.claims}
     direct: set[str] = set()
@@ -183,7 +185,7 @@ def compare_suites(run: RunRecord, suites_dir: Path, ontology: Ontology, element
             "control": control_losses(families, counts, failures, failed_attempts=lost["failed_attempts"],
                                       failed_probes=lost["failed_probes"], draws=draws, seed=seed),
         })
-    report = {"ok": True, "run": run.id, "measurement": MEASUREMENT, "non_additivity": NON_ADDITIVITY,
+    report = {"ok": True, "run": run.id, "condition": condition, "measurement": MEASUREMENT, "non_additivity": NON_ADDITIVITY,
               "pass_bar": pass_bar, "non_removable": non_removable_elements(ontology), "removals": removals}
     if len(exclusions) > 1:
         pairs = []
@@ -198,7 +200,7 @@ def compare_suites(run: RunRecord, suites_dir: Path, ontology: Ontology, element
 
 
 def render_restrictions(report: dict) -> str:
-    lines = [report["measurement"], report["non_additivity"], f"Run {report['run']}"]
+    lines = [report["measurement"], report["non_additivity"], f"Run {report['run']} (condition: {report['condition']})"]
     lines.extend(report["non_removable"].values())
     for row in report["removals"]:
         label = f"Stale as of {row['stale_as_of']}" if "stale_as_of" in row else f"Remove {row['element']}"

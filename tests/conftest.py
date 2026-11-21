@@ -122,3 +122,17 @@ def action_inputs():
     clean = CleanInstances.model_validate_json((DATED_BOREA / "clean-instances.json").read_bytes())
     plan = ConflictPlan.model_validate_json((DATED_BOREA / "conflict-plan.json").read_bytes())
     return data, clean, plan
+
+
+@pytest.fixture
+def condition_suite(dated_case, tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    suites = home / "suites"
+    suites.mkdir(parents=True)
+    (tmp_path / "suite.json").rename(suites / "suite.json")
+    monkeypatch.setenv("EVALOGY_HOME", str(home))
+    monkeypatch.setenv("EVALOGY_BLUEPRINT_DIR", str(suites))
+    monkeypatch.setenv("EVALOGY_OUT", str(tmp_path / "compiled"))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    return dated_case[0]

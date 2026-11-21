@@ -31,9 +31,10 @@ from pathlib import Path
 
 import psutil
 
-from evalogy.api.receipts import receipt_from_log
+from evalogy.api.receipts import file_sha256, receipt_from_log
 from evalogy.api.scrub import scrub_error
 from evalogy.catalog import suite_name_for_org
+from evalogy.contract import RunRequestSpec
 from evalogy.errors import EvalogyError, SpecError
 from evalogy.report.render import render_markdown
 from evalogy.report.serialize import report_to_dict
@@ -317,28 +318,31 @@ class RunStore:
         markdown: str,
         log_path: Path | None,
     ) -> RunRecord:
+        return self._finish(run_id, receipt, log_path, [], report, markdown)
+
+    def _finish(self, run_id: str, receipt: dict, log_path: Path | None, diagnostics: list[dict],
+                report: dict | None, markdown: str) -> RunRecord:
         def mutate(data: dict, directory: Path) -> bool:
-            # Artifacts first, state last: a reader that sees "completed" finds them.
-            # If any artifact write fails, none survive — a failed run has no report.
-            artifacts = [
-                ("report.json", _json_bytes(report)),
-                ("receipt.json", _json_bytes(receipt)),
-                ("report.md", markdown.encode()),
-            ]
+            artifacts = [("receipt.json", _json_bytes(receipt)), ("report.md", markdown.encode())]
+            if report is not None:
+                artifacts.append(("report.json", _json_bytes(report)))
             if log_path is not None:
                 artifacts.append(("log.eval", Path(log_path).read_bytes()))
             try:
                 for name, payload in artifacts:
                     _write_atomic(directory / name, payload)
+                if report is None:
+                    (directory / "report.json").unlink(missing_ok=True)
             except BaseException:
                 for name, _ in artifacts:
                     (directory / name).unlink(missing_ok=True)
                 raise
             data.update({
-                "status": "completed",
+                "status": "void" if diagnostics else "completed",
+                **({"diagnostics": diagnostics} if diagnostics else {}),
                 "finished_at": _now(),
                 "owner": None,
-                "error": None,
+                "error": markdown.splitlines()[0] if diagnostics else None,
             })
             return True
 
@@ -434,50 +438,45 @@ class RunStore:
             from evalogy.report.log_adapter import read_log  # inspect_ai loads only on import
 
             log = read_log(snapshot)
-            # Computed once: the report's location field is the only thing that differs
-            # between "the log as read from the scratch snapshot" and "the log as stored",
-            # so it is cheaper to patch that one field below than to re-derive the whole
-            # report (probes, categories, axes) a second time over the same samples.
-            report = report_to_dict(log)
-            header = report["header"]
+            return self.save_log(log, snapshot, digest=digest, source=source, id=id)
+
+    def save_log(self, log, path: Path, *, record: RunRecord | None = None, digest: str | None = None,
+                 source: str = "import", id: str | None = None) -> RunRecord:
+        from evalogy.report.log_adapter import length_diagnostics, log_header
+
+        diagnostics = length_diagnostics(log)
+        report = None if diagnostics else report_to_dict(log)
+        header = vars(log_header(log)).copy() if report is None else report["header"]
+        if record is None:
             request = {
                 "suite": suite_name_for_org(header.get("org")),
                 "model": header["model"],
                 "engine": header["engine"],
                 "grader": header.get("grader"),
                 "k": header["k"],
-                "scaffold": header.get("scaffold") or "baseline",
-                "seed": header.get("seed") if header.get("seed") is not None else 0,
+                "scaffold": header["scaffold"],
+                "seed": header["seed"],
+                **{key: value for key, value in (log.eval.task_args or {}).items()
+                   if key in ("ontology", "quantisation", "server", "context_window") and value is not None},
             }
-            record = (
-                self._create_with_id(id, request, source)
-                if id is not None
-                else self.create(request, source=source)
-            )
-            try:
-                # The report and receipt name the stored copy, not the scratch snapshot.
-                header["location"] = str(Path(record.dir) / "log.eval")
-                log = log.model_copy(update={"location": header["location"]})
-                # The same receipt the bundled examples carry: timing, usage and git
-                # revision come from the log, so an imported log and a bundled one are
-                # comparable.
-                receipt = receipt_from_log(log, report, artifact_sha256=digest)
-                return self.mark_completed(
-                    record.id,
-                    report=report,
-                    receipt=receipt,
-                    markdown=render_markdown(report, protocol=receipt["protocol"]),
-                    log_path=snapshot,
-                )
-            except Exception as exc:
-                # The run directory already exists (queued). Leave it discoverable and
-                # marked failed rather than an orphaned "queued" run with no error that
-                # reconcile() never touches (it only ever acts on "running" runs).
-                # Scrubbed like every other persisted error: this is the durability
-                # boundary, and defense in depth means it must not trust every caller
-                # (or code path added later) to have scrubbed the message already.
-                self.mark_failed(record.id, scrub_error(f"{type(exc).__name__}: {exc}"))
-                raise
+            if header.get("condition") is not None:
+                request["condition"] = header["condition"]
+            request = RunRequestSpec.model_validate(request).model_dump()
+            record = self._create_with_id(id, request, source) if id is not None else self.create(request, source=source)
+            header["location"] = str(Path(record.dir) / "log.eval")
+            log = log.model_copy(update={"location": header["location"]})
+        try:
+            receipt = receipt_from_log(log, {"header": header}, artifact_sha256=digest or file_sha256(path))
+            if report is None:
+                markdown = "Void run: " + ", ".join(d["signature"] for d in diagnostics) + "\n"
+                if header.get("condition"):
+                    markdown += f"\n**Condition:** {header['condition']}\n"
+                return self._finish(record.id, receipt, path, diagnostics, None, markdown)
+            return self.mark_completed(record.id, report=report, receipt=receipt, log_path=path,
+                                       markdown=render_markdown(report, protocol=receipt["protocol"]))
+        except Exception as exc:
+            self.mark_failed(record.id, scrub_error(f"{type(exc).__name__}: {exc}"))
+            raise
 
     @staticmethod
     def _owner_is_dead(owner: dict | None, hostname: str) -> bool | None:

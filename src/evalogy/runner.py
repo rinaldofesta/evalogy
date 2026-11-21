@@ -9,14 +9,11 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from evalogy.api.receipts import file_sha256, receipt_from_log
 from evalogy.api.scrub import scrub_error
-from evalogy.catalog import resolve_suite
+from evalogy.catalog import resolve_suite_blueprint
 from evalogy.contract import Plan, Run, RunSpec
 from evalogy.errors import SpecError
 from evalogy.report.compare import diagnose_report
-from evalogy.report.render import render_markdown
-from evalogy.report.serialize import report_to_dict
 from evalogy.store import RunRecord, RunStore
 from evalogy.verdict import verdict_of
 
@@ -44,8 +41,8 @@ def run_result_payload(
     receipt = record.receipt() if include_report else None
     verdict = None
     gate = None
-    diagnostics: list[dict] = []
-    if report is not None:
+    diagnostics: list[dict] = data.get("diagnostics", [])
+    if report is not None and status != "void":
         verdict = verdict_of(report)
         if min_pass_k is not None:
             gate = {"min_pass_k": min_pass_k, "passed": verdict["pass_k_rate"] >= min_pass_k}
@@ -139,6 +136,8 @@ def execute(
                         "k": request["k"],
                         "scaffold": request["scaffold"],
                         "seed": request["seed"],
+                        **{key: request[key] for key in ("condition", "ontology", "quantisation", "server", "context_window")
+                           if key in request},
                     },
                     log_dir=str(run_dir),
                     display="none",
@@ -151,17 +150,7 @@ def execute(
                 _restore_env(env, "EVALOGY_BLUEPRINT_DIR", previous_blueprints)
 
             location = Path(log.location)
-            report = report_to_dict(log)
-            receipt = receipt_from_log(
-                log, report, artifact_sha256=file_sha256(location),
-            )
-            store.mark_completed(
-                record.id,
-                report=report,
-                receipt=receipt,
-                markdown=render_markdown(report, protocol=receipt["protocol"]),
-                log_path=location,
-            )
+            store.save_log(log, location, record=record)
             try:
                 if (
                     location.name != "log.eval"
@@ -203,7 +192,7 @@ def plan(
         provider_for_model,
     )
     from evalogy.evals.scoring import DERIVED_SCORER_VERSION, SCORER_VERSIONS
-    from evalogy.evals.task import _SCAFFOLDS
+    from evalogy.evals.task import _SCAFFOLDS, prepare_prompt
     from evalogy.orgs import DerivedRunError
 
     request = _validated_spec(spec)
@@ -211,12 +200,20 @@ def plan(
     diagnostics: list[str] = []
 
     try:
-        suite, suite_diagnostics = resolve_suite(
+        suite, suite_diagnostics, blueprint = resolve_suite_blueprint(
             request.suite, suites_dir=suites_dir, seed=request.seed,
             scaffold=request.scaffold, engine=request.engine,
         )
         diagnostics.extend(suite_diagnostics)
-        derived = suite.get("derived", False)
+        derived = blueprint.derivation is not None
+        if derived and request.condition is None:
+            request = request.model_copy(update={"condition": "none"})
+        if request.condition or request.ontology is not None or request.context_window is not None:
+            try:
+                prepare_prompt(blueprint, request.scaffold, request.condition or "none",
+                               request.ontology, request.context_window)
+            except ValueError as exc:
+                blockers.append({"code": "invalid_run_condition", "message": str(exc), "fix": None})
     except DerivedRunError as exc:
         suite = None
         derived = True

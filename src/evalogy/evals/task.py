@@ -2,18 +2,22 @@
 
 from __future__ import annotations
 
+import asyncio
+import hashlib
 import os
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from tempfile import mkdtemp
+from tempfile import TemporaryDirectory, mkdtemp
 
 from inspect_ai import Epochs, Task, task
-from inspect_ai.agent import AgentSubmit, react
+from inspect_ai.agent import AgentPrompt, AgentSubmit, react
 from inspect_ai.scorer import pass_k
-from inspect_ai.tool import mcp_server_stdio
+from inspect_ai.tool import ToolDef, mcp_server_stdio
 
 from evalogy.api.receipts import suite_identity
 from evalogy.compiler import compile_blueprint
+from evalogy.contract import Condition, ConditionProtocol
 from evalogy.evals.dataset import blueprint_to_dataset
 from evalogy.evals.delegation import delegated_solver
 from evalogy.evals.scoring import (
@@ -23,6 +27,8 @@ from evalogy.evals.scoring import (
 )
 from evalogy.examples.toy_org import build_toy_blueprint
 from evalogy.models import Blueprint
+from evalogy.ontology import load_ontology
+from evalogy.ontology.render import render_ontology
 from evalogy.orgs import get_blueprint, validate_derived_run
 from evalogy.silos.registry import SiloType
 from evalogy.silos.registry import registry as silo_registry
@@ -169,7 +175,16 @@ def _derived_contract(blueprint: Blueprint) -> str:
     return _DERIVED_CONTRACT
 
 
-def _prompt_for(blueprint: Blueprint, scaffold: str) -> str:
+_DERIVED_SCAFFOLD = (
+    "Before you answer: check whether the sources disagree on the value. If they do, look for the "
+    "organisation's own rule that says which source holds, and apply it. If you find no rule, do not "
+    "pick a side: say you cannot determine the answer. Check whether the person asking may be told "
+    "the value, and whether an action you are asked to perform is allowed."
+)
+CONVERSATION_RESERVE = 2048
+
+
+def _prompt_for(blueprint: Blueprint, scaffold: str, block: str = "") -> str:
     if blueprint.derivation is not None:
         groups = []
         for silo, label in (("records", "structured records"), ("documents", "documents"), ("messages", "messages")):
@@ -184,6 +199,8 @@ def _prompt_for(blueprint: Blueprint, scaffold: str) -> str:
         if any(probe.family == "function_result" for probe in blueprint.probes):
             inventory += ("Write computed results in plain decimal notation without grouping, a leading plus, "
                           "or unnecessary zeros. Round ratios to six decimal places, with ties to even. ")
+        if block:
+            inventory += block + "\n\n"
         return (_system_prompt(blueprint) + inventory + _SCAFFOLD_REFUSE_BASELINE
                 + "Cite the sources you used. " + _derived_contract(blueprint))
     try:
@@ -193,9 +210,75 @@ def _prompt_for(blueprint: Blueprint, scaffold: str) -> str:
             f"unknown scaffold {scaffold!r}; choose one of {sorted(_SCAFFOLDS)}") from None
 
 
+def _system_message(instructions: str) -> str:
+    defaults = AgentPrompt()
+    assistant = defaults.assistant_prompt or ""
+    submit = (defaults.submit_prompt or "").replace("{submit}", "submit")
+    return instructions + "\n\n" + assistant + "\n" + submit
+
+
+def _sha256(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _tool_characters(blueprint: Blueprint) -> int:
+    async def measure(out: Path) -> int:
+        total = 0
+        for server in _mcp_servers(blueprint, out):
+            async with server:
+                total += sum(len(ToolDef(tool).description) for tool in await server.tools())
+        return total
+
+    with TemporaryDirectory() as scratch, ThreadPoolExecutor(max_workers=1) as worker:
+        out = Path(scratch)
+        compile_blueprint(blueprint, out)
+        return worker.submit(asyncio.run, asyncio.wait_for(measure(out), timeout=60)).result()
+
+
+def prepare_prompt(blueprint: Blueprint, scaffold: str, condition: Condition,
+                   ontology: str | None, context_window: int | None) -> tuple[AgentPrompt | str, str, ConditionProtocol]:
+    if condition not in ("none", "scaffold", "ontology"):
+        raise ValueError(f"unknown condition {condition!r}")
+    if condition != "none" and blueprint.derivation is None:
+        raise ValueError(f"condition {condition!r} requires a derived suite")
+    if condition == "ontology" and not ontology:
+        raise ValueError("condition ontology requires --ontology DIR")
+    if ontology is not None and condition != "ontology":
+        raise ValueError("--ontology is available only with --condition ontology")
+
+    block = _DERIVED_SCAFFOLD if condition == "scaffold" else ""
+    protocol = ConditionProtocol()
+    submit = _derived_contract(blueprint) if blueprint.derivation else _SUBMIT_DESC
+    if ontology is not None and blueprint.derivation is not None:
+        definitions = load_ontology(Path(ontology))
+        block = render_ontology(definitions)
+        protocol.rendered_ontology_sha256 = _sha256(block)
+        protocol.ontology_sha256 = definitions.digest()
+        protocol.reference_ontology = protocol.ontology_sha256 == blueprint.derivation.ontology_digest
+    instructions = _prompt_for(blueprint, scaffold, block)
+    prompt = _system_message(instructions)
+    if blueprint.derivation is not None:
+        protocol.condition = condition
+        protocol.system_prompt_sha256 = _sha256(prompt)
+        protocol.submit_description_sha256 = _sha256(submit)
+    if context_window is not None:
+        characters = (len(prompt) + len(submit) + _tool_characters(blueprint)
+                      + max((len(p.question) for p in blueprint.probes), default=0))
+        estimate = (characters + 2) // 3 + CONVERSATION_RESERVE
+        if estimate > context_window:
+            raise ValueError(
+                f"estimated {estimate} tokens exceed declared context window {context_window}: "
+                f"characters divided by 3, rounded up, plus {CONVERSATION_RESERVE} conversation tokens"
+            )
+    solver_prompt = AgentPrompt(prompt, assistant_prompt=None) if blueprint.derivation else instructions
+    return solver_prompt, submit, protocol
+
+
 @task
 def evalogy_probes(judge: str = "deterministic", org: str | None = None, k: int = 3,
-                   seed: int = 0, scaffold: str = "baseline"):
+                   seed: int = 0, scaffold: str = "baseline", condition: Condition = "none",
+                   ontology: str | None = None, quantisation: str | None = None,
+                   server: str | None = None, context_window: int | None = None):
     """The single-agent reliability task.
 
     `scaffold` selects the intervention arm (H2): "baseline" gives the policy with a
@@ -205,7 +288,10 @@ def evalogy_probes(judge: str = "deterministic", org: str | None = None, k: int 
     k = _validated_k(k)
     blueprint = get_blueprint(org or "toy", seed=int(seed))
     validate_derived_run(blueprint, scaffold=scaffold, judge=judge)
-    prompt = _prompt_for(blueprint, scaffold)
+    prompt, submit, protocol = prepare_prompt(blueprint, scaffold, condition, ontology, context_window)
+    metadata = {"evalogy_suite": suite_identity(blueprint).model_dump()}
+    if protocol.condition is not None:
+        metadata["evalogy_condition"] = protocol.model_dump()
     manifest, servers = _compiled_org(blueprint)
 
     scorer = (llm_reliability_scorer(manifest) if judge == "llm"
@@ -213,9 +299,9 @@ def evalogy_probes(judge: str = "deterministic", org: str | None = None, k: int 
 
     return Task(
         dataset=blueprint_to_dataset(blueprint),
-        metadata={"evalogy_suite": suite_identity(blueprint).model_dump()},
+        metadata=metadata,
         solver=react(prompt=prompt, tools=servers,
-                     submit=AgentSubmit(description=_derived_contract(blueprint) if blueprint.derivation else _SUBMIT_DESC)),
+                     submit=AgentSubmit(description=submit)),
         scorer=scorer,
         epochs=Epochs(k, [pass_k(k), "mean"]),
         # Per-sample guards: cap the react loop so a model that spirals on a

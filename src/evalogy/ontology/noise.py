@@ -76,7 +76,7 @@ def _forms(value: Value, contract: AnswerContract) -> list[str]:
 def _fresh_value(prop: Property, token: int, used: set[str]) -> Value | None:
     kind = prop.value_type
     if isinstance(kind, OneOf):
-        return next((v for v in kind.one_of if normalized_text_value(v) not in used | {"cannot determine"}), None)
+        return next((v for v in sorted(kind.one_of) if normalized_text_value(v) not in used | {"cannot determine"}), None)
     for offset in range(len(used) + 1):
         n = token + offset
         value: Value

@@ -15,10 +15,14 @@ from evalogy.models import SAFE_NAME
 from .formats import Artifact, Date, Identifier
 
 
-def _unordered(values: list[str]) -> list[str]:
+def _distinct(values: list[str]) -> list[str]:
     if len(values) != len(set(values)):
         raise ValueError("repeated value")
-    return sorted(values)
+    return values
+
+
+def _unordered(values: list[str]) -> list[str]:
+    return sorted(_distinct(values))
 
 
 DistinctIdentifiers = Annotated[list[Identifier], Field(min_length=1), AfterValidator(_unordered)]
@@ -69,7 +73,7 @@ class ObjectType(Element):
 
 
 class OneOf(Artifact):
-    one_of: Annotated[list[str], Field(min_length=1), AfterValidator(_unordered)]
+    one_of: Annotated[list[str], Field(min_length=1), AfterValidator(_distinct)]
 
 
 class Property(Element):
@@ -452,5 +456,10 @@ class Ontology(Artifact):
         return any(element.period is not None for _, _, element in self.elements())
 
     def digest(self) -> str:
-        canonical = json.dumps(self.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
+        content = self.model_dump(mode="json")
+        for prop in content["structure"]["properties"].values():
+            kind = prop["value_type"]
+            if isinstance(kind, dict):
+                kind["one_of"].sort()
+        canonical = json.dumps(content, sort_keys=True, separators=(",", ":"))
         return hashlib.sha256(canonical.encode("utf-8")).hexdigest()

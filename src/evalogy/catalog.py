@@ -152,6 +152,12 @@ def suite_name_for_org(org: str | None) -> str:
 
 def resolve_suite(ref: str, *, suites_dir: Path | None = None, seed: int = 0,
                   scaffold: str = "baseline", engine: str = "deterministic") -> tuple[dict, list[str]]:
+    row, diagnostics, _ = resolve_suite_blueprint(ref, suites_dir=suites_dir, seed=seed, scaffold=scaffold, engine=engine)
+    return row, diagnostics
+
+
+def resolve_suite_blueprint(ref: str, *, suites_dir: Path | None, seed: int,
+                           scaffold: str, engine: str) -> tuple[dict, list[str], Blueprint]:
     from evalogy.api.blueprint_store import validation_issues
     from evalogy.orgs import get_blueprint, validate_derived_run
 
@@ -176,4 +182,4 @@ def resolve_suite(ref: str, *, suites_dir: Path | None = None, seed: int = 0,
     row = CatalogSuite.model_validate(_suite_row(resolved, blueprint, builtin)).model_dump()
     if blueprint.derivation is not None:
         row["derived"] = True
-    return row, diagnostics
+    return row, diagnostics, blueprint

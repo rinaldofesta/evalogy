@@ -73,17 +73,14 @@ def _verify_attempt(sample: EvalSample, expected: Sample, score: Score | None, m
 
 
 def eval_log_to_records(log: EvalLog, *, verify_suite: Blueprint | None = None) -> tuple[RunHeader, list[ProbeEpoch]]:
+    if diagnostics := length_diagnostics(log):
+        raise ReportError("void run: " + ", ".join(d["signature"] for d in diagnostics))
     if not log.samples:
         if verify_suite is not None:
             raise ReportError("missing outcomes: log contains no samples")
         raise ReportError("log contains no samples")
 
-    spec = log.eval
-    args = spec.task_args or {}
-    engine = str(args.get("judge", "deterministic"))
-
     records: list[ProbeEpoch] = []
-    scorer_version: str | None = None
     if verify_suite is not None:
         dataset = {sample.id: sample for sample in blueprint_to_dataset(verify_suite)}
         manifest = build_artifacts(verify_suite)["manifest"]
@@ -97,7 +94,6 @@ def eval_log_to_records(log: EvalLog, *, verify_suite: Blueprint | None = None) 
             raise ReportError("not an Evalogy reliability log (no axis metadata in scores)")
         m = s.metadata or {}
         sm = score.metadata
-        scorer_version = scorer_version or sm.get("scorer_version")
         fmt = sm.get("answer_format_ok")
         records.append(ProbeEpoch(
             probe_id=str(s.id),
@@ -117,7 +113,34 @@ def eval_log_to_records(log: EvalLog, *, verify_suite: Blueprint | None = None) 
             failure_cause=sm.get("failure_cause"),
         ))
 
-    header = RunHeader(
+    return log_header(log), records
+
+
+def length_diagnostics(log: EvalLog) -> list[dict]:
+    diagnostics = [
+        {"kind": "length_limit", "signature": f"{s.id}, attempt {s.epoch}: {s.output.stop_reason}", "count": 1}
+        for s in log.samples or [] if s.output.choices and s.output.stop_reason in ("max_tokens", "model_length")
+    ]
+    if diagnostics and not (log.eval.metadata or {}).get("evalogy_suite"):
+        if not any(_AXIS_KEYS.issubset(score.metadata or {}) for s in log.samples or [] for score in (s.scores or {}).values()):
+            raise ReportError("not an Evalogy reliability log (no suite identity or axis metadata)")
+    return diagnostics
+
+
+def log_header(log: EvalLog) -> RunHeader:
+    spec = log.eval
+    args = spec.task_args or {}
+    engine = str(args.get("judge", "deterministic"))
+
+    metadata = spec.metadata or {}
+    identity = metadata.get("evalogy_suite", {})
+    condition = metadata.get("evalogy_condition", {})
+    scorer_version = next((version for sample in log.samples or [] if (score := _select_score(sample.scores or {}))
+                           and (version := (score.metadata or {}).get("scorer_version"))), None)
+    return RunHeader(
+        condition=condition.get("condition", "none") if identity.get("derivation") else None,
+        blueprint_sha256=identity.get("blueprint_sha256") if identity.get("derivation") else None,
+        rendered_ontology_sha256=condition.get("rendered_ontology_sha256"),
         model=str(spec.model),
         engine=engine,
         k=(spec.config.epochs or 1),
@@ -135,7 +158,6 @@ def eval_log_to_records(log: EvalLog, *, verify_suite: Blueprint | None = None) 
         # ensemble shim sets one, so an absent arg is a genuine "single" (ADR-0011).
         harness=str(args.get("harness", "single")),
     )
-    return header, records
 
 
 def read_log(path: Path | IO[bytes]) -> EvalLog:

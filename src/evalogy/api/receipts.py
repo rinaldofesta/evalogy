@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from evalogy import __version__
-from evalogy.contract import SuiteIdentity
+from evalogy.contract import ConditionProtocol, SuiteIdentity
 from evalogy.models import Blueprint
 from evalogy.ontology.formats import canonical_bytes
 
@@ -89,7 +89,10 @@ def receipt_from_log(log, report: Mapping[str, Any], *, requested_model: str | N
     if "evalogy_suite" in (spec.metadata or {}):
         identity = SuiteIdentity.model_validate(spec.metadata["evalogy_suite"])
         protocol.update(identity.model_dump())
+    protocol.update(ConditionProtocol.model_validate((spec.metadata or {}).get("evalogy_condition", {})).model_dump())
+    args = spec.task_args or {}
     runtime = {
+        **{f"declared_{key}": args[key] for key in ("quantisation", "server", "context_window") if args.get(key) is not None},
         "requested_model": requested_model or header.get("model"),
         "reported_model": header.get("model"),
         "effective_models": effective_models,

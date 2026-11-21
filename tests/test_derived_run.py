@@ -266,7 +266,10 @@ def test_receipt_protocol_schema_preserves_required_nullable_digest():
     existing = ["org", "blueprint_sha256", "scaffold", "seed", "harness", "engine",
                 "grader", "epochs", "scorer_version"]
     assert schema["required"] == existing
-    assert list(schema["properties"]) == [*existing, "derivation"]
+    assert list(schema["properties"]) == [
+        "condition", "system_prompt_sha256", "submit_description_sha256", "rendered_ontology_sha256",
+        "ontology_sha256", "reference_ontology", *existing, "derivation",
+    ]
     assert schema["properties"]["blueprint_sha256"]["anyOf"] == [{"type": "string"}, {"type": "null"}]
 
 

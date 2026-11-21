@@ -10,9 +10,9 @@ from evalogy.report.stats import exact_mcnemar_p
 
 _DIMENSIONS = (
     "model", "org", "engine", "grader", "k", "scaffold", "seed", "harness",
-    "scorer_version", "inspect_ai_version",
+    "scorer_version", "inspect_ai_version", "condition", "blueprint_sha256",
 )
-_INTERVENTIONS = {"model", "org", "engine", "grader", "k", "scaffold", "seed", "harness"}
+_INTERVENTIONS = {"model", "org", "engine", "grader", "k", "scaffold", "seed", "harness", "condition"}
 
 
 def _outcomes(report: Mapping[str, Any], prefix: str = "") -> dict[str, dict[str, Any]]:
@@ -97,19 +97,41 @@ def _compare_outcomes(a: Mapping[str, dict[str, Any]], b: Mapping[str, dict[str,
     }
 
 
+def _protocol_header(report: Mapping[str, Any], receipt: Mapping[str, Any] | None) -> dict:
+    header = dict(report["header"])
+    protocol = (receipt or {}).get("protocol", {})
+    if protocol.get("derivation"):
+        header.update(condition=protocol.get("condition", "none"), blueprint_sha256=protocol["blueprint_sha256"],
+                      rendered_ontology_sha256=protocol.get("rendered_ontology_sha256"))
+    return header
+
+
 def compare_reports(report_a: Mapping[str, Any], report_b: Mapping[str, Any],
                     *, intervention: str,
                     receipt_a: Mapping[str, Any] | None = None,
                     receipt_b: Mapping[str, Any] | None = None) -> dict[str, Any]:
     if intervention not in _INTERVENTIONS:
         raise ValueError(f"unknown intervention: {intervention}")
-    header_a, header_b = report_a["header"], report_b["header"]
+    header_a = _protocol_header(report_a, receipt_a)
+    header_b = _protocol_header(report_b, receipt_b)
     changed = [name for name in _DIMENSIONS if header_a.get(name) != header_b.get(name)]
     blueprint_a = (receipt_a or {}).get("protocol", {}).get("blueprint_sha256")
     blueprint_b = (receipt_b or {}).get("protocol", {}).get("blueprint_sha256")
-    if blueprint_a and blueprint_b and blueprint_a != blueprint_b:
+    if header_a.get("condition") == header_b.get("condition") == "ontology":
+        if header_a.get("rendered_ontology_sha256") != header_b.get("rendered_ontology_sha256"):
+            changed.append("rendered_ontology_sha256")
+    if "blueprint_sha256" not in changed and blueprint_a and blueprint_b and blueprint_a != blueprint_b:
         changed.append("blueprint")
     unexpected = [name for name in changed if name != intervention]
+    for header in (header_a, header_b):
+        required = []
+        if header.get("condition"):
+            required.append("blueprint_sha256")
+        if header.get("condition") == "ontology":
+            required.append("rendered_ontology_sha256")
+        for field in required:
+            if not header.get(field) and field not in unexpected:
+                unexpected.append(field)
     if intervention not in changed:
         unexpected.append(f"{intervention} did not change")
 
@@ -139,12 +161,13 @@ def compare_report_sets(reports_a: Iterable[tuple[int, Mapping[str, Any]]],
         raise ValueError("the experiment has no completed paired repeats")
     first = compare_reports(by_repeat_a[shared_repeats[0]], by_repeat_b[shared_repeats[0]],
                             intervention=intervention)
-    versions = {arm[repeat]["header"].get("scorer_version")
-                for repeat in shared_repeats for arm in (by_repeat_a, by_repeat_b)}
-    if len(versions) > 1 and "scorer_version" not in first["changed_dimensions"]:
-        first["compatible"] = False
-        first["changed_dimensions"].append("scorer_version")
-        first["unexpected_dimensions"].append("scorer_version")
+    for field in (*_DIMENSIONS, "rendered_ontology_sha256"):
+        if any(len({arm[r]["header"].get(field) for r in shared_repeats}) > 1 for arm in (by_repeat_a, by_repeat_b)):
+            first["compatible"] = False
+            if field not in first["changed_dimensions"]:
+                first["changed_dimensions"].append(field)
+            if field not in first["unexpected_dimensions"]:
+                first["unexpected_dimensions"].append(field)
     outcomes_a: dict[str, dict[str, Any]] = {}
     outcomes_b: dict[str, dict[str, Any]] = {}
     for repeat in shared_repeats:

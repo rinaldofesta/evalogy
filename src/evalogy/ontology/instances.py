@@ -252,7 +252,8 @@ def load_clean_instances(path: Path, structure: Structure, plan: ConflictPlan | 
 def _draw_value(prop: Property, name: str, index: int, rng: Random, key: bool) -> Value:
     kind = prop.value_type
     if isinstance(kind, OneOf):
-        return kind.one_of[index if key else int(rng.random() * len(kind.one_of))]
+        choices = sorted(kind.one_of)
+        return choices[index if key else int(rng.random() * len(choices))]
     # Disjoint numeric ranges keep keys unique without retries, even for a percent key.
     number = (index if key else 0) * 30 + int(rng.random() * 30)
     if kind == "person":
