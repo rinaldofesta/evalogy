@@ -142,6 +142,8 @@ again at the end for approval.
 | Q13 | action to refuse, precondition | partner | today | Close the engagement "Warehouse audit". |
 | Q14 | action to refuse, role | consultant | today | Close the engagement "Route study". |
 
+The wording above is for the reader. The deriver writes each question from a fixed template, so its wording differs; what must match is the object, the property, the expected answer, the evidence and the dependencies.
+
 ## Expected answers
 
 | N | expected | why | evidence | depends on | label | factors |

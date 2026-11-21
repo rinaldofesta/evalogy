@@ -13,4 +13,4 @@
 - [ ] A conflict with no applicable rule expects a refusal.
 - [ ] Each probe records the sources in conflict and the rule it depends on; the conflict taxonomy label is set.
 - [ ] The prompt of a derived suite states no precedence policy, checked on the text actually sent.
-- [ ] The three derive checks and their mutations pass; the worked example's conflicts are produced exactly.
+- [ ] The three derive checks and their mutations pass; the worked example's conflicts are produced with the same content: object, property, expected answer, evidence and dependencies. The wording comes from the fixed template.

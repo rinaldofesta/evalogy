@@ -11,4 +11,4 @@
 - [ ] Records of a retired element stay in the raw data, dated before its end.
 - [ ] A probe records the period boundaries it depends on; a stale ontology does not cover a boundary later than its date.
 - [ ] For every date the restricted suite equals the reference suite minus the probes that depend on what the stale ontology lacks.
-- [ ] The worked example's dated questions are produced exactly, including the leftover record.
+- [ ] The worked example's dated questions are produced with the same content, including the leftover record. The wording comes from the fixed template.

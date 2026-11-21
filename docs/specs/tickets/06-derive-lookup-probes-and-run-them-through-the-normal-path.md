@@ -2,6 +2,10 @@
 
 **What to build:** From a generated organisation, a command derives the simplest family (property lookup with no link) and the suite runs through the normal path: resolved by name, built into the real task, stored, reported.
 
+**How a derived suite is carried.** A derived suite is an ordinary suite file: its claims are the evidence units of the organisation's raw records (one claim per field, in the `records` silo type, with the name of the source it belongs to), and its probes refer to those claims. Compiling it writes the raw records and nothing else, so the clean instances and the private manifest never reach the directory the tools read. Everything that already handles a suite (store, validation, run by name, report) handles a derived one.
+
+**Two parts.** Part A: the suite file and the derivation with its three checks. Part B: the run through the normal path, the prompt, the digests in the run, the round trip.
+
 **Blocked by:** 05 (Generate an organisation: clean instances, raw records, private manifest)
 
 **Status:** ready-for-agent

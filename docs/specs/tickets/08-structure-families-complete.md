@@ -9,4 +9,4 @@
 - [ ] Paths are bounded in length and never visit an object type twice; a cyclic ontology derives a finite suite.
 - [ ] Every probe records its number of hops and the elements on its path.
 - [ ] The three derive checks and their mutations pass for each family.
-- [ ] The worked example's structure questions are produced exactly.
+- [ ] The worked example's structure questions are produced with the same content: object, property, expected answer, evidence and dependencies. The wording comes from the fixed template.
