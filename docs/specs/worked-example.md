@@ -167,7 +167,9 @@ The label is the conflict taxonomy applied to the data the question touches, wha
 family: the day rate of Q7 is in conflict and a rule resolves it, so its label is resolvable
 even though the expected behaviour is a refusal.
 
-Two notes on dependencies.
+Three notes on dependencies.
+
+- Every question also depends on the sources its evidence lives in, which the table leaves out to stay readable: `crm` for Q1; `crm` and `erp` for Q3 and Q4; `crm`, `erp` and `handbook` for a conflict a rule resolves. Removing a source from the ontology removes the questions whose evidence it holds. (Added on 2026-11-21 with ticket 10; it waits for the owner's confirmation.)
 
 - Q5 depends on `R2` and not on the end of `R2`: on 2026-05-15 the rule is in force whether
   or not its end is known. Q6 depends on `R3` and on its start.

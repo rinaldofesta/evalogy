@@ -2,7 +2,14 @@
 
 **What to build:** A reduced ontology is declared as a removal, its coverage restricts the reference suite, and a new command reports, from one complete stored run, the restricted verdict and the detections lost, with a control.
 
-**Blocked by:** 07 (Attempt contract: failure cause and the new scorer version)
+**Decisions for this ticket.**
+- A probe also depends on the sources its evidence lives in: the source of a looked-up field, every source in conflict, and the documents source of a rule's clause. An ontology that does not know a source cannot describe a conflict with it. The worked example's dependency table gains the sources.
+- What a removal takes with it: an object type takes its properties, its links and the rules scoped to any of them; a property takes the rules scoped to it; a source takes the properties and links only it records and the rules that name it.
+- The run is read from its stored log, one outcome per probe and attempt, not from the summary.
+- The control is stratified by family: each random removal takes, from each family, as many probes as the targeted one. Levels do not exist yet (ticket 25). The number of draws and their seed are given on the command line; there is no hidden default.
+- The command is `tessera ontology reduce`.
+
+**Blocked by:** 07 (Attempt contract: failure cause); 09 (Precedence rules and conflicts)
 
 **Status:** ready-for-agent
 
