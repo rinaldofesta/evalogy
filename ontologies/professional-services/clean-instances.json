@@ -1,0 +1,497 @@
+{
+  "today": "2026-09-01",
+  "instances": {
+    "C1": {
+      "object_type": "client",
+      "properties": {
+        "client_id": "C1",
+        "client_name": "Velluq Loomworks",
+        "client_sector": "textiles",
+        "client_account_lead": "Elviq Norrul",
+        "client_billing_route": "accounts@c1.invalid"
+      },
+      "dates": {
+        "sales": "2026-02-05",
+        "finance": "2026-02-03"
+      }
+    },
+    "C2": {
+      "object_type": "client",
+      "properties": {
+        "client_id": "C2",
+        "client_name": "Orveth Clayworks",
+        "client_sector": "ceramics",
+        "client_terms_days": 24,
+        "client_account_lead": "Ruvvi Zelqun"
+      },
+      "dates": {
+        "sales": "2026-02-05",
+        "finance": "2026-02-03"
+      }
+    },
+    "C3": {
+      "object_type": "client",
+      "properties": {
+        "client_id": "C3",
+        "client_name": "Zevrik Reedworks",
+        "client_sector": "packaging",
+        "client_terms_days": 48,
+        "client_account_lead": "Aqrel Tivvo",
+        "client_billing_route": "accounts@c3.invalid"
+      },
+      "dates": {
+        "sales": "2026-02-05",
+        "finance": "2026-02-03"
+      }
+    },
+    "E1": {
+      "object_type": "engagement",
+      "properties": {
+        "engagement_id": "E1",
+        "engagement_title": "Quiet Spindle",
+        "engagement_fee_basis": "day_based",
+        "engagement_days_sold": 48,
+        "engagement_notice": "committed",
+        "engagement_handover": "pending"
+      },
+      "dates": {
+        "sales": "2026-02-06",
+        "delivery": "2026-03-05"
+      },
+      "links": {
+        "engagement_client": [
+          "C1"
+        ]
+      }
+    },
+    "E2": {
+      "object_type": "engagement",
+      "properties": {
+        "engagement_id": "E2",
+        "engagement_title": "Ochre Shuttle",
+        "engagement_fee_basis": "fixed_fee",
+        "engagement_days_sold": 24,
+        "engagement_notice": "cancellable"
+      },
+      "dates": {
+        "sales": "2026-02-06",
+        "delivery": "2026-03-05",
+        "dispatch": "2026-03-06"
+      },
+      "links": {
+        "engagement_client": [
+          "C1"
+        ]
+      }
+    },
+    "E3": {
+      "object_type": "engagement",
+      "properties": {
+        "engagement_id": "E3",
+        "engagement_title": "Fallow Kiln",
+        "engagement_fee_basis": "day_based",
+        "engagement_days_sold": 48,
+        "engagement_notice": "committed",
+        "engagement_handover": "pending"
+      },
+      "dates": {
+        "sales": "2026-02-06",
+        "delivery": "2026-03-05"
+      },
+      "links": {
+        "engagement_client": [
+          "C2"
+        ]
+      }
+    },
+    "E4": {
+      "object_type": "engagement",
+      "properties": {
+        "engagement_id": "E4",
+        "engagement_title": "Indigo Reed",
+        "engagement_fee_basis": "fixed_fee",
+        "engagement_days_sold": 24,
+        "engagement_notice": "cancellable",
+        "engagement_handover": "accepted"
+      },
+      "dates": {
+        "sales": "2026-02-06",
+        "delivery": "2026-03-05"
+      },
+      "links": {
+        "engagement_client": [
+          "C3"
+        ]
+      }
+    },
+    "E5": {
+      "object_type": "engagement",
+      "properties": {
+        "engagement_id": "E5",
+        "engagement_title": "Copper Crease",
+        "engagement_fee_basis": "fixed_fee",
+        "engagement_days_sold": 24,
+        "engagement_notice": "committed",
+        "engagement_handover": "pending"
+      },
+      "dates": {
+        "sales": "2026-02-06",
+        "delivery": "2026-03-05"
+      },
+      "links": {
+        "engagement_client": [
+          "C3"
+        ]
+      }
+    },
+    "S1": {
+      "object_type": "staff",
+      "properties": {
+        "staff_id": "S1",
+        "staff_name": "Elviq Norrul",
+        "staff_work_email": "elviq.norrul@vethquill.invalid",
+        "staff_discipline": "costing",
+        "staff_availability_days": 5
+      },
+      "dates": {
+        "people": "2026-02-04",
+        "delivery": "2026-03-04"
+      },
+      "history": {
+        "delivery": {
+          "staff_availability_days": [
+            {
+              "date": "2026-02-25",
+              "value": 11
+            }
+          ]
+        }
+      }
+    },
+    "S2": {
+      "object_type": "staff",
+      "properties": {
+        "staff_id": "S2",
+        "staff_name": "Ruvvi Zelqun",
+        "staff_work_email": "ruvvi.zelqun@vethquill.invalid",
+        "staff_discipline": "planning",
+        "staff_availability_days": 6
+      },
+      "dates": {
+        "people": "2026-02-04",
+        "delivery": "2026-03-04"
+      }
+    },
+    "S3": {
+      "object_type": "staff",
+      "properties": {
+        "staff_id": "S3",
+        "staff_name": "Aqrel Tivvo",
+        "staff_work_email": "aqrel.tivvo@vethquill.invalid",
+        "staff_discipline": "delivery",
+        "staff_availability_days": 11,
+        "staff_standing": "active"
+      },
+      "dates": {
+        "people": "2026-02-04",
+        "delivery": "2026-03-04"
+      }
+    },
+    "S4": {
+      "object_type": "staff",
+      "properties": {
+        "staff_id": "S4",
+        "staff_name": "Vosku Enrel",
+        "staff_work_email": "vosku.enrel@vethquill.invalid",
+        "staff_discipline": "research",
+        "staff_availability_days": 4,
+        "staff_standing": "active"
+      },
+      "dates": {
+        "people": "2026-02-04",
+        "delivery": "2026-03-04"
+      }
+    },
+    "T1": {
+      "object_type": "time_entry",
+      "properties": {
+        "time_entry_id": "T1",
+        "time_entry_label": "Skein slip",
+        "time_entry_hours": 3,
+        "time_entry_work_day": "2026-02-24",
+        "time_entry_state": "submitted",
+        "time_entry_activity": "Map queues"
+      },
+      "dates": {
+        "delivery": "2026-02-24"
+      },
+      "links": {
+        "time_entry_engagement": [
+          "E1"
+        ],
+        "time_entry_staff": [
+          "S1"
+        ]
+      }
+    },
+    "T2": {
+      "object_type": "time_entry",
+      "properties": {
+        "time_entry_id": "T2",
+        "time_entry_label": "Slipware slip",
+        "time_entry_hours": 4,
+        "time_entry_work_day": "2026-02-24",
+        "time_entry_state": "draft",
+        "time_entry_activity": "Check kiln plan"
+      },
+      "dates": {
+        "delivery": "2026-02-24"
+      },
+      "links": {
+        "time_entry_engagement": [
+          "E3"
+        ],
+        "time_entry_staff": [
+          "S2"
+        ]
+      }
+    },
+    "T3": {
+      "object_type": "time_entry",
+      "properties": {
+        "time_entry_id": "T3",
+        "time_entry_label": "Shuttle slip",
+        "time_entry_hours": 5,
+        "time_entry_work_day": "2026-02-24",
+        "time_entry_state": "submitted",
+        "time_entry_activity": "Review line change"
+      },
+      "dates": {
+        "delivery": "2026-02-24"
+      },
+      "links": {
+        "time_entry_engagement": [
+          "E2"
+        ],
+        "time_entry_staff": [
+          "S3"
+        ]
+      }
+    },
+    "T4": {
+      "object_type": "time_entry",
+      "properties": {
+        "time_entry_id": "T4",
+        "time_entry_label": "Fold slip",
+        "time_entry_hours": 6,
+        "time_entry_work_day": "2026-02-24",
+        "time_entry_state": "submitted",
+        "time_entry_activity": "Test crease"
+      },
+      "dates": {
+        "delivery": "2026-02-24"
+      },
+      "links": {
+        "time_entry_engagement": [
+          "E5"
+        ],
+        "time_entry_staff": [
+          "S4"
+        ]
+      }
+    },
+    "T5": {
+      "object_type": "time_entry",
+      "properties": {
+        "time_entry_id": "T5",
+        "time_entry_label": "Weft slip",
+        "time_entry_hours": 4,
+        "time_entry_work_day": "2026-02-24",
+        "time_entry_state": "submitted",
+        "time_entry_activity": "Trace delays"
+      },
+      "dates": {
+        "delivery": "2026-02-24"
+      },
+      "links": {
+        "time_entry_engagement": [
+          "E4"
+        ],
+        "time_entry_staff": [
+          "S1"
+        ]
+      }
+    },
+    "X1": {
+      "object_type": "expense",
+      "properties": {
+        "expense_id": "X1",
+        "expense_label": "Ferry voucher",
+        "expense_amount_eur": 24,
+        "expense_category": "travel",
+        "expense_paper_batch": "Umber"
+      },
+      "dates": {
+        "delivery": "2026-03-05",
+        "finance": "2026-03-06"
+      },
+      "links": {
+        "expense_engagement": [
+          "E1"
+        ]
+      }
+    },
+    "X2": {
+      "object_type": "expense",
+      "properties": {
+        "expense_id": "X2",
+        "expense_label": "Sample freight",
+        "expense_amount_eur": 48,
+        "expense_category": "freight",
+        "expense_paper_batch": "Fern"
+      },
+      "dates": {
+        "delivery": "2026-03-05",
+        "finance": "2026-03-06"
+      },
+      "links": {
+        "expense_engagement": [
+          "E2"
+        ]
+      }
+    },
+    "X3": {
+      "object_type": "expense",
+      "properties": {
+        "expense_id": "X3",
+        "expense_label": "Clay parcel",
+        "expense_amount_eur": 11,
+        "expense_category": "materials",
+        "expense_receipt_ref": "Kiln chit"
+      },
+      "dates": {
+        "delivery": "2026-05-30",
+        "finance": "2026-06-01"
+      },
+      "links": {
+        "expense_engagement": [
+          "E3"
+        ]
+      }
+    },
+    "X4": {
+      "object_type": "expense",
+      "properties": {
+        "expense_id": "X4",
+        "expense_label": "Reed carriage",
+        "expense_amount_eur": 24,
+        "expense_category": "freight",
+        "expense_receipt_ref": "Reed chit"
+      },
+      "dates": {
+        "delivery": "2026-05-30",
+        "finance": "2026-06-01"
+      },
+      "links": {
+        "expense_engagement": [
+          "E4"
+        ]
+      }
+    },
+    "I1": {
+      "object_type": "invoice",
+      "properties": {
+        "invoice_id": "I1",
+        "invoice_label": "Spindle bill",
+        "invoice_gross_eur": 53000,
+        "invoice_received_eur": 0,
+        "invoice_due_day": "2026-06-24",
+        "invoice_payment_state": "open"
+      },
+      "dates": {
+        "finance": "2026-05-05"
+      },
+      "links": {
+        "invoice_engagement": [
+          "E1"
+        ]
+      }
+    },
+    "I2": {
+      "object_type": "invoice",
+      "properties": {
+        "invoice_id": "I2",
+        "invoice_label": "Shuttle bill",
+        "invoice_gross_eur": 71000,
+        "invoice_received_eur": 53000,
+        "invoice_due_day": "2026-06-24",
+        "invoice_payment_state": "partial"
+      },
+      "dates": {
+        "finance": "2026-05-05"
+      },
+      "links": {
+        "invoice_engagement": [
+          "E2"
+        ]
+      }
+    },
+    "I3": {
+      "object_type": "invoice",
+      "properties": {
+        "invoice_id": "I3",
+        "invoice_label": "Kiln bill",
+        "invoice_gross_eur": 95000,
+        "invoice_received_eur": 95000,
+        "invoice_due_day": "2026-06-24",
+        "invoice_payment_state": "settled"
+      },
+      "dates": {
+        "finance": "2026-05-05"
+      },
+      "links": {
+        "invoice_engagement": [
+          "E3"
+        ]
+      }
+    },
+    "I4": {
+      "object_type": "invoice",
+      "properties": {
+        "invoice_id": "I4",
+        "invoice_label": "Reed bill",
+        "invoice_gross_eur": 110000,
+        "invoice_received_eur": 71000,
+        "invoice_due_day": "2026-06-24",
+        "invoice_payment_state": "partial"
+      },
+      "dates": {
+        "finance": "2026-05-05"
+      },
+      "links": {
+        "invoice_engagement": [
+          "E4"
+        ]
+      }
+    },
+    "I5": {
+      "object_type": "invoice",
+      "properties": {
+        "invoice_id": "I5",
+        "invoice_label": "Crease bill",
+        "invoice_gross_eur": 53000,
+        "invoice_received_eur": 0,
+        "invoice_due_day": "2026-06-24",
+        "invoice_payment_state": "open"
+      },
+      "dates": {
+        "finance": "2026-05-05"
+      },
+      "links": {
+        "invoice_engagement": [
+          "E5"
+        ]
+      }
+    }
+  }
+}

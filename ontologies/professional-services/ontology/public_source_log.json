@@ -1,0 +1,85 @@
+{
+  "public_sources": {
+    "project_operations": {
+      "url": "https://learn.microsoft.com/en-us/dynamics365/project-operations/welcome-to-project-operations",
+      "date_read": "2026-11-20",
+      "licence": "Microsoft site terms, not read"
+    },
+    "project_finance": {
+      "url": "https://learn.microsoft.com/en-us/dynamics365/project-operations/pro/project-operations-overview-lite",
+      "date_read": "2026-11-20",
+      "licence": "Microsoft site terms, not read"
+    },
+    "invoice_vocab": {
+      "url": "https://schema.org/Invoice",
+      "date_read": "2026-11-20",
+      "licence": "CC BY-SA 3.0"
+    },
+    "services_filing": {
+      "url": "https://www.sec.gov/Archives/edgar/data/1467373/000146737325000217/acn-20250831.htm",
+      "date_read": "2026-11-20",
+      "licence": "public filing; reuse terms not stated"
+    },
+    "persons": {
+      "url": "https://developer.personio.de/reference/get_v2-persons",
+      "date_read": "2026-11-20",
+      "licence": "not stated"
+    },
+    "privacy": {
+      "url": "http://publications.europa.eu/resource/celex/32016R0679",
+      "date_read": "2026-11-20",
+      "licence": "EU legal text; EUR-Lex reuse policy not read"
+    }
+  },
+  "modelling_choices": [
+    "sales",
+    "handbook",
+    "dispatch",
+    "client_id",
+    "client_name",
+    "engagement_id",
+    "engagement_title",
+    "staff_id",
+    "staff_name",
+    "time_entry_id",
+    "time_entry_label",
+    "expense_id",
+    "expense_label",
+    "invoice_id",
+    "invoice_label",
+    "client_billing_route",
+    "client_sector",
+    "client_terms_days",
+    "client_account_lead",
+    "engagement_days_sold",
+    "engagement_handover",
+    "staff_discipline",
+    "staff_availability_days",
+    "time_entry_work_day",
+    "time_entry_state",
+    "time_entry_activity",
+    "expense_category",
+    "expense_paper_batch",
+    "expense_receipt_ref",
+    "invoice_gross_eur",
+    "invoice_received_eur",
+    "engagement_client",
+    "time_entry_staff",
+    "time_entry_engagement",
+    "expense_engagement",
+    "invoice_engagement",
+    "client_booked_days",
+    "engagement_billed_eur",
+    "invoice_outstanding_eur",
+    "approve_time",
+    "chase_payment",
+    "delivery_lead",
+    "finance_clerk",
+    "people_steward",
+    "access_people_steward",
+    "binding_default",
+    "client_latest",
+    "handover_latest",
+    "handover_register"
+  ]
+}

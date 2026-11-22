@@ -80,5 +80,6 @@ def check_raw_noise(org, reference, inputs, level, manifest):
             field, = [f for f, v in row["fields"].items() if v != current["fields"][f]]
             stale[obj, owner + "_" + field].add((row["date"], str(row["fields"][field])))
             counts["stale"] += 1
-    assert unrelated_sources == ({"crm": 1, "erp": 1} if level == 3 else {})
+    record_sources = {name for name, source in structure["sources"].items() if source["kind"] == "records"}
+    assert unrelated_sources == (dict.fromkeys(record_sources, 1) if level == 3 else {})
     return stale, counts
