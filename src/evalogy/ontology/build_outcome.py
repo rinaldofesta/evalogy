@@ -3,7 +3,7 @@
 from pathlib import Path
 from typing import Literal
 
-from pydantic import NonNegativeInt, PositiveInt, ValidationError, model_validator
+from pydantic import Field, NonNegativeInt, PositiveInt, ValidationError, model_validator
 
 from evalogy.contract import ReceiptUsage
 from evalogy.models import Digest
@@ -25,6 +25,7 @@ class BuildUsage(ReceiptUsage):
 
 
 class BuildOutcome(Artifact):
+    sealed: Literal[True] | None = Field(default=None, exclude_if=lambda value: value is None)
     ok: bool
     status: Literal["built", "invalid_submission", "no_submission", "limit_reached", "transport_error", "void"]
     reason: str

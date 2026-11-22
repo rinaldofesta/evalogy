@@ -14,6 +14,7 @@ from evalogy import paths
 from evalogy.examples import ORGS
 from evalogy.factory.generate import generate_variant
 from evalogy.models import SAFE_NAME, Blueprint
+from evalogy.sealing import check_suite_read
 
 
 class DerivedRunError(ValueError):
@@ -64,7 +65,9 @@ def get_blueprint(name: str, seed: int = 0, *, store_dir: Path | None = None) ->
     if base not in path.parents:                     # defense in depth: stay inside the store
         raise ValueError(f"invalid org name {name!r}")
     if path.exists():
-        blueprint = Blueprint.model_validate_json(path.read_text())
+        content = path.read_bytes()
+        check_suite_read(content)
+        blueprint = Blueprint.model_validate_json(content)
         if not seed:
             return blueprint
         validate_derived_run(blueprint, seed=seed)

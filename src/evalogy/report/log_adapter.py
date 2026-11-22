@@ -160,6 +160,19 @@ def log_header(log: EvalLog) -> RunHeader:
     )
 
 
+def sealed_log_counts(path: Path) -> dict[str, int] | None:
+    from evalogy.sealing import sealed_log
+    from evalogy.store import RunStore
+
+    owner = RunStore.sealed_log_owner(path)
+    if owner is not None:
+        return dict(owner.data["counts"])
+    header = read_eval_log(path, header_only=True)
+    if sealed_log(header.eval.metadata):
+        return {"attempts": header.results.total_samples} if header.results else {}
+    return None
+
+
 def read_log(path: Path | IO[bytes]) -> EvalLog:
     """Read an Inspect log with attachments resolved — the one place that happens."""
     return read_eval_log(path, resolve_attachments=True)

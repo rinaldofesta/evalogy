@@ -23,6 +23,7 @@ from pydantic import (
     field_validator,
     model_validator,
 )
+from pydantic.json_schema import SkipJsonSchema
 
 from evalogy.silos import registry as silo_types
 
@@ -208,6 +209,7 @@ Digest = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 
 
 class Derivation(BaseModel):
+    sealed: SkipJsonSchema[Literal[True] | None] = Field(default=None, exclude_if=_is_none)
     ontology_digest: Digest
     organisation_digest: Digest
     deriver_version: str

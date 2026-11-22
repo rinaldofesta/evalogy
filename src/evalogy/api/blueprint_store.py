@@ -14,6 +14,7 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from evalogy.models import SAFE_NAME, Blueprint
+from evalogy.sealing import check_suite_read, reading_suites
 
 
 class BlueprintStoreError(Exception):
@@ -53,6 +54,8 @@ def list_blueprints(store_dir: str | Path, *, seed: bool = True) -> list[dict]:
                 bp = Blueprint.model_validate_json(path.read_text())
             except Exception:  # noqa: BLE001 — skip unreadable files, don't crash the list
                 continue
+            if bp.derivation and bp.derivation.sealed:
+                continue
             out.append({"id": path.stem, "claims": len(bp.claims), "probes": len(bp.probes)})
     return out
 
@@ -61,7 +64,10 @@ def get_blueprint(store_dir: str | Path, blueprint_id: str) -> Blueprint | None:
     path = blueprint_path(store_dir, blueprint_id)
     if not path.exists():
         return None
-    return Blueprint.model_validate_json(path.read_text())
+    content = path.read_bytes()
+    with reading_suites(sealed=False):
+        check_suite_read(content)
+    return Blueprint.model_validate_json(content)
 
 
 def save_blueprint(store_dir: str | Path, blueprint_id: str, blueprint: Blueprint) -> None:

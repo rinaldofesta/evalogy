@@ -11,6 +11,8 @@ from tempfile import TemporaryDirectory
 
 from pydantic import Field
 
+from evalogy.sealing import private_write
+
 from .formats import (
     SCOPE_ORDER,
     Artifact,
@@ -40,6 +42,8 @@ from .structure import (
     ended_by,
     in_force_on,
 )
+
+GENERATOR_VERSION = "gen-1"
 
 
 class PrivateManifest(Artifact):
@@ -329,18 +333,22 @@ def raw_files(records: list[StructuredRecord], documents: list[ClauseRecord], me
     return files
 
 
+def generation_inputs(clean: CleanInstances, plan: ConflictPlan | None) -> tuple[bytes, bytes, str]:
+    instances = clean.model_dump(mode="json", exclude_unset=True, exclude={"today"})
+    clean_bytes = canonical_bytes({**instances, "today": clean.today.isoformat()})
+    plan_bytes = canonical_bytes(plan.model_dump(mode="json")) if plan is not None else b""
+    return clean_bytes, plan_bytes, _digest(canonical_bytes(instances) + plan_bytes)
+
+
 def write_organisation(
     out: Path, ontology: Ontology, clean: CleanInstances, plan: ConflictPlan | None = None, *, salt: str | None = None,
-    noise: Noise | None = None,
+    noise: Noise | None = None, protocol: bytes | None = None,
 ) -> dict[str, str]:
     out = out.absolute()
     if out.is_symlink() or (out.exists() and (not out.is_dir() or any(out.iterdir()))):
         raise ValueError("output must be an empty directory or a new path, never a symbolic link")
-    instances = clean.model_dump(mode="json", exclude_unset=True, exclude={"today"})
-    clean_bytes = canonical_bytes({**instances, "today": clean.today.isoformat()})
-    plan_bytes = canonical_bytes(plan.model_dump(mode="json")) if plan is not None else b""
-    if salt is None:
-        salt = _digest(canonical_bytes(instances) + plan_bytes)
+    clean_bytes, plan_bytes, default_salt = generation_inputs(clean, plan)
+    salt = salt or default_salt
     records, documents, messages, manifest = project_organisation(ontology, clean, plan, salt)
     if noise:
         apply_noise(noise, ontology, clean, salt, records, manifest, plan)
@@ -352,18 +360,24 @@ def write_organisation(
         artifacts["private/noise.json"] = noise.canonical_bytes()
     if plan_bytes:
         artifacts["private/conflict-plan.json"] = plan_bytes
+    if protocol is not None:
+        artifacts["private/protocol.json"] = protocol
+        artifacts["raw/sealed"] = b""
+    seal = {"sealed": True} if protocol is not None else {}
     digests = {}
     out.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=out.parent) as directory:
         stage = Path(directory) / "organisation"
         stage.mkdir(mode=0o700)
+        write = private_write if protocol is not None else Path.write_bytes
         for name, data in artifacts.items():
             target = stage / name
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(data)
+            write(target, data)
             digests[name] = _digest(data)
-        digests["organisation"] = _digest(canonical_bytes(digests))
-        (stage / "private/digests.json").write_bytes(canonical_bytes({"ontology": ontology.digest(), "digests": digests}))
+        digests["organisation"] = _digest(canonical_bytes({**digests, **seal}))
+        receipt = canonical_bytes({"ontology": ontology.digest(), "digests": digests, **seal})
+        write(stage / "private/digests.json", receipt)
         try:
             stage.rename(out)
         except OSError as exc:

@@ -70,8 +70,11 @@ What an agent is given beyond the question and the tools: nothing, a refusal sca
 _Avoid_: arm (kept for a study's design), mode, setting
 
 **Sealed organisation**:
-A synthetic organisation generated from a seed nobody inspects before a study is submitted, evaluated once at the end.
+A synthetic organisation reserved for the final evaluation of a study. Until the protocol is revealed, operator commands disclose counts and digests. The evaluated agents receive the data required by their tasks.
 _Avoid_: holdout, test set
+
+**Protocol commitment**:
+The published digest of the private, replayable protocol that fixes a study organisation, its generation inputs and the versions of its measuring instrument before evaluation.
 
 **Precedence rule**:
 The part of the ontology that says which source wins when two sources disagree on a property. It decides whether the right answer to a conflict is a value or a refusal.

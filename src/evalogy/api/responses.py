@@ -116,3 +116,9 @@ class Provider(BaseModel):
     configured: bool
     readiness: ProviderReadiness
     fields: list[ProviderField]
+
+
+def refuse_sealed(counts: dict | None = None) -> None:
+    from fastapi import HTTPException
+
+    raise HTTPException(403, detail=[{"message": "Organisation is sealed.", "counts": counts or {}}])

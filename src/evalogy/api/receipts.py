@@ -118,6 +118,8 @@ def receipt_from_log(log, report: Mapping[str, Any], *, requested_model: str | N
         },
         "usage": usage,
     }
+    if (spec.metadata or {}).get("evalogy_sealed") is True:
+        receipt["sealed"] = True
     return receipt
 
 

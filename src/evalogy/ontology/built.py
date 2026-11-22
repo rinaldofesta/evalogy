@@ -116,6 +116,8 @@ def load_built(path: Path, *, max_bytes: int = MAX_BYTES, max_elements: int = MA
             with os.scandir(directory) as children:
                 names = set()
                 for child in children:
+                    if child.name == "sealed" and child.is_file(follow_symlinks=False) and child.stat().st_size == 0:
+                        continue
                     if child.name not in _FILENAMES:
                         raise ValueError(f"{path}: unexpected file {child.name!r}")
                     names.add(child.name[:-5])

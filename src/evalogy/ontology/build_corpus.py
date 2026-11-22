@@ -2,6 +2,7 @@
 
 import json
 import os
+import stat
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -65,11 +66,17 @@ class Corpus:
 
 def read_corpus_files(raw: Path) -> dict[str, bytes]:
     directory = os.open(raw, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    files = {}
+    files: dict[str, bytes] = {}
     try:
         with os.scandir(directory) as children:
             names = set()
             for entry in children:
+                if entry.name == "sealed":
+                    info = entry.stat(follow_symlinks=False)
+                    if not stat.S_ISREG(info.st_mode) or info.st_size:
+                        raise ValueError("invalid raw seal marker")
+                    files["sealed"] = b""
+                    continue
                 if entry.name not in (*SILOS, "today.json"):
                     raise ValueError("expected only raw silos and today.json; pass the raw directory of the organisation")
                 names.add(entry.name)

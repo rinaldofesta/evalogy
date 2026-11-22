@@ -3,7 +3,7 @@
 import asyncio
 import hashlib
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from shutil import rmtree
 from typing import Any
@@ -25,6 +25,7 @@ from evalogy import __version__
 from evalogy.api.receipts import usage_totals
 from evalogy.api.scrub import scrub_error
 from evalogy.evals.task import check_context_window
+from evalogy.sealing import private_execution, private_write, raw_is_sealed
 from evalogy.store import _write_atomic
 
 from .build_corpus import SILOS, Corpus, load_corpus
@@ -153,6 +154,8 @@ def build(raw: Path, out: Path, *, model: str, quantisation: str | None, server:
                           declared_context_window=context_window, limits=limits,
                           prompt_sha256=hashlib.sha256(_PROMPT.encode()).hexdigest(),
                           corpus_sha256=None, corpus_counts={}, evalogy_version=__version__)
+    if raw_is_sealed(raw):
+        plan["sealed"] = True
     corpus = None
     reason = None
     try:
@@ -169,18 +172,23 @@ def build(raw: Path, out: Path, *, model: str, quantisation: str | None, server:
     outcome = dict(plan, ok=False, status="void", reason=reason, usage=usage_totals([]), attempts=0, built_sha256=None)
     with _destination(out) as stage:
         if corpus is not None and reason is None:
-            files = asyncio.run(_execute(corpus, model, limits, outcome))
+            with private_execution(stage) if plan.get("sealed") else nullcontext():
+                files = asyncio.run(_execute(corpus, model, limits, outcome))
             if files:
                 try:
                     built = stage / "built"
-                    built.mkdir()
+                    built.mkdir(mode=0o700)
                     for name, data in files.items():
-                        (built / name).write_bytes(data)
+                        private_write(built / name, data)
+                    if plan.get("sealed"):
+                        private_write(built / "sealed", b"")
                     built.rename(out / "built")
                 except OSError as exc:
                     outcome.update(status="void", reason=f"cannot publish built files: {exc.strerror}")
                 else:
                     outcome.update(ok=True, built_sha256=files_digest(files))
+        if plan.get("sealed"):
+            outcome["reason"] = outcome["status"]
         stored = BuildOutcome.model_validate(outcome).model_dump()
         _write_atomic(out / "outcome.json", canonical_bytes(stored))
     return stored

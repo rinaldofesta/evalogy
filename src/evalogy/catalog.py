@@ -15,6 +15,7 @@ from evalogy.contract import Catalog, CatalogSuite, Defaults
 from evalogy.errors import SpecError
 from evalogy.models import Blueprint
 from evalogy.providers import connection_state
+from evalogy.sealing import SealedSuiteError
 
 DEFAULTS = Defaults()
 
@@ -97,7 +98,8 @@ def _user_suites(directory: Path) -> list[dict]:
         except Exception:  # noqa: BLE001 — one bad user file must not hide the catalog
             _LOG.warning("skipping unparseable user suite '%s'", suite_path.stem)
             continue
-        suites.append(_suite_row(suite_path.stem, blueprint))
+        if not (blueprint.derivation and blueprint.derivation.sealed):
+            suites.append(_suite_row(suite_path.stem, blueprint))
     return suites
 
 
@@ -150,6 +152,18 @@ def suite_name_for_org(org: str | None) -> str:
     return org
 
 
+def sealed_suite(ref: str, directory: Path) -> bool:
+    from evalogy.api.blueprint_store import BlueprintStoreError, blueprint_path
+    from evalogy.sealing import suite_is_sealed
+
+    name = SUITE_ALIASES.get(ref, ref)
+    org = BUILTIN_SUITES.get(name, {}).get("org", name)
+    try:
+        return suite_is_sealed(blueprint_path(directory, org))
+    except BlueprintStoreError:
+        return False
+
+
 def resolve_suite(ref: str, *, suites_dir: Path | None = None, seed: int = 0,
                   scaffold: str = "baseline", engine: str = "deterministic") -> tuple[dict, list[str]]:
     row, diagnostics, _ = resolve_suite_blueprint(ref, suites_dir=suites_dir, seed=seed, scaffold=scaffold, engine=engine)
@@ -171,6 +185,8 @@ def resolve_suite_blueprint(ref: str, *, suites_dir: Path | None, seed: int,
     try:
         blueprint = get_blueprint(org, store_dir=suites_dir or paths.suites_dir(),
                                   seed=seed if org == "meridian" else 0)
+    except SealedSuiteError:
+        raise
     except ValidationError as exc:
         issues = validation_issues(exc)
         message = "; ".join(f"{issue['location']}: {issue['message']}" for issue in issues)

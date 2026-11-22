@@ -258,7 +258,7 @@ def derive_with_inventory(ontology: Ontology, directory: Path) -> tuple[Blueprin
         if as_of is None:
             skipped = omitted
     derivation = Derivation(ontology_digest=ontology.digest(), organisation_digest=org.digest,
-                            deriver_version=DERIVER_VERSION, noise=org.noise_level, today=clean.today.isoformat())
+                            sealed=True if org.sealed else None, deriver_version=DERIVER_VERSION, noise=org.noise_level, today=clean.today.isoformat())
     return Blueprint(claims=claims, probes=probes, derivation=derivation), skipped, coverage_inventory(ontology, clean, plan)
 
 

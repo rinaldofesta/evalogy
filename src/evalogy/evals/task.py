@@ -15,6 +15,7 @@ from inspect_ai.agent import AgentPrompt, AgentSubmit, react
 from inspect_ai.scorer import pass_k
 from inspect_ai.tool import ToolDef, mcp_server_stdio
 
+from evalogy import paths
 from evalogy.api.receipts import suite_identity
 from evalogy.compiler import compile_blueprint
 from evalogy.contract import Condition, ConditionProtocol
@@ -31,6 +32,7 @@ from evalogy.ontology import load_ontology
 from evalogy.ontology.built import load_built
 from evalogy.ontology.render import render_ontology
 from evalogy.orgs import get_blueprint, validate_derived_run
+from evalogy.sealing import sealed_ontology
 from evalogy.silos.registry import SiloType
 from evalogy.silos.registry import registry as silo_registry
 
@@ -222,7 +224,7 @@ def _sha256(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def _tool_characters(blueprint: Blueprint) -> int:
+def _tool_characters(blueprint: Blueprint, *, sealed: bool) -> int:
     async def measure(out: Path) -> int:
         total = 0
         for server in _mcp_servers(blueprint, out):
@@ -230,7 +232,10 @@ def _tool_characters(blueprint: Blueprint) -> int:
                 total += sum(len(ToolDef(tool).description) for tool in await server.tools())
         return total
 
-    with TemporaryDirectory() as scratch, ThreadPoolExecutor(max_workers=1) as worker:
+    parent = paths.home() if sealed else None
+    if parent is not None:
+        parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=parent) as scratch, ThreadPoolExecutor(max_workers=1) as worker:
         out = Path(scratch)
         compile_blueprint(blueprint, out)
         return worker.submit(asyncio.run, asyncio.wait_for(measure(out), timeout=60)).result()
@@ -273,7 +278,8 @@ def prepare_prompt(blueprint: Blueprint, scaffold: str, condition: Condition,
         protocol.system_prompt_sha256 = _sha256(prompt)
         protocol.submit_description_sha256 = _sha256(submit)
     if context_window is not None:
-        characters = (len(prompt) + len(submit) + _tool_characters(blueprint)
+        sealed = bool(blueprint.derivation and blueprint.derivation.sealed) or sealed_ontology(ontology)
+        characters = (len(prompt) + len(submit) + _tool_characters(blueprint, sealed=sealed)
                       + max((len(p.question) for p in blueprint.probes), default=0))
         check_context_window(characters, context_window)
     solver_prompt = AgentPrompt(prompt, assistant_prompt=None) if blueprint.derivation else instructions
@@ -296,6 +302,8 @@ def evalogy_probes(judge: str = "deterministic", org: str | None = None, k: int 
     validate_derived_run(blueprint, scaffold=scaffold, judge=judge)
     prompt, submit, protocol = prepare_prompt(blueprint, scaffold, condition, ontology, context_window)
     metadata = {"evalogy_suite": suite_identity(blueprint).model_dump()}
+    if sealed_ontology(ontology):
+        metadata["evalogy_sealed"] = True
     if protocol.condition is not None:
         metadata["evalogy_condition"] = protocol.model_dump()
     manifest, servers = _compiled_org(blueprint)

@@ -25,7 +25,7 @@ Spec: [`../2026-11-20-ontology-derived-suites.md`](../2026-11-20-ontology-derive
 | 18 | [Build step](18-build-step.md) | 05 | done |
 | 19 | [From a built ontology to a restricted verdict](19-from-a-built-ontology-to-a-restricted-verdict.md) | 10, 17, 18 | done |
 | 20 | [Run conditions](20-run-conditions.md) | 07, 09 | done |
-| 21 | [Protocol commitment and sealed organisations](21-protocol-commitment-and-sealed-organisations.md) | 06 | ready-for-agent |
+| 21 | [Protocol commitment and sealed organisations](21-protocol-commitment-and-sealed-organisations.md) | 06 | done |
 | 22 | [Reference ontology of professional services](22-reference-ontology-of-professional-services.md) | 08, 09, 11, 12, 13, 14, 15 | needs-owner |
 | 23 | [Second independent review and agreement](23-second-independent-review-and-agreement.md) | 22 | needs-owner |
 | 24 | [Mapping to OWL, SHACL and PROV-O](24-mapping-to-owl-shacl-and-prov-o.md) | 11, 14 | done |

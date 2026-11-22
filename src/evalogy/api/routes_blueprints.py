@@ -12,6 +12,7 @@ from pydantic import ValidationError
 from evalogy.api import blueprint_store
 from evalogy.api import responses as R
 from evalogy.models import Blueprint
+from evalogy.sealing import sealed_identity, suite_is_sealed
 
 router = APIRouter()
 
@@ -19,6 +20,8 @@ router = APIRouter()
 def _validated_blueprint(data: dict):
     """Return a model plus the store's shared shape-and-compile issues (one pydantic
     parse, not two — validate_and_build already keeps the model it built)."""
+    if sealed_identity(data):
+        R.refuse_sealed()
     return blueprint_store.validate_and_build(data)
 
 
@@ -46,6 +49,8 @@ def get_blueprint(blueprint_id: str, request: Request):
 
 @router.post("/api/blueprints/validate", response_model=R.ValidationResult)
 def validate_blueprint(blueprint: dict = Body(...)):
+    if sealed_identity(blueprint):
+        R.refuse_sealed()
     errors = blueprint_store.validate_blueprint(blueprint)
     return {"ok": not errors, "errors": errors}
 
@@ -72,6 +77,8 @@ def create_blueprint(request: Request, payload: dict = Body(...)):
     try:
         if blueprint_store.exists(request.app.state.blueprint_dir, blueprint_id):
             raise HTTPException(409, f"blueprint '{blueprint_id}' already exists")
+        if suite_is_sealed(blueprint_store.blueprint_path(request.app.state.blueprint_dir, blueprint_id)):
+            R.refuse_sealed()
         blueprint_store.save_blueprint(request.app.state.blueprint_dir, blueprint_id, bp)
     except blueprint_store.BlueprintStoreError as exc:
         raise HTTPException(400, str(exc)) from exc
@@ -84,6 +91,8 @@ def upsert_blueprint(blueprint_id: str, request: Request, blueprint: dict = Body
     if errors:
         raise HTTPException(400, detail=errors)
     try:
+        if suite_is_sealed(blueprint_store.blueprint_path(request.app.state.blueprint_dir, blueprint_id)):
+            R.refuse_sealed()
         blueprint_store.save_blueprint(request.app.state.blueprint_dir, blueprint_id, bp)
     except blueprint_store.BlueprintStoreError as exc:
         raise HTTPException(400, str(exc)) from exc
@@ -93,6 +102,8 @@ def upsert_blueprint(blueprint_id: str, request: Request, blueprint: dict = Body
 @router.delete("/api/blueprints/{blueprint_id}", response_model=R.BlueprintDeleted)
 def delete_blueprint(blueprint_id: str, request: Request):
     try:
+        if suite_is_sealed(blueprint_store.blueprint_path(request.app.state.blueprint_dir, blueprint_id)):
+            R.refuse_sealed()
         removed = blueprint_store.delete_blueprint(request.app.state.blueprint_dir,
                                                    blueprint_id)
     except blueprint_store.BlueprintStoreError as exc:

@@ -14,6 +14,7 @@ from evalogy.catalog import resolve_suite_blueprint
 from evalogy.contract import Plan, Run, RunSpec
 from evalogy.errors import SpecError
 from evalogy.report.compare import diagnose_report
+from evalogy.sealing import reading_suites
 from evalogy.store import RunRecord, RunStore
 from evalogy.verdict import verdict_of
 
@@ -37,6 +38,8 @@ def run_result_payload(
     """Build the ADR-0002 payload; ``ok`` is operational status, not reliability."""
     data = record.data
     status = data["status"]
+    if record.sealed:
+        return {"sealed": True, "ok": status in ("queued", "running", "completed"), "counts": data.get("counts", {})}
     report = record.report()
     receipt = record.receipt() if include_report else None
     verdict = None
@@ -110,7 +113,7 @@ def execute(
     runs waiting for it deliberately remain ``queued`` until their eval actually starts.
     """
     try:
-        planned = plan(spec, env=env, suites_dir=suites_dir)
+        planned = plan(spec, env=env, suites_dir=suites_dir, sealed=record.sealed)
         if not planned["ready"]:
             message = "; ".join(blocker["message"] for blocker in planned["blockers"])
             store.mark_failed(record.id, message)
@@ -121,7 +124,7 @@ def execute(
         run_dir = Path(record.dir)
         runner = eval_fn or _default_eval
 
-        with _EVAL_LOCK:
+        with _EVAL_LOCK, reading_suites(sealed=record.sealed):
             store.mark_running(record.id)
             previous_out = env.get("EVALOGY_OUT", _MISSING)
             previous_blueprints = env.get("EVALOGY_BLUEPRINT_DIR", _MISSING)
@@ -141,6 +144,7 @@ def execute(
                     },
                     log_dir=str(run_dir),
                     display="none",
+                    **({"log_realtime": False} if record.sealed else {}),
                     model_roles=(
                         {"grader": request["grader"]} if request["grader"] else None
                     ),
@@ -182,7 +186,7 @@ def _validated_spec(spec: dict | RunSpec) -> RunSpec:
 
 def plan(
     spec: dict | RunSpec, *, env: Mapping[str, str] = os.environ,
-    suites_dir: Path | None = None,
+    suites_dir: Path | None = None, sealed: bool = False,
 ) -> dict:
     """Return an offline execution plan whose blockers explain how to make it ready."""
     from evalogy.api.providers import (
@@ -200,10 +204,11 @@ def plan(
     diagnostics: list[str] = []
 
     try:
-        suite, suite_diagnostics, blueprint = resolve_suite_blueprint(
-            request.suite, suites_dir=suites_dir, seed=request.seed,
-            scaffold=request.scaffold, engine=request.engine,
-        )
+        with reading_suites(sealed=sealed):
+            suite, suite_diagnostics, blueprint = resolve_suite_blueprint(
+                request.suite, suites_dir=suites_dir, seed=request.seed,
+                scaffold=request.scaffold, engine=request.engine,
+            )
         diagnostics.extend(suite_diagnostics)
         derived = blueprint.derivation is not None
         if derived and request.condition is None:

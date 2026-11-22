@@ -31,6 +31,7 @@ from evalogy.api import (
     routes_providers,
     routes_runs,
 )
+from evalogy.sealing import SealedSuiteError
 from evalogy.store import RunStore
 
 
@@ -91,6 +92,10 @@ def create_app(home: Path | None = None, folder_eval_runner=None,
     app.state.schedule = schedule
     app.state.blueprint_dir = blueprint_dir or paths.suites_dir()
     app.state.env_file = _resolve_env_file(env_file)
+
+    @app.exception_handler(SealedSuiteError)
+    def sealed_suite_error(request: Request, exc: SealedSuiteError):
+        return JSONResponse(status_code=403, content={"detail": "Organisation is sealed."})
 
     @app.exception_handler(RequestValidationError)
     def _sanitized_validation_error(request: Request, exc: RequestValidationError):
