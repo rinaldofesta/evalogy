@@ -56,8 +56,49 @@ def derive_and_score(work):
     cli("validate", ONTOLOGY)
     cli("generate", ONTOLOGY, "--clean-instances", STUDY / "clean-instances.json",
         "--conflict-plan", STUDY / "conflict-plan.json", "--require-discriminating", "--out", "authored")
-    suite = cli("derive", ONTOLOGY, "authored", "--out", work / "authored.json")
-    return suite, cli("baselines", work / "authored.json")["strategies"]
+    suite_path = work / "authored.json"
+    baseline_path = work / "baselines.json"
+    suite = cli("derive", ONTOLOGY, "authored", "--out", suite_path)
+    baselines = cli("baselines", suite_path, "--out", baseline_path)
+    ablation = cli("ablate", ONTOLOGY, suite_path, baseline_path, "--class", "functions",
+                   "--class", "rules", "--class", "periods", "--class", "actions",
+                   "--class", "permissions", "--class", "governance+actions")
+    return suite, baselines["strategies"], ablation
+
+
+def ablation_measurements(report):
+    values = {"ablation.tests": report["tests"], "ablation.excluded": report["excluded_strategies"]}
+    significant = zero_loss = non_significant_with_losses = 0
+    prose_q = {("rules", "never_refuse"), ("periods", "never_refuse"),
+               ("periods", "read_all_apply_none"), ("rules", "most_recent")}
+    for row in report["rows"]:
+        name = row["class"]
+        prefix = f"ablation.{name}"
+        m = row["removed_probes"]
+        values[f"{prefix}.m"] = m
+        values[f"{prefix}.kept"] = row["kept"]
+        for cell in row["cells"]:
+            strategy = cell["strategy"]
+            key = f"{prefix}.{strategy}"
+            lost = cell["lost"]
+            q = Fraction(cell["q_exact"])
+            is_significant = q < Fraction(1, 20)
+            values[f"{key}.x"] = lost
+            values[f"{key}.expected"] = Fraction(m * cell["failures"], report["population"])
+            values[f"{key}.p_exact"] = cell["p_exact"]
+            values[f"{key}.q_exact"] = cell["q_exact"]
+            values[f"{key}.significant"] = is_significant
+            if (name, strategy) in prose_q:
+                values[f"{key}.q"] = q
+            if name == "governance+actions":
+                values[f"{key}.remaining"] = cell["failures"] - lost
+            significant += is_significant
+            zero_loss += lost == 0
+            non_significant_with_losses += lost > 0 and not is_significant
+    values["ablation.significant"] = significant
+    values["ablation.zero_loss"] = zero_loss
+    values["ablation.non_significant_with_losses"] = non_significant_with_losses
+    return values
 
 
 def ceiling(n):
@@ -86,8 +127,9 @@ def as_decimal(value):
 
 
 def measurements(work):
-    suite, strategies = derive_and_score(work)
+    suite, strategies, ablation = derive_and_score(work)
     values = ontology_counts()
+    values.update(ablation_measurements(ablation))
     families = suite["counts"]
     levels = [suite["counts_by_level"][str(i)] for i in range(3)]
     total = sum(families.values())

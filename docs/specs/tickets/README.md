@@ -46,8 +46,8 @@ Spec: [`../2026-12-10-paper-check.md`](../2026-12-10-paper-check.md). Stage 1 is
 
 | N | Ticket | Blocked by | Status |
 |---|---|---|---|
-| 35 | [Class ablation command](35-class-ablation-command.md) | none | ready-for-agent |
-| 36 | [Paper check: model-free numbers](36-paper-check-model-free-numbers.md) | none | ready-for-agent |
+| 35 | [Class ablation command](35-class-ablation-command.md) | none | done |
+| 36 | [Paper check: model-free numbers](36-paper-check-model-free-numbers.md) | none | done |
 | 37 | [Class ablation in the paper check](37-class-ablation-in-the-paper-check.md) | 35, 36 | ready-for-agent |
 | 38 | [Worked example in the paper check](38-worked-example-in-the-paper-check.md) | 36 | ready-for-agent |
 | 39 | [Sealing round trip in the paper check](39-sealing-round-trip-in-the-paper-check.md) | 36 | ready-for-agent |

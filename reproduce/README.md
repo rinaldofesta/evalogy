@@ -6,9 +6,9 @@ From a checkout with the locked development environment installed, run
 uv run --frozen python reproduce/verify_paper.py
 ```
 
-The check replays the [authored professional-services organisation](../ontologies/professional-services/README.md) through ontology validation, generation, derivation and the seven deterministic baselines. All CLI output files and the Evalogy home live in a temporary directory. The run needs no network, keys or model.
+The check replays the [authored professional-services organisation](../ontologies/professional-services/README.md) through ontology validation, generation, derivation, the seven deterministic baselines and class ablation. All CLI output files and the Evalogy home live in a temporary directory. The run needs no network, keys or model.
 
-Each line gives the item ID, PASS or DIFF, and the expected and observed values. Exit 0 means every item matched. Use `--json` for the same results as records, or `--expected PATH` to check a different copy of [expected.json](expected.json). Each expected item names the paper locations for its claim. A zero in a figure can appear as an empty cell.
+Each line gives the item ID, PASS or DIFF, and the expected and observed values. Exit 0 means every item matched. Use `--json` for the same results as records, or `--expected PATH` to check a different copy of [expected.json](expected.json). Each published claim lists its paper locations. The exact p and q fractions underlying Fig. 7 have empty location lists because the paper does not print those fractions. A zero in a figure can appear as an empty cell.
 
 ## Comparing numbers
 
@@ -20,6 +20,7 @@ For an upper bound, the check applies the same rounding, then advances one unit 
 
 - Table VIII uses the one-sided 95% zero-failure bound, `1 − 0.05^(1/n)`. The five-seed column uses five times each authored family count.
 - For the trend test, levels receive scores 0, 1 and 2. Conditional on the observed number of failures, the check enumerates allocations across levels, weights each by the product of its three binomial coefficients, and sums weights at or above the observed score. The z range uses the mean and variance of sampling without replacement. The bound covers the largest exact tail among the six rule-ignoring strategies.
+- Fig. 7 uses a single [class ablation](../docs/ontology-formats.md#class-ablation) across six removals. Each cell gives the observed loss and the expected loss under random removal, `m × K / N`, to one decimal place. The check records the exact p and adjusted q from the command and uses the unrounded q to check the figure’s significance shading.
 - Family sizing uses the observed failure count of `most_recent` (47 of 299). At a 60% failure share the inclusive hypergeometric tails start at 6 of 10 and 12 of 20.
 
 ## Corrections
@@ -27,3 +28,8 @@ For an upper bound, the check applies the same rounding, then advances one unit 
 - **Sec. X-B, `trend.p_max`.** Replace “p ≤ 1.1 × 10⁻¹²” with “p ≤ 1.2 × 10⁻¹²”. The largest exact one-sided tail is approximately 1.1488781 × 10⁻¹² for `always_act`.
 - **Sec. X-D, `ceiling.total.5`.** Replace “below 0.2%” with “an upper bound of approximately 0.2%”. At 1,495 instances the bound is 0.200183% to six decimal places. Table VIII already gives the correct one-decimal percentage.
 - **Related prose in Sec. IX (Meridian).** At 22 instances the same formula gives 12.73054%. Replace “below 12.7%” with “an upper bound of approximately 12.7%”.
+- **Abstract and Sec. X-C.** Replace “25 of 36” with “23 of 36”. Restricting the suite by each probe’s dependencies gives 23 cells with adjusted q < 0.05.
+- **Abstract and Sec. X-C.** Replace “the remaining eleven lose no detections at all” with “of the remaining 13 cells, ten lose no detections and three lose detections”. A nonzero loss can occur under size-matched random removal.
+- **Fig. 7 caption.** Replace “Every non-significant cell has zero lost detections” with “Ten non-significant cells lose no detections and three lose detections”. Removing rules loses one for `never_refuse` (q = 0.856). Removing periods loses four each for `never_refuse` (q = 0.066) and `read_all_apply_none` (q = 0.079).
+- **Sec. X-C and Fig. 7.** Replace the five rule-resolved conflicts and three failures with six probes removed and four detections lost for `most_recent` (q = 0.010). The restriction counts every probe that depends on a removed rule.
+- **Sec. X-C.** Replace the single unresolved-conflict claim with “Without governance and actions, 248 probes remain. Four strategies still fail the four retired-property probes. The other three pass every retained probe.” The governance class keeps the documents source that records property retirements.

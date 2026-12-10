@@ -25,7 +25,7 @@ def test_paper_check_passes_every_item_without_writing(tmp_path):
     run = run_check(home=tmp_path)
     assert run.returncode == 0, run.stderr + run.stdout
     expected = json.loads(EXPECTED.read_text())
-    assert len(expected) > 0
+    assert any(item["id"] == "ablation.tests" and item["value"] == 36 for item in expected)
     assert [line.split()[:2] for line in run.stdout.splitlines()] == [
         ["PASS", item["id"]] for item in expected
     ]
@@ -35,15 +35,15 @@ def test_paper_check_passes_every_item_without_writing(tmp_path):
 
 def test_changed_integer_is_the_only_difference(tmp_path):
     items = json.loads(EXPECTED.read_text())
-    next(row for row in items if row["id"] == "ontology.objects")["value"] = 27
+    next(row for row in items if row["id"] == "ablation.significant")["value"] = 25
     path = tmp_path / "expected.json"
     path.write_text(json.dumps(items))
     run = run_check("--expected", path, home=tmp_path)
     assert run.returncode == 1, run.stderr
     diffs = [line for line in run.stdout.splitlines() if line.startswith("DIFF")]
     assert len(diffs) == 1
-    assert diffs[0].split()[:2] == ["DIFF", "ontology.objects"]
-    assert "27" in diffs[0] and "26" in diffs[0]
+    assert diffs[0].split()[:2] == ["DIFF", "ablation.significant"]
+    assert "25" in diffs[0] and "23" in diffs[0]
 
 
 def test_wrong_decimal_and_bound_are_both_reported(tmp_path):
