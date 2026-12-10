@@ -30,20 +30,44 @@ describe("Compare", () => {
   it("says there is no reliable difference when the paired test is not significant", async () => {
     vi.mocked(api.compareRuns).mockResolvedValue(withOverall({ p_value: 0.25 }));
     view();
-    expect(await screen.findByText(/No reliable difference\. They disagree on 3 attempts/)).toBeInTheDocument();
+    expect(await screen.findByText(/No reliable difference\. They disagree on 3 paired attempts/)).toBeInTheDocument();
     expect(api.compareRuns).toHaveBeenCalledWith("run-1", "b");
   });
 
   it("names the better run only when the paired test is significant", async () => {
     vi.mocked(api.compareRuns).mockResolvedValue(withOverall({ a_wins: 0, b_wins: 9, discordant: 9, p_value: 0.004 }));
     view();
-    expect(await screen.findByText("gpt is better. It wins 9 of the 9 attempts where the runs disagree.")).toBeInTheDocument();
+    expect(await screen.findByText("gpt passes more attempts: 9 of the 9 paired attempts where the runs disagree.")).toBeInTheDocument();
   });
 
-  it("warns when more than the intended dimension changed", async () => {
-    vi.mocked(api.compareRuns).mockResolvedValue(comparisonFixture);
+  it("names no winner when the runs differ in more than the intended dimension", async () => {
+    vi.mocked(api.compareRuns).mockResolvedValue({
+      ...comparisonFixture, overall: { ...comparisonFixture.overall, a_wins: 0, b_wins: 6, discordant: 6, p_value: 0.03125 },
+    });
     view();
-    expect(await screen.findByRole("status")).toHaveTextContent("Not a clean comparison: grader also differs.");
+    expect(await screen.findByText(/^Not comparable: grader also differ/)).toBeInTheDocument();
+    expect(screen.queryByText(/passes more attempts/)).not.toBeInTheDocument();
+  });
+
+  it("says there is nothing to compare when no question and attempt is shared", async () => {
+    vi.mocked(api.compareRuns).mockResolvedValue(withOverall({ matched: 0, discordant: 0, a_wins: 0, b_wins: 0, both_pass: 0, both_fail: 0 }));
+    view();
+    expect(await screen.findByText(/^Nothing to compare/)).toBeInTheDocument();
+  });
+
+  it("keeps a question whose attempts swapped outcome, marked as swapped", async () => {
+    const swap = (failEpoch: number) => (p: (typeof reportFixture.probes)[number]) => p.probe_id === "p1"
+      ? { ...p, epochs_total: 2, epochs_passed: 1, pass_k: false, mean_pass: 0.5,
+          failures: [{ ...(reportFixture.probes.flatMap((q) => q.failures)[0]), epoch: failEpoch }] }
+      : p;
+    vi.mocked(api.getRun).mockImplementation(async (id) => runFixture({
+      id: id === "b" ? "b" : "run-1",
+      report: { ...reportFixture, probes: reportFixture.probes.map(swap(id === "b" ? 1 : 2)) },
+    }));
+    vi.mocked(api.compareRuns).mockResolvedValue(withOverall({}));
+    view();
+    expect(await screen.findByRole("link", { name: "p1" })).toBeInTheDocument();
+    expect(screen.getByText("⇄ swapped")).toBeInTheDocument();
   });
 
   it("lists only questions whose passed attempts changed, linked to the candidate's report", async () => {

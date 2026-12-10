@@ -48,25 +48,51 @@ function PairTable({ counts, a, b }: { counts: ComparisonResult["overall"]; a: s
   );
 }
 
-function verdictSentence(counts: ComparisonResult["overall"], a: string, b: string): { text: string; significant: boolean } {
-  if (counts.discordant === 0) return { text: "No reliable difference: both runs got the same attempts right.", significant: false };
+export function verdictSentence(comparison: ComparisonResult, a: string, b: string): { text: string; significant: boolean } {
+  const counts = comparison.overall;
+  if (counts.matched === 0) return { text: "Nothing to compare: the two runs share no question and attempt.", significant: false };
+  if (!comparison.compatible) {
+    return {
+      text: `Not comparable: ${comparison.unexpected_dimensions.join(", ")} also differ. The counts below describe these two runs only.`,
+      significant: false,
+    };
+  }
+  if (counts.discordant === 0) return { text: "No difference: on every paired attempt both runs passed or both failed.", significant: false };
   if (counts.p_value >= ALPHA) {
-    return { text: `No reliable difference. They disagree on ${counts.discordant} attempts, which is within chance.`, significant: false };
+    return { text: `No reliable difference. They disagree on ${counts.discordant} paired attempts, which is within chance.`, significant: false };
   }
   const better = counts.b_wins > counts.a_wins ? b : a;
   const wins = Math.max(counts.a_wins, counts.b_wins);
-  return { text: `${better} is better. It wins ${wins} of the ${counts.discordant} attempts where the runs disagree.`, significant: true };
+  return { text: `${better} passes more attempts: ${wins} of the ${counts.discordant} paired attempts where the runs disagree.`, significant: true };
 }
 
-function changedProbes(a: Run, b: Run): { id: string; type: string; before: Probe; after: Probe }[] {
+type Shift = "better" | "worse" | "swapped";
+
+/** Questions where at least one paired attempt changed outcome; the direction is the net of those attempts. */
+export function changedProbes(a: Run, b: Run): { id: string; type: string; before: Probe; after: Probe; shift: Shift; net: number }[] {
   const left = new Map(a.report!.probes.map((probe) => [probe.probe_id, probe]));
   return b.report!.probes.flatMap((after) => {
     const before = left.get(after.probe_id);
-    if (!before || before.epochs_passed === after.epochs_passed) return [];
-    return [{ id: after.probe_id, type: after.conflict_type, before, after }];
-  }).sort((x, y) =>
-    Math.abs(y.after.mean_pass - y.before.mean_pass) - Math.abs(x.after.mean_pass - x.before.mean_pass) || x.id.localeCompare(y.id));
+    if (!before) return [];
+    const x = attemptsOf(before);
+    const y = attemptsOf(after);
+    let net = 0;
+    let differ = 0;
+    for (let i = 0; i < Math.min(x.length, y.length); i += 1) {
+      if (x[i] === y[i]) continue;
+      differ += 1;
+      net += y[i] === "pass" ? 1 : -1;
+    }
+    if (differ === 0) return [];
+    const shift: Shift = net > 0 ? "better" : net < 0 ? "worse" : "swapped";
+    return [{ id: after.probe_id, type: after.conflict_type, before, after, shift, net }];
+  }).sort((x, y) => Math.abs(y.net) - Math.abs(x.net) || x.id.localeCompare(y.id));
 }
+
+const SHIFT_LABEL: Record<Shift, string> = { better: "▲ better", worse: "▼ worse", swapped: "⇄ swapped" };
+const SHIFT_CLASS: Record<Shift, string> = {
+  better: "text-verdict-reliable", worse: "text-verdict-unreliable", swapped: "text-muted-foreground",
+};
 
 export default function Compare() {
   const [params] = useSearchParams();
@@ -88,7 +114,7 @@ export default function Compare() {
   const nameA = shortModel(a.request.model);
   const nameB = a.request.model === b.request.model ? `${shortModel(b.request.model)} (B)` : shortModel(b.request.model);
   const labelA = a.request.model === b.request.model ? `${nameA} (A)` : nameA;
-  const sentence = verdictSentence(comparison.overall, labelA, nameB);
+  const sentence = verdictSentence(comparison, labelA, nameB);
   const changed = changedProbes(a, b);
   const categories = new Map(comparison.categories.map((category) => [category.key, category]));
   const keys = [...new Set([...a.report.categories.map((c) => c.key), ...b.report.categories.map((c) => c.key)])];
@@ -118,9 +144,9 @@ export default function Compare() {
         ))}
       </div>
 
-      {!comparison.compatible && (
+      {a.request.k !== b.request.k && (
         <p className="mt-4 text-[13px] text-verdict-inconsistent" role="status">
-          Not a clean comparison: {comparison.unexpected_dimensions.join(", ")} also differ{comparison.unexpected_dimensions.length === 1 ? "s" : ""}.
+          The runs used {a.request.k} and {b.request.k} attempts per question. Only attempts both runs made are paired; pass^k is not comparable.
         </p>
       )}
 
@@ -143,7 +169,10 @@ export default function Compare() {
       </section>
 
       <section className="mt-14">
-        <h2 className="mb-4 border-b border-line pb-2 text-[15px] font-semibold tracking-tight">By question type</h2>
+        <h2 className="mb-2 border-b border-line pb-2 text-[15px] font-semibold tracking-tight">By question type</h2>
+        <p className="mb-4 max-w-2xl text-[13px] leading-relaxed text-muted-foreground">
+          The test pairs single attempts, so its p-value speaks about the share of attempts right, not about pass^k.
+        </p>
         <table className="w-full border-collapse text-[13px]">
           <thead>
             <tr className="text-left text-[12px] text-faint">
@@ -152,8 +181,9 @@ export default function Compare() {
               <th className="pb-2 pl-3 font-normal"><span className="sr-only">baseline bar</span></th>
               <th className="pb-2 text-right font-normal">{nameB}</th>
               <th className="pb-2 pl-3 font-normal"><span className="sr-only">candidate bar</span></th>
-              <th className="pb-2 text-right font-normal">Change</th>
-              <th className="pb-2 pl-6 text-right font-normal">p</th>
+              <th className="pb-2 text-right font-normal">pass^k change</th>
+              <th className="pb-2 pl-6 text-right font-normal">Attempts right</th>
+              <th className="pb-2 pl-4 text-right font-normal">p, attempts</th>
             </tr>
           </thead>
           <tbody>
@@ -169,7 +199,10 @@ export default function Compare() {
                   <td className="py-2.5 text-right font-mono">{percent(right?.pass_k_rate)}</td>
                   <td className="py-2.5 pl-3">{right && <SplitBar passK={right.pass_k_rate} mean={right.mean_rate} className="w-16" />}</td>
                   <td className="py-2.5 text-right">{left && right ? <Delta a={left.pass_k_rate} b={right.pass_k_rate} /> : "—"}</td>
-                  <td className={cn("py-2.5 pl-6 text-right font-mono text-[12px]", pair && pair.p_value < ALPHA ? "font-medium" : "text-faint")}>
+                  <td className="py-2.5 pl-6 text-right font-mono text-[12px] text-muted-foreground">
+                    {left && right ? `${percent(left.mean_rate)} → ${percent(right.mean_rate)}` : "—"}
+                  </td>
+                  <td className={cn("py-2.5 pl-4 text-right font-mono text-[12px]", pair && pair.p_value < ALPHA ? "font-medium" : "text-faint")}>
                     {pair ? pValue(pair.p_value) : "—"}
                   </td>
                 </tr>
@@ -184,7 +217,7 @@ export default function Compare() {
           Questions that changed <span className="ml-1 font-mono text-[12px] font-normal text-faint">{changed.length}</span>
         </h2>
         {changed.length === 0 ? (
-          <p className="text-[13px] text-faint">Every question passed the same number of attempts in both runs.</p>
+          <p className="text-[13px] text-faint">Every paired attempt has the same outcome in both runs.</p>
         ) : (
           <table className="w-full border-collapse text-[13px]">
             <thead>
@@ -198,7 +231,6 @@ export default function Compare() {
             </thead>
             <tbody>
               {changed.map((row) => {
-                const better = row.after.epochs_passed > row.before.epochs_passed;
                 return (
                   <tr key={row.id} className="border-t border-line/70">
                     <td className="py-2.5 pr-4 font-mono text-[12px]">
@@ -207,9 +239,7 @@ export default function Compare() {
                     <td className="py-2.5 pr-4 text-muted-foreground">{conflictLabel(row.type)}</td>
                     <td className="py-2.5 pr-4"><Attempts attempts={attemptsOf(row.before)} /></td>
                     <td className="py-2.5 pr-4"><Attempts attempts={attemptsOf(row.after)} /></td>
-                    <td className={cn("py-2.5 text-[12px]", better ? "text-verdict-reliable" : "text-verdict-unreliable")}>
-                      {better ? "▲ better" : "▼ worse"}
-                    </td>
+                    <td className={cn("py-2.5 text-[12px]", SHIFT_CLASS[row.shift])}>{SHIFT_LABEL[row.shift]}</td>
                   </tr>
                 );
               })}

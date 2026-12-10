@@ -223,15 +223,16 @@ export interface ProviderModelGroup {
   loading: boolean;
 }
 
-/** Ask every connected provider for its current models, in parallel. Re-asks when the set of connected providers changes. */
-export function useDiscoveredModels(providers: CatalogProvider[] | undefined): ProviderModelGroup[] {
+/** Ask every connected provider for its current models, in parallel. Re-asks when the connected set changes or
+ * `version` moves, which callers bump after a saved connection so a fixed server URL refreshes its list. */
+export function useDiscoveredModels(providers: CatalogProvider[] | undefined, version = 0): ProviderModelGroup[] {
   const connected = useMemo(() => (providers ?? []).filter((provider) => provider.connected), [providers]);
-  const key = connected.map((provider) => provider.id).join(",");
+  const key = `${version}:${connected.map((provider) => provider.id).join(",")}`;
   const [groups, setGroups] = useState<Record<string, Omit<ProviderModelGroup, "provider">>>({});
 
   useEffect(() => {
     let alive = true;
-    const ids = key ? key.split(",") : [];
+    const ids = key.split(":")[1] ? key.split(":")[1].split(",") : [];
     setGroups(Object.fromEntries(ids.map((id) => [id, { models: [], error: null, loading: true }])));
     for (const id of ids) {
       api.providerModels(id)

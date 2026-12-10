@@ -60,26 +60,42 @@ def _google(body: Any) -> list[dict[str, Any]]:
     ]
 
 
-def _local(env_var: str, default: str | None) -> Callable[[Mapping[str, str]], str]:
-    return lambda env: f"{(env.get(env_var) or default or '').strip().rstrip('/')}/models"
+def _base(env_vars: tuple[str, ...], default: str | None, path: str) -> Callable[[Mapping[str, str]], str]:
+    """The listing URL on the same host inference uses: a configured base URL wins over the default,
+    so a key meant for a gateway is never sent to the public endpoint."""
+    def url(env: Mapping[str, str]) -> str:
+        override = next((env[name] for name in env_vars if (env.get(name) or "").strip()), None)
+        return f"{(override or default or '').strip().rstrip('/')}{path}"
+    return url
+
+
+def _optional_bearer(env_var: str) -> Callable[[Mapping[str, str]], dict[str, str]]:
+    return lambda env: {"authorization": f"Bearer {env[env_var].strip()}"} if (env.get(env_var) or "").strip() else {}
 
 
 _SOURCES: dict[str, _Source] = {
     "anthropic": _Source(
-        url=lambda env: "https://api.anthropic.com/v1/models?limit=1000",
+        url=_base(("ANTHROPIC_BASE_URL",), "https://api.anthropic.com", "/v1/models?limit=1000"),
         headers=lambda env: {"x-api-key": env["ANTHROPIC_API_KEY"].strip(), "anthropic-version": "2023-06-01"},
         parse=_anthropic, prefix="anthropic/"),
-    "openai": _Source(lambda env: "https://api.openai.com/v1/models", _bearer("OPENAI_API_KEY"), _openai_style, "openai/"),
-    "openrouter": _Source(lambda env: "https://openrouter.ai/api/v1/models", _bearer("OPENROUTER_API_KEY"), _openai_style, "openrouter/"),
-    "groq": _Source(lambda env: "https://api.groq.com/openai/v1/models", _bearer("GROQ_API_KEY"), _openai_style, "groq/"),
-    "mistral": _Source(lambda env: "https://api.mistral.ai/v1/models", _bearer("MISTRAL_API_KEY"), _openai_style, "mistral/"),
-    "xai": _Source(lambda env: "https://api.x.ai/v1/models", _bearer("XAI_API_KEY"), _openai_style, "grok/"),
+    "openai": _Source(_base(("OPENAI_BASE_URL",), "https://api.openai.com/v1", "/models"),
+                      _bearer("OPENAI_API_KEY"), _openai_style, "openai/"),
+    # /models/user applies the account's provider and model restrictions; /models is the public catalogue.
+    "openrouter": _Source(_base(("OPENROUTER_BASE_URL",), "https://openrouter.ai/api/v1", "/models/user"),
+                          _bearer("OPENROUTER_API_KEY"), _openai_style, "openrouter/"),
+    "groq": _Source(_base(("GROQ_BASE_URL",), "https://api.groq.com/openai/v1", "/models"),
+                    _bearer("GROQ_API_KEY"), _openai_style, "groq/"),
+    "mistral": _Source(_base(("MISTRAL_BASE_URL",), "https://api.mistral.ai/v1", "/models"),
+                       _bearer("MISTRAL_API_KEY"), _openai_style, "mistral/"),
+    "xai": _Source(_base(("XAI_BASE_URL", "GROK_BASE_URL"), "https://api.x.ai/v1", "/models"),
+                   _bearer("XAI_API_KEY"), _openai_style, "grok/"),
     "google": _Source(
-        url=lambda env: "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000",
+        url=_base(("GOOGLE_BASE_URL",), "https://generativelanguage.googleapis.com/v1beta", "/models?pageSize=1000"),
         headers=lambda env: {"x-goog-api-key": env["GOOGLE_API_KEY"].strip()},
         parse=_google, prefix="google/"),
-    "ollama": _Source(_local("OLLAMA_BASE_URL", "http://localhost:11434/v1"), lambda env: {}, _openai_style, "ollama/"),
-    "mlx": _Source(_local("MLX_BASE_URL", None), lambda env: {}, _openai_style, "openai-api/mlx/"),
+    "ollama": _Source(_base(("OLLAMA_BASE_URL",), "http://localhost:11434/v1", "/models"),
+                      lambda env: {}, _openai_style, "ollama/"),
+    "mlx": _Source(_base(("MLX_BASE_URL",), None, "/models"), _optional_bearer("MLX_API_KEY"), _openai_style, "openai-api/mlx/"),
 }
 
 

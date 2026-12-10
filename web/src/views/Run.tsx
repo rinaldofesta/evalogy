@@ -71,7 +71,7 @@ export default function Run() {
     return () => { active = false; clearTimeout(timer); };
   }, [spec, planNonce]);
 
-  const groups = useDiscoveredModels(catalog?.providers);
+  const groups = useDiscoveredModels(catalog?.providers, planNonce);
   // A keyless local server counts as in use only once it answered with models.
   const live = groups.filter((group) => group.provider.fields.some((field) => field.required) || group.models.length > 0);
   const activeProviders = live.map((group) => group.provider.id);

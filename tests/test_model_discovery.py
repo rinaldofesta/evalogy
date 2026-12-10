@@ -83,6 +83,24 @@ def test_local_servers_are_listed_from_their_openai_compatible_endpoint(provider
     assert result["models"] == [{"id": f"{prefix}qwen", "label": "qwen"}]
 
 
+@pytest.mark.parametrize(("provider", "env", "url"), [
+    ("openai", {"OPENAI_API_KEY": SENTINEL, "OPENAI_BASE_URL": "https://gateway.corp/v1/"}, "https://gateway.corp/v1/models"),
+    ("anthropic", {"ANTHROPIC_API_KEY": SENTINEL, "ANTHROPIC_BASE_URL": "https://gateway.corp"},
+     "https://gateway.corp/v1/models?limit=1000"),
+    ("openrouter", {"OPENROUTER_API_KEY": SENTINEL}, "https://openrouter.ai/api/v1/models/user"),
+])
+def test_the_key_goes_to_the_host_inference_uses(provider, env, url):
+    transport, calls = _transport(lambda request: httpx.Response(200, json={"data": []}))
+    discovery.list_models(provider, env=env, transport=transport)
+    assert [str(call.url) for call in calls] == [url]
+
+
+def test_an_openai_compatible_server_gets_its_own_key_when_one_is_set():
+    transport, calls = _transport(lambda request: httpx.Response(200, json={"data": [{"id": "qwen"}]}))
+    discovery.list_models("mlx", env={"MLX_BASE_URL": "http://box:8090/v1", "MLX_API_KEY": SENTINEL}, transport=transport)
+    assert calls[0].headers["authorization"] == f"Bearer {SENTINEL}"
+
+
 def test_a_refused_key_is_reported_as_an_error_without_the_key():
     transport, _ = _transport(lambda request: httpx.Response(401, json={"error": {"message": f"bad key {SENTINEL}"}}))
     result = discovery.list_models("openai", env={"OPENAI_API_KEY": SENTINEL}, transport=transport, sleep=lambda _: None)

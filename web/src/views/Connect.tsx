@@ -1,10 +1,13 @@
 import { ConnectCard } from "@/components/run/ConnectCard";
 import { CONNECT_COPY } from "@/copy";
+import { useState } from "react";
 import { useCatalog, useDiscoveredModels } from "@/hooks";
 
 export default function Connect() {
   const { catalog, error, reload } = useCatalog();
-  const groups = useDiscoveredModels(catalog?.providers);
+  const [version, setVersion] = useState(0);
+  const groups = useDiscoveredModels(catalog?.providers, version);
+  const connected = () => { reload(); setVersion((current) => current + 1); };
 
   return (
     <div className="max-w-4xl">
@@ -18,7 +21,7 @@ export default function Connect() {
           const group = groups.find((item) => item.provider.id === provider.id);
           return (
             <div key={provider.id}>
-              <ConnectCard provider={provider} onConnected={reload} />
+              <ConnectCard provider={provider} onConnected={connected} />
               {group && (group.loading || group.error || group.models.length > 0) && (
                 <p className={group.error ? "-mt-2 pb-4 text-[12px] text-verdict-unreliable md:pl-[252px]" : "-mt-2 pb-4 text-[12px] text-faint md:pl-[252px]"}>
                   {group.loading ? "asking for models…" : group.error ?? `${group.models.length} models available`}
