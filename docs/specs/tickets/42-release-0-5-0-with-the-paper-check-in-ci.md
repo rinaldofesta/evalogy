@@ -8,9 +8,9 @@
 
 **Origin:** spec [`../2026-12-10-paper-check.md`](../2026-12-10-paper-check.md), 2026-12-10.
 
-- [ ] A required CI job installs locked dependencies, then runs fast mode with no network, no provider keys and an empty Evalogy home; its duration is measured on the runner and reported.
-- [ ] The release workflow requires full mode to pass on the tagged commit.
-- [ ] CHANGELOG has a 0.5.0 section; the version is 0.5.0 everywhere the version check reads it.
-- [ ] README shows the current version, the ontology commands, a "Reproducing the paper" section, and the measured duration of the test suite.
+- [x] A required CI job installs locked dependencies, then runs fast mode with no network, no provider keys and an empty Evalogy home; its duration is measured on the runner and reported.
+- [x] The release workflow requires full mode to pass on the tagged commit.
+- [x] CHANGELOG has a 0.5.0 section; the version is 0.5.0 everywhere the version check reads it.
+- [x] README shows the current version, the ontology commands, a "Reproducing the paper" section, and the measured duration of the test suite.
 - [ ] Tag v0.5.0 is pushed; PyPI is not published (owner's decision).
 - [ ] The release anchor (full commit, SHA-256 of the expected-value file) is reported to the owner for the paper.

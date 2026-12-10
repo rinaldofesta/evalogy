@@ -40,6 +40,26 @@ jobs:
       # shows *where* it hangs instead of only how long.
       - run: uv run --frozen pytest --durations=10 -o faulthandler_timeout=60
 
+  # Every offline number of the paper, recomputed from the locked environment with the
+  # network namespace empty, no inherited variables (so no provider key) and an empty
+  # Evalogy home that must stay empty.
+  paper-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --frozen
+      - name: Paper check, offline
+        run: |
+          set -euo pipefail
+          home="$RUNNER_TEMP/evalogy-home"
+          mkdir "$home"
+          start=$(date +%s)
+          sudo unshare --net -- sudo -u "$USER" env -i PATH="$PATH" HOME="$home" EVALOGY_HOME="$home" \
+            .venv/bin/python reproduce/verify_paper.py
+          echo "Paper check passed in $(( $(date +%s) - start )) s on the runner." | tee -a "$GITHUB_STEP_SUMMARY"
+          [ -z "$(ls -A "$home")" ] || { echo "the paper check wrote to the Evalogy home" >&2; exit 1; }
+
   web:
     runs-on: ubuntu-latest
     defaults:

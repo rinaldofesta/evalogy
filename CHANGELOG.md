@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-10
+
 ### Added
 
 - `evalogy ontology ablate` measures baseline failures lost when element classes are removed, with exact hypergeometric probabilities and Benjamini–Hochberg correction across the run.
@@ -117,6 +119,7 @@ Evaluations of Enterprise LLM Agents Can Detect" (ADR-0015).
 - Provider keys never appear in process arguments; `.env` is written with mode `0600`
   under a newly created `~/.evalogy` home with mode `0700`.
 
-[Unreleased]: https://github.com/rinaldofesta/evalogy/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/rinaldofesta/evalogy/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/rinaldofesta/evalogy/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/rinaldofesta/evalogy/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/rinaldofesta/evalogy/releases/tag/v0.3.0

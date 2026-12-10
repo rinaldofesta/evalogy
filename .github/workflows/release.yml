@@ -37,7 +37,9 @@ jobs:
           fi
           bash scripts/check-version.sh "${GITHUB_REF_NAME}"
       - run: uv sync --frozen --all-extras
-      - run: uv run --frozen pytest --durations=10 -o faulthandler_timeout=60
+      # Full mode runs the fast paper check, then the whole test suite, mypy and ruff.
+      - name: Paper check, full mode, on the tagged commit
+        run: uv run --frozen python reproduce/verify_paper.py --full
 
   build:
     needs: verify
