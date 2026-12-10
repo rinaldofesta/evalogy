@@ -409,6 +409,17 @@
             "title": "Claims",
             "type": "integer"
           },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
           "editable": {
             "title": "Editable",
             "type": "boolean"
@@ -420,6 +431,14 @@
             ],
             "title": "Kind",
             "type": "string"
+          },
+          "kinds": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "default": {},
+            "title": "Kinds",
+            "type": "object"
           },
           "label": {
             "title": "Label",
@@ -436,6 +455,14 @@
           "questions": {
             "title": "Questions",
             "type": "integer"
+          },
+          "sources": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Sources",
+            "type": "array"
           }
         },
         "required": [

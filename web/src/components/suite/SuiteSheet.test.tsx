@@ -47,8 +47,8 @@ const blueprint: Blueprint = {
   }],
 };
 
-const builtin = { name: "starter", label: "Starter", org: "toy", kind: "builtin" as const, questions: 1, claims: 1, editable: false };
-const userSuite = { name: "customer-care", label: "customer-care", org: "customer-care", kind: "user" as const, questions: 1, claims: 1, editable: true };
+const builtin = { name: "starter", label: "Starter", org: "toy", kind: "builtin" as const, questions: 1, claims: 1, editable: false, kinds: {}, sources: [] };
+const userSuite = { name: "customer-care", label: "customer-care", org: "customer-care", kind: "user" as const, questions: 1, claims: 1, editable: true, kinds: {}, sources: [] };
 let catalog: Catalog;
 
 function ready(request: RunSpec): Plan {
@@ -135,7 +135,7 @@ describe("SuiteSheet", () => {
     vi.mocked(api.createBlueprint).mockImplementation(async (id, next) => {
       catalog = {
         ...catalog,
-        suites: [...catalog.suites, { name: id, label: id, org: id, kind: "user", questions: next.probes?.length ?? 0, claims: next.claims.length, editable: true }],
+        suites: [...catalog.suites, { name: id, label: id, org: id, kind: "user", questions: next.probes?.length ?? 0, claims: next.claims.length, editable: true, kinds: {}, sources: [] }],
       };
       return { id };
     });
@@ -146,9 +146,8 @@ describe("SuiteSheet", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(api.createBlueprint).toHaveBeenCalledWith("acme-support", expect.any(Object)));
-    const select = await screen.findByRole("combobox", { name: "suite" });
-    await waitFor(() => expect(within(select).getByRole("option", { name: "acme-support" })).toBeInTheDocument());
-    expect(select).toHaveValue("acme-support");
+    const suites = await screen.findByRole("radiogroup", { name: "suite" });
+    await waitFor(() => expect(within(suites).getByRole("radio", { name: /^acme-support/ })).toHaveAttribute("aria-checked", "true"));
   });
 
   it("cannot save a suite with no questions", async () => {
@@ -211,7 +210,7 @@ describe("SuiteSheet", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Delete" }));
     await userEvent.click(await screen.findByRole("button", { name: "Delete suite" }));
 
-    const select = await screen.findByRole("combobox", { name: "suite" });
-    await waitFor(() => expect(select).toHaveValue("starter"));
+    const suites = await screen.findByRole("radiogroup", { name: "suite" });
+    await waitFor(() => expect(within(suites).getByRole("radio", { name: /^Starter/ })).toHaveAttribute("aria-checked", "true"));
   });
 });

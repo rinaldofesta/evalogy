@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+from collections import Counter
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -20,8 +21,23 @@ from evalogy.sealing import SealedSuiteError
 DEFAULTS = Defaults()
 
 BUILTIN_SUITES = {
-    "starter": {"org": "toy", "label": "Starter — 4 questions"},
-    "meridian": {"org": "meridian", "label": "Meridian — 22 questions"},
+    "starter": {
+        "org": "toy", "label": "Starter — 4 questions",
+        "description": (
+            "A toy company with one question of each kind. It checks in a few minutes that the "
+            "model, the key and the grading work. Four questions are too few to rank models."
+        ),
+    },
+    "meridian": {
+        "org": "meridian", "label": "Meridian — 22 questions",
+        "description": (
+            "The reference suite: a fictional company with 10 customer accounts, its facts spread "
+            "over a CRM and internal documents, at least five questions of each kind. Some "
+            "conflicts are settled by the newer record, some by the more authoritative one, and "
+            "the values are chosen so a model cannot guess them from general knowledge. Use it "
+            "to measure a model and compare it with others."
+        ),
+    },
 }
 SUITE_ALIASES = {"toy": "starter"}
 
@@ -55,6 +71,10 @@ def _suite_row(name: str, blueprint: Blueprint, builtin: dict | None = None) -> 
         "questions": len(blueprint.probes),
         "claims": len(blueprint.claims),
         "editable": not builtin,
+        "description": builtin.get("description") if builtin else None,
+        "kinds": dict(Counter(str(getattr(probe.conflict_type, "value", probe.conflict_type))
+                              for probe in blueprint.probes)),
+        "sources": sorted({claim.silo for claim in blueprint.claims}),
     }
 
 

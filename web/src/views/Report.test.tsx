@@ -15,7 +15,7 @@ const view = (entry = "/reports/run-1") => render(<MemoryRouter initialEntries={
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 beforeEach(() => {
-  vi.mocked(api.catalog).mockResolvedValue({ defaults: { engine: "deterministic", suite: "starter", k: 3, scaffold: "baseline", seed: 0 }, suites: [{ name: "starter", label: "Starter", org: "starter", kind: "builtin", questions: 2, claims: 4, editable: false }], models: [], providers: [], scorers: [], scaffolds: ["baseline"] });
+  vi.mocked(api.catalog).mockResolvedValue({ defaults: { engine: "deterministic", suite: "starter", k: 3, scaffold: "baseline", seed: 0 }, suites: [{ name: "starter", label: "Starter", org: "starter", kind: "builtin", questions: 2, claims: 4, editable: false, kinds: {}, sources: [] }], models: [], providers: [], scorers: [], scaffolds: ["baseline"] });
   vi.mocked(api.getRun).mockResolvedValue(runFixture());
   vi.mocked(api.watchRun).mockReturnValue(new FakeSource() as unknown as EventSource);
   vi.mocked(api.listRuns).mockResolvedValue([]);

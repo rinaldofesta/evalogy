@@ -6,7 +6,7 @@ import { Advanced } from "@/components/run/Advanced";
 import { ConnectCard } from "@/components/run/ConnectCard";
 import { ModelPicker } from "@/components/run/ModelPicker";
 import { ProviderSetup } from "@/components/run/ProviderSetup";
-import { SuiteSelect } from "@/components/run/SuiteSelect";
+import { SuiteChooser } from "@/components/run/SuiteChooser";
 import { SELECT_CLASS } from "@/components/run/shared";
 import { SuiteSheet, withSuiteEdit } from "@/components/suite/SuiteSheet";
 import { Button } from "@/components/ui/button";
@@ -135,19 +135,19 @@ export default function Run() {
           )}
         </Step>
 
-        <Step n={3} title="Choose the test" hint="A suite is a set of questions about a fictional company. Each question is asked several times; it counts only if every attempt is right." muted={!spec.model}>
-          <div className="grid gap-5 sm:grid-cols-[minmax(0,1fr)_160px]">
-            <label className="grid gap-1.5">
-              <span className="flex items-baseline justify-between">
-                <span className={label}>Suite</span>
-                <button type="button" className="text-[12px] text-muted-foreground hover:text-foreground" onClick={manageSuites}>
-                  {SUITE_COPY.manage}
-                </button>
-              </span>
-              <SuiteSelect suites={catalog.suites} value={spec.suite}
-                onChange={(next) => setSpec((current) => current && ({ ...current, suite: next }))}
-                onManage={manageSuites} />
-            </label>
+        <Step n={3} title="Choose the test" hint="A suite is a set of questions about a fictional company whose records disagree on purpose. Pick one, and how many times each question is asked." muted={!spec.model}>
+          <div className="flex items-baseline justify-between">
+            <span className={label}>Suite</span>
+            <button type="button" className="text-[12px] text-muted-foreground hover:text-foreground" onClick={manageSuites}>
+              {SUITE_COPY.manage}
+            </button>
+          </div>
+          <div className="mt-1.5">
+            <SuiteChooser suites={catalog.suites} value={spec.suite}
+              onChange={(next) => setSpec((current) => current && ({ ...current, suite: next }))} />
+          </div>
+
+          <div className="mt-6 grid gap-5 sm:grid-cols-[160px_1fr] sm:items-start">
             <label className="grid gap-1.5">
               <span className={label}>Attempts per question</span>
               <select
@@ -159,6 +159,15 @@ export default function Run() {
                 {REPEAT_OPTIONS.map((k) => <option key={k}>{k}</option>)}
               </select>
             </label>
+            <div className="rounded-md bg-raised px-4 py-3 text-[13px] leading-relaxed text-muted-foreground">
+              <p className="font-medium text-foreground">What happens when you start</p>
+              <ol className="mt-1.5 list-decimal space-y-1 pl-4">
+                <li>The model gets tools to search the company's records and answers each of the {questions || "N"} questions.</li>
+                <li>Each question is asked {spec.k} {spec.k === 1 ? "time" : "times"}, from scratch: {questions ? `${questions * spec.k} answers in all` : "every attempt is independent"}.</li>
+                <li>Each answer is graded: right value, right sources read, refusal when the records cannot settle it.</li>
+                <li>A question counts as reliable only if all {spec.k} attempts pass. The report opens when the run ends.</li>
+              </ol>
+            </div>
           </div>
           <Advanced spec={spec} models={discovered} scaffolds={catalog.scaffolds} initialOpen={advancedInitiallyOpen}
             onChange={(patch) => setSpec((current) => current && ({ ...current, ...patch }))} />

@@ -11,7 +11,7 @@ import Run from "./Run";
 
 const catalog: Catalog = {
   defaults: { engine: "deterministic", suite: "starter", k: 3, scaffold: "baseline", seed: 0 },
-  suites: [{ name: "starter", label: "Starter", org: "starter", kind: "builtin", questions: 2, claims: 4, editable: false }],
+  suites: [{ name: "starter", label: "Starter", org: "starter", kind: "builtin", questions: 2, claims: 4, editable: false, kinds: {}, sources: [] }],
   models: [
     { id: "x/model", label: "Model", provider: "x", connected: true },
     { id: "grader/model", label: "Grader", provider: "x", connected: true },
@@ -100,5 +100,22 @@ describe("Run readiness", () => {
     render(<MemoryRouter><Run /></MemoryRouter>);
     expect(await screen.findByRole("heading", { name: "Recent reports" })).toBeInTheDocument();
     expect(await screen.findByRole("link", { name: "claude-sonnet-4" })).toHaveAttribute("href", `/reports/${runFixture().id}`);
+  });
+
+  it("explains each suite: description, questions per kind and sources", async () => {
+    vi.mocked(api.catalog).mockResolvedValue({ ...catalog, suites: [
+      { ...catalog.suites[0], description: "A toy company.", kinds: { none: 1, void: 1 }, sources: ["crm", "docs"] },
+      { name: "meridian", label: "Meridian — 22 questions", org: "meridian", kind: "builtin", questions: 22, claims: 47, editable: false, kinds: { unresolvable: 5 }, sources: ["crm"] },
+    ] });
+    render(<MemoryRouter initialEntries={["/?model=x%2Fmodel"]}><Run /></MemoryRouter>);
+    const starter = await screen.findByRole("radio", { name: /^Starter/ });
+    expect(starter).toHaveAttribute("aria-checked", "true");
+    expect(starter).toHaveTextContent("A toy company.");
+    expect(starter).toHaveTextContent("1 sources agree (answer)");
+    expect(starter).toHaveTextContent("1 fact missing (refuse)");
+    expect(starter).toHaveTextContent("Facts spread over: CRM, documents · 4 facts");
+    await userEvent.click(screen.getByRole("radio", { name: /^Meridian/ }));
+    await waitFor(() => expect(api.dryRun).toHaveBeenLastCalledWith(expect.objectContaining({ suite: "meridian" })));
+    expect(screen.getByText(/22 questions × 3 attempts = 66 answers/)).toBeInTheDocument();
   });
 });

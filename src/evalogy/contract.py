@@ -199,6 +199,10 @@ class CatalogSuite(BaseModel):
     questions: int
     claims: int
     editable: bool
+    description: str | None = None
+    # Questions per kind of conflict, and the sources the facts are spread over.
+    kinds: dict[str, int] = {}
+    sources: list[str] = []
 
 
 class CatalogModel(BaseModel):

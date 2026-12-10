@@ -433,6 +433,8 @@ export interface components {
         CatalogSuite: {
             /** Claims */
             claims: number;
+            /** Description */
+            description?: string | null;
             /** Editable */
             editable: boolean;
             /**
@@ -440,6 +442,13 @@ export interface components {
              * @enum {string}
              */
             kind: "builtin" | "user";
+            /**
+             * Kinds
+             * @default {}
+             */
+            kinds: {
+                [key: string]: number;
+            };
             /** Label */
             label: string;
             /** Name */
@@ -448,6 +457,11 @@ export interface components {
             org: string;
             /** Questions */
             questions: number;
+            /**
+             * Sources
+             * @default []
+             */
+            sources: string[];
         };
         /** CategoryPairCounts */
         CategoryPairCounts: {
