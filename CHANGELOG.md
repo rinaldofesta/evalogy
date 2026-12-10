@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `reproduce/verify_paper.py` regenerates the paper's model-free numbers offline and prints PASS or DIFF for each expected value in `reproduce/expected.json`.
+
 ## [0.4.0] - 2026-12-10
 
 This release is the instrument described in the paper "The Ontology Bound: Measuring What
