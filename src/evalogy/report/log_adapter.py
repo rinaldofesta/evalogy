@@ -14,6 +14,7 @@ from inspect_ai.dataset import Sample
 from inspect_ai.log import EvalLog, EvalSample, read_eval_log
 from inspect_ai.scorer import Score
 
+from evalogy.api.scrub import scrub_error
 from evalogy.compiler import build_artifacts
 from evalogy.evals.dataset import ProbeMeta, blueprint_to_dataset
 from evalogy.evals.scoring import score_attempt
@@ -73,7 +74,7 @@ def _verify_attempt(sample: EvalSample, expected: Sample, score: Score | None, m
 
 
 def eval_log_to_records(log: EvalLog, *, verify_suite: Blueprint | None = None) -> tuple[RunHeader, list[ProbeEpoch]]:
-    if diagnostics := length_diagnostics(log):
+    if diagnostics := void_diagnostics(log):
         raise ReportError("void run: " + ", ".join(d["signature"] for d in diagnostics))
     if not log.samples:
         if verify_suite is not None:
@@ -90,6 +91,9 @@ def eval_log_to_records(log: EvalLog, *, verify_suite: Blueprint | None = None) 
             if s.id not in dataset:
                 raise ReportError(f"outcome for unknown probe {s.id!r}, attempt {s.epoch}")
             _verify_attempt(s, dataset[s.id], score, manifest)
+        if s.error is not None:
+            message = s.error.message.strip().splitlines()[-1] if s.error.message.strip() else "error"
+            raise ReportError(f"attempt did not finish: {s.id}, attempt {s.epoch}: {scrub_error(message)[:300]}")
         if score is None or not score.metadata or not _AXIS_KEYS.issubset(score.metadata):
             raise ReportError("not an Evalogy reliability log (no axis metadata in scores)")
         m = s.metadata or {}
@@ -116,10 +120,18 @@ def eval_log_to_records(log: EvalLog, *, verify_suite: Blueprint | None = None) 
     return log_header(log), records
 
 
-def length_diagnostics(log: EvalLog) -> list[dict]:
+# A clock limit is set by the harness, not the task: a stalled connection runs it out
+# without the model ever answering, so it voids the run instead of failing the attempt.
+_CLOCK_LIMITS = ("time", "working")
+
+
+def void_diagnostics(log: EvalLog) -> list[dict]:
     diagnostics = [
         {"kind": "length_limit", "signature": f"{s.id}, attempt {s.epoch}: {s.output.stop_reason}", "count": 1}
         for s in log.samples or [] if s.output.choices and s.output.stop_reason in ("max_tokens", "model_length")
+    ] + [
+        {"kind": "clock_limit", "signature": f"{s.id}, attempt {s.epoch}: {s.limit.type} limit", "count": 1}
+        for s in log.samples or [] if s.limit is not None and s.limit.type in _CLOCK_LIMITS
     ]
     if diagnostics and not (log.eval.metadata or {}).get("evalogy_suite"):
         if not any(_AXIS_KEYS.issubset(score.metadata or {}) for s in log.samples or [] for score in (s.scores or {}).values()):
