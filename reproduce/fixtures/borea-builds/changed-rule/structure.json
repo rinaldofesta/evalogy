@@ -1,0 +1,129 @@
+{
+  "sources": {
+    "crm": {
+      "kind": "records"
+    },
+    "erp": {
+      "kind": "records"
+    },
+    "handbook": {
+      "kind": "documents"
+    },
+    "chat": {
+      "kind": "messages"
+    }
+  },
+  "object_types": {
+    "client": {
+      "key_property": "client_id",
+      "naming_property": "client_name"
+    },
+    "engagement": {
+      "key_property": "engagement_id",
+      "naming_property": "engagement_title"
+    }
+  },
+  "properties": {
+    "client_id": {
+      "owner": "client",
+      "value_type": "text",
+      "sources": [
+        "crm",
+        "erp"
+      ]
+    },
+    "engagement_id": {
+      "owner": "engagement",
+      "value_type": "text",
+      "sources": [
+        "crm",
+        "erp"
+      ]
+    },
+    "client_name": {
+      "owner": "client",
+      "value_type": "text",
+      "sources": [
+        "crm"
+      ]
+    },
+    "client_account_owner": {
+      "owner": "client",
+      "value_type": "person",
+      "sources": [
+        "crm"
+      ]
+    },
+    "client_payment_terms_days": {
+      "owner": "client",
+      "value_type": "count",
+      "sources": [
+        "crm",
+        "erp"
+      ]
+    },
+    "client_billing_contact": {
+      "owner": "client",
+      "value_type": "text",
+      "sources": [
+        "crm",
+        "erp"
+      ]
+    },
+    "engagement_title": {
+      "owner": "engagement",
+      "value_type": "text",
+      "sources": [
+        "crm"
+      ]
+    },
+    "engagement_status": {
+      "owner": "engagement",
+      "value_type": {
+        "one_of": [
+          "in_progress",
+          "delivered"
+        ]
+      },
+      "sources": [
+        "crm",
+        "chat"
+      ]
+    },
+    "engagement_day_rate_eur": {
+      "owner": "engagement",
+      "value_type": "money",
+      "sources": [
+        "crm",
+        "erp"
+      ]
+    },
+    "engagement_days_sold": {
+      "owner": "engagement",
+      "value_type": "count",
+      "sources": [
+        "erp"
+      ]
+    },
+    "engagement_discount_pct": {
+      "owner": "engagement",
+      "value_type": "percent",
+      "period": {
+        "end": "2026-04-01"
+      },
+      "sources": [
+        "crm"
+      ]
+    }
+  },
+  "links": {
+    "engagement_client": {
+      "from_type": "engagement",
+      "to_type": "client",
+      "cardinality": "many_to_one",
+      "sources": [
+        "crm"
+      ]
+    }
+  }
+}

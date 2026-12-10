@@ -1,0 +1,25 @@
+{
+  "functions": {
+    "id15": {
+      "expression": {
+        "property": "id8",
+        "direction": "reverse",
+        "link": "id10",
+        "op": "sum"
+      },
+      "value_type": "count",
+      "owner": "id21"
+    }
+  },
+  "actions": {
+    "id14": {
+      "precondition": {
+        "values": [
+          "delivered"
+        ],
+        "property": "id5"
+      },
+      "owner": "id11"
+    }
+  }
+}

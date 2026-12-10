@@ -24,10 +24,12 @@ def test_paper_check_passes_every_item_without_writing(tmp_path):
     before = status()
     run = run_check(home=tmp_path)
     assert run.returncode == 0, run.stderr + run.stdout
+    assert "PASS sealing.round_trip expected True, got True" in run.stdout.splitlines()
+    assert "PASS sealing.tamper_exit expected 3, got 3" in run.stdout.splitlines()
     expected = json.loads(EXPECTED.read_text())
     assert any(item["id"] == "ablation.tests" and item["value"] == 36 for item in expected)
     assert [line.split()[:2] for line in run.stdout.splitlines()] == [
-        ["PASS", item["id"]] for item in expected
+        ["PASS", item["id"]] for item in expected if item.get("mode") != "full"
     ]
     assert status() == before
     assert list(tmp_path.iterdir()) == []

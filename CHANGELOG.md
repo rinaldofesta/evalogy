@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `evalogy ontology ablate` measures baseline failures lost when element classes are removed, with exact hypergeometric probabilities and Benjamini–Hochberg correction across the run.
 - `reproduce/verify_paper.py` regenerates the paper's model-free numbers offline and prints PASS or DIFF for each expected value in `reproduce/expected.json`.
 - The paper check verifies Fig. 7 and its accompanying prose against all 36 class-ablation tests.
+- The paper check verifies the sealing round trip and rejection of a one-byte change to a raw record.
+- The paper check reproduces Borea’s selected probes, coverage reductions and both built ontology comparisons.
+- The paper check reproduces the Meridian panel from public attempt outcomes, including paired intervals and unresolved-conflict scores.
+- Full paper verification runs the software checks, including 4,000 seeded assignment comparisons, and checks printed numbers at their manuscript locations.
 
 ## [0.4.0] - 2026-12-10
 
