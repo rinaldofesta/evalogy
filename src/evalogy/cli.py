@@ -972,6 +972,48 @@ def ontology_baselines(
         raise typer.Exit(code=int(ExitCode.SPEC_ERROR))
 
 
+@ontology_app.command("ablate")
+@_guard
+def ontology_ablate(
+    path: Path = typer.Argument(..., metavar="ONTOLOGY"),
+    suite: Path = typer.Argument(..., metavar="SUITE"),
+    baselines: Path = typer.Argument(..., metavar="BASELINES"),
+    classes: list[str] = typer.Option(..., "--class", metavar="NAME"),
+    out: Path | None = typer.Option(None, "--out"),
+    json_output: bool = typer.Option(False, "--json"),
+) -> None:
+    """Measure lost baseline detections when whole element classes are removed."""
+    from evalogy.models import Blueprint
+    from evalogy.ontology import load_ontology
+    from evalogy.ontology.ablation import class_ablation
+
+    try:
+        data = json.loads(suite.read_bytes())
+        if _protect(sealed_identity(data) or sealed_ontology(path)):
+            raise SpecError("class ablation requires an unsealed suite and ontology")
+        payload = class_ablation(load_ontology(path), Blueprint.model_validate(data), suite.stem,
+                                 json.loads(baselines.read_bytes()), classes)
+        if out is not None:
+            with out.open("x", encoding="utf-8") as stream:
+                stream.write(json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
+    except FileExistsError:
+        raise SpecError("ablation output must be a new file") from None
+    except (ValueError, OSError) as exc:
+        raise SpecError(scrub_error(str(exc))) from None
+    if json_output:
+        _print_json(payload)
+    else:
+        typer.echo("class\tstrategy\tremoved\tkept\tfailures\tlost\tp\tq")
+        for row in payload["rows"]:
+            if row["status"] == "not_evaluable":
+                typer.echo(f"{row['class']}\tnot_evaluable\t0\t{row['kept']}\t-\t-\t-\t-")
+            for cell in row["cells"]:
+                typer.echo(f"{row['class']}\t{cell['strategy']}\t{row['removed_probes']}\t{row['kept']}\t"
+                           f"{cell['failures']}\t{cell['lost']}\t{cell['p']:.4g}\t{cell['q']:.4g}")
+        if payload["excluded_strategies"]:
+            typer.echo("Excluded strategies: " + ", ".join(payload["excluded_strategies"]))
+
+
 @ontology_app.command("reduce")
 @_guard
 def ontology_reduce(
