@@ -2,8 +2,7 @@ import json
 from pathlib import Path
 
 import pytest
-from inspect_ai.model import ModelOutput
-from tests.helpers.builder import call
+from tests.helpers.builder import call, reply
 from tests.helpers.cli import cli, success
 from tests.helpers.ontology import BOREA, DATED_BOREA
 
@@ -58,7 +57,7 @@ def test_built_verdict(build_experiment, change):
 
 @pytest.mark.parametrize(("status", "script", "options"), [
     ("invalid_submission", [call("submit", submission={})], ()),
-    ("no_submission", [ModelOutput.from_content("mockllm", "done")], ()),
+    ("no_submission", [reply("done")], ()),
     ("void", [], ("--context-window", 1)),
 ])
 def test_failed_build_keeps_only_full_verdict(build_experiment, status, script, options):

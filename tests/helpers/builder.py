@@ -6,6 +6,7 @@ from collections import defaultdict
 from copy import deepcopy
 
 import pytest
+from inspect_ai.model import ModelOutput, ModelUsage
 from tests.helpers.ontology import invoke, read, success
 
 
@@ -174,9 +175,14 @@ def build_command(monkeypatch, tmp_path, org, script, *options, raw=None):
     return outcome
 
 
-def call(name, **args):
-    from inspect_ai.model import ModelOutput, ModelUsage
-
-    output = ModelOutput.for_tool_call("mockllm", name, args)
+def _with_usage(output):
     output.usage = ModelUsage(input_tokens=7, output_tokens=5, total_tokens=12, total_cost=0.01)
     return output
+
+
+def call(name, **args):
+    return _with_usage(ModelOutput.for_tool_call("mockllm", name, args))
+
+
+def reply(text):
+    return _with_usage(ModelOutput.from_content("mockllm", text))
