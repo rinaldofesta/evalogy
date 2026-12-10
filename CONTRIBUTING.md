@@ -124,7 +124,8 @@ resolution_rule, void ⇒ no references).
 ## Releasing
 
 1. Bump the version in `pyproject.toml`, `CITATION.cff`, and
-   `src/evalogy/__init__.py`, and update the citation release date.
+   `src/evalogy/__init__.py`, and update the citation release date. Run
+   `uv run python scripts/rebuild-bundled-examples.py`: the example receipts record the version.
 2. Move the release notes from Unreleased into a dated `CHANGELOG.md` section.
 3. Tag the release as `vX.Y.Z` and push the tag. The `release` workflow verifies the
    version, runs the paper check in full mode (fast check, tests, mypy, ruff), builds the distributions, and creates the GitHub Release.
