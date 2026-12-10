@@ -6,6 +6,7 @@ import { VerdictMosaic } from "@/components/VerdictMosaic";
 import { Advanced } from "@/components/run/Advanced";
 import { ConnectCard } from "@/components/run/ConnectCard";
 import { ModelSelect } from "@/components/run/ModelSelect";
+import { SELECT_CLASS } from "@/components/run/shared";
 import { SuiteSelect } from "@/components/run/SuiteSelect";
 import { SuiteSheet, withSuiteEdit } from "@/components/suite/SuiteSheet";
 import { Button } from "@/components/ui/button";
@@ -14,6 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { RUN_COPY, SUITE_COPY } from "@/copy";
 import { useCatalog } from "@/hooks";
 import { messageOf } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import type { Plan, RunSpec } from "@/types";
 
 const REPEAT_OPTIONS = Array.from({ length: 10 }, (_, index) => index + 1);
@@ -40,8 +42,7 @@ export default function Run() {
       if (current) return current;
       const numeric = (key: "k" | "seed", fallback: number) => {
         const raw = params.get(key);
-        // `raw` guards the empty string too — Number("") is 0, which is finite, so
-        // `k=&seed=` in the URL would otherwise silently launch with zero repeats.
+        // Guard empty string because Number("") === 0.
         const value = raw ? Number(raw) : NaN;
         return Number.isFinite(value) ? value : fallback;
       };
@@ -114,32 +115,43 @@ export default function Run() {
     return catalogError ? (
       <p className="text-sm text-verdict-unreliable">{catalogError}</p>
     ) : (
-      <div className="grid gap-3"><Skeleton className="h-12 w-3/4" /><Skeleton className="h-56" /></div>
+      <div className="grid gap-4"><Skeleton className="h-12 w-3/4" /><Skeleton className="h-56" /></div>
     );
   }
 
-  // Advanced starts open only when the prefilled spec differs from the catalog defaults.
+  // Advanced starts open only when prefilled params differ from catalog defaults.
   const advancedInitiallyOpen = spec.engine !== catalog.defaults.engine || spec.grader !== null
     || spec.scaffold !== catalog.defaults.scaffold || spec.seed !== catalog.defaults.seed;
 
   return (
-    <div className="mx-auto grid max-w-6xl items-start gap-6 md:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
-      <section className="min-w-0 py-4">
-        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-3 font-display text-2xl font-medium leading-relaxed md:text-3xl">
+    <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
+      <section className="min-w-0 pt-2">
+        <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-3 text-2xl font-medium leading-[1.55] tracking-[-0.02em] text-foreground md:text-[1.75rem]">
           <span>{RUN_COPY.ask}</span>
-          <ModelSelect models={catalog.models} providers={catalog.providers} value={spec.model}
-            onChange={(model) => setSpec((current) => current && ({ ...current, model }))} />
+          <ModelSelect
+            models={catalog.models}
+            providers={catalog.providers}
+            value={spec.model}
+            onChange={(model) => setSpec((current) => current && ({ ...current, model }))}
+          />
           <span>{RUN_COPY.the}</span>
-          <SuiteSelect suites={catalog.suites} value={spec.suite}
+          <SuiteSelect
+            suites={catalog.suites}
+            value={spec.suite}
             onChange={(suite) => setSpec((current) => current && ({ ...current, suite }))}
-            onManage={manageSuites} />
-          <button className="text-xs font-sans font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline" onClick={manageSuites}>
+            onManage={manageSuites}
+          />
+          <button
+            type="button"
+            className="text-xs font-medium tracking-normal text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
+            onClick={manageSuites}
+          >
             {SUITE_COPY.manage}
           </button>
           <span>{RUN_COPY.questions}</span>
           <select
             aria-label={RUN_COPY.repeatsLabel}
-            className="h-10 rounded-lg border border-line bg-raised px-3 font-medium text-primary outline-none focus:border-primary focus:ring-2 focus:ring-primary/40"
+            className={cn(SELECT_CLASS, "tabular-nums")}
             value={spec.k}
             onChange={(event) => setSpec((current) => current && ({ ...current, k: Number(event.target.value) }))}
           >
@@ -148,16 +160,24 @@ export default function Run() {
           <span>{RUN_COPY.timesEach}</span>
         </div>
 
-        <Advanced spec={spec} models={catalog.models} scaffolds={catalog.scaffolds} initialOpen={advancedInitiallyOpen}
-          onChange={(patch) => setSpec((current) => current && ({ ...current, ...patch }))} />
+        <Advanced
+          spec={spec}
+          models={catalog.models}
+          scaffolds={catalog.scaffolds}
+          initialOpen={advancedInitiallyOpen}
+          onChange={(patch) => setSpec((current) => current && ({ ...current, ...patch }))}
+        />
 
-        <div className="mt-6">
+        <div className="mt-8">
           {connectionBlocker && provider ? (
             <ConnectCard provider={provider} onConnected={connected} />
           ) : (
-            <div className="flex flex-wrap items-center gap-3">
-              <Button size="lg" onClick={launch}
-                disabled={!plan?.ready || launching || !!activeRun}>
+            <div className="flex flex-wrap items-center gap-4">
+              <Button
+                size="lg"
+                onClick={launch}
+                disabled={!plan?.ready || launching || !!activeRun}
+              >
                 {launching ? RUN_COPY.running : RUN_COPY.run}
               </Button>
               <p className="text-xs text-faint">{RUN_COPY.note}</p>
@@ -166,7 +186,7 @@ export default function Run() {
         </div>
 
         {(error || (plan?.blockers.length ?? 0) > 0) && (
-          <div className="mt-4 grid gap-1 text-sm text-verdict-unreliable" role="alert">
+          <div className="mt-5 grid gap-1.5 text-sm text-verdict-unreliable" role="alert">
             {error && <p>{error}</p>}
             {plan?.blockers.map((blocker) => <p key={`${blocker.code}-${blocker.message}`}>{blocker.message}</p>)}
           </div>
@@ -176,17 +196,29 @@ export default function Run() {
       <aside className="min-w-0">
         {activeRun ? (
           <div className="grid gap-3">
-            <LiveRunPanel jobId={activeRun.jobId} questions={activeRun.questions}
-              repeats={activeRun.k} model={activeRun.model} suite={activeRun.suite} />
-            <Button variant="ghost" onClick={() => setActiveRun(null)}>{RUN_COPY.runAnother}</Button>
+            <LiveRunPanel
+              jobId={activeRun.jobId}
+              questions={activeRun.questions}
+              repeats={activeRun.k}
+              model={activeRun.model}
+              suite={activeRun.suite}
+            />
+            <div>
+              <Button variant="ghost" size="sm" onClick={() => setActiveRun(null)}>
+                {RUN_COPY.runAnother}
+              </Button>
+            </div>
           </div>
         ) : (
-          <Card className="gap-4 border border-line bg-panel p-5">
-            <p className="font-mono text-xs uppercase tracking-wider text-faint">{pendingLabel}</p>
+          <Card className="gap-5 p-6">
+            <p className="font-mono text-[11px] font-medium uppercase tracking-[0.1em] tabular-nums text-faint">
+              {pendingLabel}
+            </p>
             <VerdictMosaic questions={suite?.questions ?? 0} repeats={spec.k} size="lg" />
           </Card>
         )}
       </aside>
+
       <SuiteSheet
         onSaved={(suiteName) => setSpec((current) => current && ({ ...current, suite: suiteName }))}
         onDeleted={(deletedName) => setSpec((current) => current && current.suite === deletedName

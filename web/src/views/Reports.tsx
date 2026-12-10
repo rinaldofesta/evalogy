@@ -3,7 +3,6 @@ import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { api } from "@/api";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageHeader } from "@/components/viz/PageHeader";
@@ -28,8 +27,7 @@ export default function Reports() {
   }, [query, rows]);
 
   const save = async (candidate: Run) => {
-    // The list endpoint always omits `report` (routes_runs.py's list_runs uses
-    // include_report=False), so a full fetch is required for every save.
+    // The list endpoint omits `report`, so a full fetch is required before export.
     try {
       const run = await api.getRun(candidate.id);
       downloadReport(run, "html");
@@ -43,14 +41,49 @@ export default function Reports() {
   return (
     <div>
       <PageHeader eyebrow={REPORTS_COPY.eyebrow} title={REPORTS_COPY.title} subtitle={REPORTS_COPY.subtitle} />
-      <div className="mb-4 flex flex-wrap items-center gap-3">
-        <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={REPORTS_COPY.filterPlaceholder} aria-label={REPORTS_COPY.filterPlaceholder} className="max-w-sm" />
-        <label className="flex items-center gap-2 text-xs text-muted-foreground"><input type="checkbox" checked={showArchived} onChange={(event) => setShowArchived(event.target.checked)} />{REPORTS_COPY.showArchived}</label>
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+        <Input
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder={REPORTS_COPY.filterPlaceholder}
+          aria-label={REPORTS_COPY.filterPlaceholder}
+          className="max-w-xs"
+        />
+        <label className="inline-flex items-center gap-2 text-xs text-muted-foreground select-none">
+          <input
+            type="checkbox"
+            className="accent-primary"
+            checked={showArchived}
+            onChange={(event) => setShowArchived(event.target.checked)}
+          />
+          {REPORTS_COPY.showArchived}
+        </label>
       </div>
-      {state.loading && <div className="space-y-2"><Skeleton className="h-20" /><Skeleton className="h-20" /></div>}
+      {state.loading && <div className="space-y-3"><Skeleton className="h-16" /><Skeleton className="h-16" /></div>}
       {state.error && <p className="text-sm text-muted-foreground">{state.error}</p>}
-      {!state.loading && !state.error && rows.length === 0 && <Card className="p-10 text-center"><p className="text-sm text-muted-foreground">{REPORTS_COPY.empty}</p><Button className="mt-4" nativeButton={false} render={<Link role="link" to="/" />}>{REPORTS_COPY.emptyCta}</Button></Card>}
-      {!state.loading && !state.error && rows.length > 0 && <Card className="p-0">{shown.length ? shown.map((run) => <RunRow key={run.id} run={run} scorerVersion={catalog?.scorers.find((scorer) => scorer.engine === run.request.engine)?.version} onSave={(item) => void save(item)} onArchive={(item) => void archive(item)} />) : <p className="p-8 text-center text-sm text-faint">No reports match that filter.</p>}</Card>}
+      {!state.loading && !state.error && rows.length === 0 && (
+        <div className="border-y border-line py-16 text-center">
+          <p className="text-sm text-muted-foreground">{REPORTS_COPY.empty}</p>
+          <Button className="mt-4" nativeButton={false} render={<Link role="link" to="/" />}>
+            {REPORTS_COPY.emptyCta}
+          </Button>
+        </div>
+      )}
+      {!state.loading && !state.error && rows.length > 0 && (
+        <div className="border-y border-line">
+          {shown.length ? shown.map((run) => (
+            <RunRow
+              key={run.id}
+              run={run}
+              scorerVersion={catalog?.scorers.find((scorer) => scorer.engine === run.request.engine)?.version}
+              onSave={(item) => void save(item)}
+              onArchive={(item) => void archive(item)}
+            />
+          )) : (
+            <p className="py-12 text-center text-sm text-faint">No reports match that filter.</p>
+          )}
+        </div>
+      )}
     </div>
   );
 }

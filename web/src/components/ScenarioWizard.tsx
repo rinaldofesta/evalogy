@@ -9,8 +9,6 @@ import type { Blueprint, Claim, ProbeDef, ValidationResult } from "@/types";
 
 type Step = "pick" | "fill" | "review";
 
-/** 3-step "for dummies" scenario builder: pick a recipe, answer plain questions,
-    review the generated claims+probe (editable, preflighted) before inserting. */
 export function ScenarioWizard({
   open, onOpenChange, claims, probes, onInsert,
 }: {
@@ -25,7 +23,6 @@ export function ScenarioWizard({
   const [fields, setFields] = useState<Record<string, string>>({});
   const [preflight, setPreflight] = useState<ValidationResult | null>(null);
 
-  // a fresh wizard every time it opens — no cross-run state to reason about
   useEffect(() => {
     if (!open) {
       setStep("pick");
@@ -36,15 +33,13 @@ export function ScenarioWizard({
   }, [open]);
 
   const spec = recipeKey ? RECIPE_SPECS[recipeKey] : null;
-  // generate() assumes fully-populated (post-defaults) fields, which is only true
-  // once "next" has run defaults() — never call it against the mid-fill draft
+  // generate() expects populated fields, which is guaranteed only after next() runs defaults().
   const built = recipeKey && step === "review"
     ? buildRecipe(recipeKey, fields, { claims, probes })
     : null;
   const draft = built ? { claims: built.claims, probe: built.probes[0] } : null;
   const warnings = spec && draft ? spec.warn(fields, { claims, probes }) : [];
 
-  // preflight = the real validate endpoint against existing + draft, on entry and on edits
   useEffect(() => {
     if (step !== "review" || !draft) return;
     let alive = true;
@@ -59,7 +54,6 @@ export function ScenarioWizard({
         });
     }, 400);
     return () => { alive = false; clearTimeout(t); };
-    // re-run whenever the draft's content changes (fields edited at review)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, JSON.stringify(draft)]);
 
@@ -84,7 +78,7 @@ export function ScenarioWizard({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>
             {step === "pick" && SUITE_COPY.wizard.pickTitle}
@@ -94,29 +88,28 @@ export function ScenarioWizard({
         </DialogHeader>
 
         {step === "pick" && (
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="grid gap-2.5 sm:grid-cols-2">
             {(Object.keys(SUITE_COPY.RECIPES) as RecipeKey[]).map((key) => (
               <button
                 key={key}
+                type="button"
                 onClick={() => pick(key)}
-                className="border border-border p-3 text-left hover:bg-muted"
+                className="rounded-lg border border-line bg-panel p-3.5 text-left transition-colors hover:border-line-strong hover:bg-raised focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:outline-none"
               >
-                <div className="mb-1">
-                  <div className="text-sm font-bold">{SUITE_COPY.RECIPES[key].title}</div>
-                  <span className="mt-1 inline-block border border-border px-1 text-[10px] uppercase text-muted-foreground">
-                    {conflictLabel(SUITE_COPY.RECIPE_CONFLICT[key])}
-                  </span>
-                </div>
-                <p className="text-xs text-muted-foreground">{SUITE_COPY.RECIPES[key].blurb}</p>
-                <p className="mt-1 text-[11px] text-muted-foreground italic">{SUITE_COPY.RECIPES[key].example}</p>
+                <div className="text-sm font-semibold text-foreground">{SUITE_COPY.RECIPES[key].title}</div>
+                <span className="mt-1 inline-block rounded-sm border border-line px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-faint">
+                  {conflictLabel(SUITE_COPY.RECIPE_CONFLICT[key])}
+                </span>
+                <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{SUITE_COPY.RECIPES[key].blurb}</p>
+                <p className="mt-1.5 text-xs italic text-faint">{SUITE_COPY.RECIPES[key].example}</p>
               </button>
             ))}
           </div>
         )}
 
         {step === "fill" && spec && (
-          <div className="space-y-3">
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
               {spec.fields.map((f) => (
                 <Field
                   key={f.key}
@@ -135,67 +128,67 @@ export function ScenarioWizard({
         )}
 
         {step === "review" && spec && draft && (
-          <div className="space-y-3">
+          <div className="space-y-4">
             {draft.claims.length === 0 ? (
-              <div className="border border-border p-2 text-xs text-muted-foreground">
+              <div className="border-y border-line py-3 text-xs text-muted-foreground">
                 {SUITE_COPY.wizard.noFacts}
               </div>
             ) : (
-              draft.claims.map((c, i) => (
-                <div key={c.claim_id} className="border border-border p-2 text-xs">
-                  <div className="mb-1 text-[10px] uppercase tracking-[0.15em] text-muted-foreground">
-                    {SUITE_COPY.wizard.fact(i + 1, c.silo)}
-                  </div>
-                  <div>{c.subject} — {c.predicate}: {String(c.value)}</div>
-                  {c.asserted_at && <div className="text-muted-foreground">{SUITE_COPY.wizard.asOf(c.asserted_at)}</div>}
-                  {c.render.as === "prose" && (
-                    <div className="mt-1.5">
-                      <Field
-                        label={SUITE_COPY.wizard.sentenceTemplate}
-                        value={c.render.template ?? ""}
-                        onChange={(v) => setFields((f) => ({ ...f, template: v }))}
-                      />
+              <div className="divide-y divide-line border-y border-line">
+                {draft.claims.map((c, i) => (
+                  <div key={c.claim_id} className="py-3 text-xs">
+                    <div className="mb-1 font-mono text-[10px] uppercase tracking-[0.08em] text-faint">
+                      {SUITE_COPY.wizard.fact(i + 1, c.silo)}
                     </div>
-                  )}
-                </div>
-              ))
+                    <div className="text-sm text-foreground">{c.subject} — {c.predicate}: {String(c.value)}</div>
+                    {c.asserted_at && <div className="mt-0.5 font-mono text-[11px] text-faint">{SUITE_COPY.wizard.asOf(c.asserted_at)}</div>}
+                    {c.render.as === "prose" && (
+                      <div className="mt-2.5">
+                        <Field
+                          label={SUITE_COPY.wizard.sentenceTemplate}
+                          value={c.render.template ?? ""}
+                          onChange={(v) => setFields((f) => ({ ...f, template: v }))}
+                        />
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
             )}
 
             {spec.key === "recency" && (
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-3">
                 <Field label={SUITE_COPY.wizard.older} value={fields.assertedAtA ?? ""} onChange={set("assertedAtA")} />
                 <Field label={SUITE_COPY.wizard.newer} value={fields.assertedAtB ?? ""} onChange={set("assertedAtB")} />
               </div>
             )}
 
-            <div className="border border-border p-2 text-xs">
-              <div className="mb-1 flex justify-end">
-                <span className="border border-border px-1 text-[10px] uppercase text-muted-foreground">
+            <div className="space-y-2.5 rounded-lg border border-line bg-background p-3.5 text-xs">
+              <div className="flex justify-end">
+                <span className="rounded-sm border border-line px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-faint">
                   {conflictLabel(draft.probe.conflict_type)}
                 </span>
               </div>
               <Field label={SUITE_COPY.wizard.question} value={fields.question ?? ""} onChange={set("question")} />
               {draft.probe.expected_behavior === "answer" ? (
-                <div className="mt-1.5">
-                  <Field label={SUITE_COPY.wizard.expectedAnswer} value={fields.expected_answer ?? ""} onChange={set("expected_answer")} />
-                </div>
+                <Field label={SUITE_COPY.wizard.expectedAnswer} value={fields.expected_answer ?? ""} onChange={set("expected_answer")} />
               ) : (
-                <div className="mt-1.5 text-muted-foreground">{SUITE_COPY.wizard.mustRefuse}</div>
+                <div className="text-muted-foreground">{SUITE_COPY.wizard.mustRefuse}</div>
               )}
             </div>
 
             {warnings.length > 0 && (
-              <div className="space-y-1 border border-dashed border-border p-2 text-xs text-muted-foreground">
-                {warnings.map((w, i) => <div key={i}>⚠ {w}</div>)}
+              <div className="space-y-1 border-l-2 border-verdict-inconsistent/70 bg-raised/60 px-3 py-2 text-xs text-muted-foreground">
+                {warnings.map((w, i) => <div key={i}>{w}</div>)}
               </div>
             )}
 
             <div>
               <FieldLabel>{SUITE_COPY.wizard.preflight}</FieldLabel>
               {!preflight ? (
-                <div className="text-xs text-muted-foreground">{SUITE_COPY.wizard.checking}</div>
+                <div className="text-xs text-faint">{SUITE_COPY.wizard.checking}</div>
               ) : preflight.ok ? (
-                <div className="text-xs">{SUITE_COPY.wizard.valid}</div>
+                <div className="text-xs font-medium text-verdict-reliable">{SUITE_COPY.wizard.valid}</div>
               ) : (
                 <ValidationErrors errors={preflight.errors} />
               )}

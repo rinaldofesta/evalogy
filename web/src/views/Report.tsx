@@ -22,13 +22,17 @@ function ComparePicker({ current, onPick }: { current: string; onPick: (id: stri
   const runs = useAsync(() => api.listRuns(true), []);
   const choices = (runs.data ?? []).filter((run) => run.id !== current && run.status === "completed");
   return (
-    <Card className="compare-picker mt-4 max-w-xl p-4">
-      <p className="mb-2 text-sm font-semibold">{COMPARE_COPY.choose}</p>
+    <Card className="compare-picker mt-6 max-w-xl gap-3 p-5">
+      <p className="text-sm font-medium text-foreground">{COMPARE_COPY.choose}</p>
       {runs.loading && <p className="text-xs text-faint">Loading…</p>}
       {runs.error && <p className="text-xs text-muted-foreground">{runs.error}</p>}
       {!runs.loading && !runs.error && choices.length === 0 && <p className="text-xs text-faint">No other completed reports.</p>}
       <div className="flex flex-wrap gap-2">
-        {choices.map((run) => <Button key={run.id} variant="outline" size="sm" onClick={() => onPick(run.id)}>{run.request.model}{run.source === "bundled" ? " (bundled)" : ""}</Button>)}
+        {choices.map((run) => (
+          <Button key={run.id} variant="outline" size="sm" onClick={() => onPick(run.id)}>
+            {run.request.model}{run.source === "bundled" ? " (bundled)" : ""}
+          </Button>
+        ))}
       </div>
     </Card>
   );
@@ -36,10 +40,8 @@ function ComparePicker({ current, onPick }: { current: string; onPick: (id: stri
 
 export default function Report() {
   const { id = "" } = useParams();
-  // Keying on `id` forces a full remount on every report change: without it react-router
-  // reuses this instance across /reports/:id navigations, and both `loaded.data` (useAsync
-  // never clears data between fetches) and LiveRunPanel's `startedAt` would keep showing
-  // the previous report's content/timer until the new fetch resolves.
+  // Keying on `id` forces a clean remount across /reports/:id navigations so stale data
+  // and timers from the previous report never leak into the next.
   return <ReportView key={id} id={id} />;
 }
 
@@ -59,11 +61,33 @@ function ReportView({ id }: { id: string }) {
     const questions = run.report?.probes.length
       ?? catalog?.suites.find((suite) => suite.name === run.request.suite)?.questions
       ?? 0;
-    return <div className="mx-auto max-w-3xl"><LiveRunPanel jobId={run.id} questions={questions} repeats={run.request.k} model={run.request.model} suite={run.request.suite} onTerminal={terminal} /></div>;
+    return (
+      <div className="max-w-2xl">
+        <LiveRunPanel
+          jobId={run.id}
+          questions={questions}
+          repeats={run.request.k}
+          model={run.request.model}
+          suite={run.request.suite}
+          onTerminal={terminal}
+        />
+      </div>
+    );
   }
 
   if (run.status === "failed" || run.status === "interrupted" || run.status === "void") {
-    return <Card className="mx-auto max-w-3xl space-y-3 border-verdict-unreliable/45 p-5"><h1 className="font-display text-2xl font-bold">{REPORT_COPY.failed}</h1><p className="text-verdict-unreliable">{run.error ?? run.status}</p><p className="font-mono text-xs text-faint">{run.request.model} · {run.request.suite} · {run.request.k} repeats · {run.request.engine}</p><Button nativeButton={false} render={<Link role="link" to={rerunHref(run)} />}>{REPORT_COPY.runAgain}</Button></Card>;
+    return (
+      <Card className="max-w-2xl gap-3 border-verdict-unreliable/45 p-6">
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">{REPORT_COPY.failed}</h1>
+        <p className="text-sm text-verdict-unreliable">{run.error ?? run.status}</p>
+        <p className="font-mono text-xs tabular-nums text-faint">
+          {run.request.model} · {run.request.suite} · {run.request.k} repeats · {run.request.engine}
+        </p>
+        <div className="pt-1">
+          <Button nativeButton={false} render={<Link role="link" to={rerunHref(run)} />}>{REPORT_COPY.runAgain}</Button>
+        </div>
+      </Card>
+    );
   }
 
   if (!run.report || !run.verdict) return <p className="text-sm text-muted-foreground">This completed run has no report.</p>;
@@ -87,8 +111,15 @@ function ReportView({ id }: { id: string }) {
   };
 
   return (
-    <div className="mx-auto max-w-5xl">
-      <Headline run={run} suiteLabel={catalog?.suites.find((suite) => suite.name === run.request.suite)?.label ?? displaySuite(run.request.suite)} onSave={save} onCopy={() => void copy()} onCompare={() => setPickerOpen((open) => !open)} onArchive={() => void archive()} />
+    <div>
+      <Headline
+        run={run}
+        suiteLabel={catalog?.suites.find((suite) => suite.name === run.request.suite)?.label ?? displaySuite(run.request.suite)}
+        onSave={save}
+        onCopy={() => void copy()}
+        onCompare={() => setPickerOpen((open) => !open)}
+        onArchive={() => void archive()}
+      />
       {pickerOpen && <ComparePicker current={run.id} onPick={chooseComparison} />}
       {params.get("vs") && <ComparePanel run={run} vs={params.get("vs")!} />}
       <Details run={run} />

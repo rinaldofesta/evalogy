@@ -20,18 +20,16 @@ interface VerdictMosaicProps {
   /** One entry per tile, row-major. Omit while the run is in flight. */
   tiles?: TileState[];
   label?: string;
-  /** md: row-height tiles (34px columns). lg: detail-page tiles (44px columns). */
   size?: "md" | "lg";
 }
 
 const TILE: Record<TileState, string> = {
-  pending: "border-line bg-raised",
-  pass: "border-verdict-reliable/55 bg-verdict-reliable/22",
-  fail: "border-verdict-unreliable/55 bg-verdict-unreliable/22",
+  pending: "mosaic-tile-pending",
+  pass: "mosaic-tile-pass",
+  fail: "mosaic-tile-fail",
 };
 
-/** One tile per answer — questions across, repeats down. The count is the honest
- * statement of scale: no percentage is invented while the run is in flight. */
+/** One tile per answer — questions across, repeats down. */
 export function VerdictMosaic({
   questions,
   repeats,
@@ -40,7 +38,7 @@ export function VerdictMosaic({
   size = "md",
 }: VerdictMosaicProps): JSX.Element {
   const total = Math.max(0, questions) * Math.max(0, repeats);
-  const col = size === "lg" ? 44 : 34;
+  const col = size === "lg" ? 42 : 32;
   const states: TileState[] = Array.from(
     { length: total },
     (_, index) => tiles?.[index] ?? "pending",
@@ -49,7 +47,7 @@ export function VerdictMosaic({
   return (
     <figure className="m-0">
       <div
-        className="grid gap-[3px]"
+        className="grid gap-1"
         style={{
           gridTemplateColumns: `repeat(${Math.max(1, questions)}, minmax(0, 1fr))`,
           maxWidth: `${Math.max(1, questions) * col}px`,
@@ -61,13 +59,13 @@ export function VerdictMosaic({
           <span
             key={index}
             className={cn(
-              "aspect-square rounded-[3px] border transition-colors duration-500 motion-reduce:transition-none",
+              "aspect-square rounded-[3px] border transition-colors duration-300 motion-reduce:transition-none",
               TILE[state],
             )}
           />
         ))}
       </div>
-      <figcaption className="mt-2.5 font-mono text-[11px] text-faint">
+      <figcaption className="mt-3 font-mono text-xs tabular-nums text-faint">
         {tiles
           ? MOSAIC_COPY.resolved(
               states.filter((s) => s === "pass").length, total, questions, repeats)

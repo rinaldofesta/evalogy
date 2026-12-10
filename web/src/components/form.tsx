@@ -2,11 +2,11 @@ import React from "react";
 import { Input } from "@/components/ui/input";
 import type { ValidationError } from "@/types";
 
-/** Shared labeled inputs and validation feedback for suite authoring. */
-
 export function FieldLabel({ children }: React.PropsWithChildren) {
   return (
-    <span className="mb-0.5 block text-[10px] uppercase tracking-[0.15em] text-muted-foreground">{children}</span>
+    <span className="mb-1 block font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-faint">
+      {children}
+    </span>
   );
 }
 
@@ -17,7 +17,7 @@ export function Field({ label, value, placeholder, onChange }: {
   onChange: (v: string) => void;
 }) {
   return (
-    <label>
+    <label className="block">
       <FieldLabel>{label}</FieldLabel>
       <Input value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
     </label>
@@ -26,10 +26,10 @@ export function Field({ label, value, placeholder, onChange }: {
 
 export function ValidationErrors({ errors }: { errors: ValidationError[] }) {
   return (
-    <ul className="space-y-1.5 text-xs">
+    <ul className="space-y-2 text-xs">
       {errors.map((e, i) => (
-        <li key={i} className="border-l-2 border-foreground pl-2">
-          <div className="text-[10px] text-muted-foreground">{e.location}</div>
+        <li key={i} className="border-l-2 border-verdict-unreliable/60 pl-3 text-foreground">
+          <div className="font-mono text-[11px] text-faint">{e.location}</div>
           {e.message}
         </li>
       ))}

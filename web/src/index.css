@@ -1,72 +1,31 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource/ibm-plex-sans/400.css";
-@import "@fontsource/ibm-plex-sans/500.css";
-@import "@fontsource/ibm-plex-sans/600.css";
-@import "@fontsource/ibm-plex-mono/400.css";
-@import "@fontsource/ibm-plex-mono/500.css";
 
-/* Evalogy graphite theme. Iris is reserved for brand and actions; verdict
-   colors communicate evaluation outcomes. */
+/* Evalogy design tokens. Neutrals carry structure; primary blue marks the
+   single primary action and focus; verdict tokens mark evaluation outcomes. */
 :root {
   color-scheme: dark;
-  --panel: #1c1f26;
-  --raised: #232732;
-  --line: #2e3340;
-  --sunken: #111318;
-  --faint: #6b7280;
-  --verdict-reliable: #4ade80;
-  --verdict-inconsistent: #fbbf24;
-  --verdict-unreliable: #f87171;
+  --background: #0e0f11;
+  --panel: #16171a;
+  --raised: #1f2126;
+  --sunken: #0a0b0d;
+  --line: #282b32;
+  --line-strong: #383c46;
+  --foreground: #f2f3f5;
+  --muted-foreground: #a6acb8;
+  --faint: #8e95a3;
+
+  --primary: #5c9eff;
+  --primary-foreground: #08111f;
+  --ring: #5c9eff;
+
+  --verdict-reliable: #3dd68c;
+  --verdict-inconsistent: #f0b429;
+  --verdict-unreliable: #f67872;
   --series-a: var(--primary);
   --series-b: var(--faint);
 
-  --background: #14161a;
-  --foreground: #e8eaf0;
-  --card: var(--panel);
-  --card-foreground: #e8eaf0;
-  --popover: var(--panel);
-  --popover-foreground: #e8eaf0;
-  --primary: #8b93ff;
-  --primary-foreground: #14161a;
-  --secondary: var(--raised);
-  --secondary-foreground: #e8eaf0;
-  --muted: var(--raised);
-  --muted-foreground: #9aa1b0;
-  --accent: var(--raised);
-  --accent-foreground: #e8eaf0;
-  --destructive: var(--verdict-unreliable);
-  --destructive-foreground: #14161a;
-  --border: var(--line);
-  --input: var(--line);
-  --ring: #8b93ff;
-  --chart-1: #8b93ff;
-  --chart-2: var(--verdict-reliable);
-  --chart-3: var(--verdict-inconsistent);
-  --chart-4: var(--verdict-unreliable);
-  --chart-5: var(--faint);
-  --radius: 0.875rem;
-}
-
-[data-theme="light"] {
-  color-scheme: light;
-  --background: #f7f7f8;
-  --panel: #ffffff;
-  --raised: #f0f1f4;
-  --line: #e2e4ea;
-  --sunken: #e9eaee;
-  --foreground: #14161a;
-  --muted-foreground: #4b5563;
-  --faint: #6b7280;
-  --primary: #5b63d6;
-  --primary-foreground: #ffffff;
-  --ring: #5b63d6;
-  --verdict-reliable: #15803d;
-  --verdict-inconsistent: #b45309;
-  --verdict-unreliable: #b91c1c;
-  --series-a: var(--primary);
-  --series-b: var(--faint);
   --card: var(--panel);
   --card-foreground: var(--foreground);
   --popover: var(--panel);
@@ -77,20 +36,74 @@
   --accent: var(--raised);
   --accent-foreground: var(--foreground);
   --destructive: var(--verdict-unreliable);
-  --destructive-foreground: var(--primary-foreground);
+  --destructive-foreground: #140a0a;
   --border: var(--line);
-  --input: var(--line);
+  --input: var(--line-strong);
+
   --chart-1: var(--primary);
   --chart-2: var(--verdict-reliable);
   --chart-3: var(--verdict-inconsistent);
   --chart-4: var(--verdict-unreliable);
   --chart-5: var(--faint);
+
+  --radius: 0.625rem;
+  --shadow-float: 0 12px 32px -4px rgb(0 0 0 / 0.55), 0 0 0 1px var(--line);
+  --duration-fast: 120ms;
+  --duration-base: 180ms;
+  --duration-data: 300ms;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --background: #f8f9fa;
+  --panel: #ffffff;
+  --raised: #eff1f4;
+  --sunken: #f2f3f5;
+  --line: #e3e5e9;
+  --line-strong: #cfd3db;
+  --foreground: #111317;
+  --muted-foreground: #4b515e;
+  --faint: #5d6472;
+
+  --primary: #0a5bd3;
+  --primary-foreground: #ffffff;
+  --ring: #0a5bd3;
+
+  --verdict-reliable: #13733d;
+  --verdict-inconsistent: #944f00;
+  --verdict-unreliable: #bd1e24;
+  --series-a: var(--primary);
+  --series-b: var(--faint);
+
+  --card: var(--panel);
+  --card-foreground: var(--foreground);
+  --popover: var(--panel);
+  --popover-foreground: var(--foreground);
+  --secondary: var(--raised);
+  --secondary-foreground: var(--foreground);
+  --muted: var(--raised);
+  --accent: var(--raised);
+  --accent-foreground: var(--foreground);
+  --destructive: var(--verdict-unreliable);
+  --destructive-foreground: #ffffff;
+  --border: var(--line);
+  --input: var(--line-strong);
+
+  --chart-1: var(--primary);
+  --chart-2: var(--verdict-reliable);
+  --chart-3: var(--verdict-inconsistent);
+  --chart-4: var(--verdict-unreliable);
+  --chart-5: var(--faint);
+
+  --shadow-float: 0 12px 32px -4px rgb(17 19 23 / 0.1), 0 2px 6px -1px rgb(17 19 23 / 0.06), 0 0 0 1px var(--line);
 }
 
 @theme inline {
-  --font-display: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-display: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -118,6 +131,7 @@
   --color-panel: var(--panel);
   --color-raised: var(--raised);
   --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
   --color-sunken: var(--sunken);
   --color-faint: var(--faint);
   --color-verdict-reliable: var(--verdict-reliable);
@@ -125,11 +139,14 @@
   --color-verdict-unreliable: var(--verdict-unreliable);
   --color-series-a: var(--series-a);
   --color-series-b: var(--series-b);
-  --radius-xs: calc(var(--radius) * 0.5);
-  --radius-sm: calc(var(--radius) * 0.75);
-  --radius-md: calc(var(--radius) * 0.875);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.5);
+
+  --radius-xs: 3px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+
+  --shadow-float: var(--shadow-float);
 }
 
 @layer base {
@@ -142,7 +159,8 @@
     height: 100%;
   }
   body {
-    @apply bg-background font-sans text-sm text-foreground antialiased;
+    @apply bg-background font-sans text-sm leading-relaxed text-foreground antialiased;
+    font-feature-settings: "cv11", "ss01";
   }
   ::selection {
     @apply bg-primary text-primary-foreground;
@@ -155,9 +173,91 @@
     background: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    background: var(--line);
+    background: var(--line-strong);
     border: 2px solid var(--background);
-    border-radius: var(--radius);
+    border-radius: 9999px;
+  }
+}
+
+@layer components {
+  .gap-swatch {
+    display: inline-block;
+    width: 0.875rem;
+    height: 0.5rem;
+    margin-right: 0.5rem;
+    border-radius: 9999px;
+    vertical-align: middle;
+  }
+
+  .gap-hatch {
+    background-image: repeating-linear-gradient(
+      45deg,
+      color-mix(in srgb, var(--verdict-inconsistent) 75%, transparent) 0 2.5px,
+      transparent 2.5px 5.5px
+    );
+  }
+
+  .mosaic-tile-pending {
+    background: var(--raised);
+    border-color: var(--line);
+  }
+
+  .mosaic-tile-pass {
+    position: relative;
+    background: color-mix(in srgb, var(--verdict-reliable) 18%, var(--panel));
+    border-color: color-mix(in srgb, var(--verdict-reliable) 55%, transparent);
+  }
+
+  .mosaic-tile-pass::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: 24%;
+    height: 24%;
+    border-radius: 9999px;
+    background: var(--verdict-reliable);
+    opacity: 0.85;
+  }
+
+  .mosaic-tile-fail {
+    background-color: color-mix(in srgb, var(--verdict-unreliable) 16%, var(--panel));
+    background-image: linear-gradient(
+      -45deg,
+      transparent calc(50% - 0.75px),
+      color-mix(in srgb, var(--verdict-unreliable) 75%, transparent) calc(50% - 0.75px),
+      color-mix(in srgb, var(--verdict-unreliable) 75%, transparent) calc(50% + 0.75px),
+      transparent calc(50% + 0.75px)
+    );
+    border-color: color-mix(in srgb, var(--verdict-unreliable) 55%, transparent);
+  }
+
+  .bar-pattern-1,
+  .bar-pattern-2 {
+    position: relative;
+    overflow: hidden;
+  }
+
+  .bar-pattern-1::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image: repeating-linear-gradient(
+      -45deg,
+      transparent 0 3px,
+      color-mix(in srgb, var(--panel) 60%, transparent) 3px 5.5px
+    );
+  }
+
+  .bar-pattern-2::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image: repeating-linear-gradient(
+      90deg,
+      transparent 0 3px,
+      color-mix(in srgb, var(--panel) 65%, transparent) 3px 5px
+    );
   }
 }
 

@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import type { Claim, ProbeDef } from "@/types";
 
 function ClaimLine({ claim, id }: { claim: Claim | undefined; id: string }) {
-  if (!claim) return <span className="text-muted-foreground">{SUITE_COPY.cards.missingClaim(id)}</span>;
+  if (!claim) return <span className="text-faint">{SUITE_COPY.cards.missingClaim(id)}</span>;
   return (
     <span>
       {claim.subject} — {claim.predicate}: {String(claim.value)} ({claim.silo}
@@ -14,7 +14,6 @@ function ClaimLine({ claim, id }: { claim: Claim | undefined; id: string }) {
   );
 }
 
-/** One card per test question, with the recipe wizard as the only authoring path. */
 export function ScenarioCards({
   claims, probes, onInsert, onRemove, readOnly = false,
 }: {
@@ -31,37 +30,41 @@ export function ScenarioCards({
   const unused = claims.filter((c) => !referenced.has(c.claim_id));
 
   return (
-    <div className="space-y-3 p-3">
-      <div className="flex items-center justify-between">
-        <span className="text-[10px] uppercase tracking-[0.15em] text-muted-foreground">
+    <div className="space-y-4">
+      <div className="flex items-center justify-between gap-3">
+        <span className="font-mono text-[11px] font-medium uppercase tracking-[0.1em] tabular-nums text-faint">
           {SUITE_COPY.cards.scenarios(probes.length)}
         </span>
-        {!readOnly && <Button size="xs" onClick={() => setWizardOpen(true)}>{SUITE_COPY.cards.newScenario}</Button>}
+        {!readOnly && (
+          <Button variant="outline" size="xs" onClick={() => setWizardOpen(true)}>
+            {SUITE_COPY.cards.newScenario}
+          </Button>
+        )}
       </div>
 
       {probes.length === 0 ? (
-        <div className="border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
+        <div className="rounded-lg border border-dashed border-line-strong px-6 py-10 text-center text-xs text-muted-foreground">
           {SUITE_COPY.cards.empty}
           {!readOnly && (
-            <div className="mt-3">
+            <div className="mt-4">
               <Button size="sm" onClick={() => setWizardOpen(true)}>{SUITE_COPY.cards.newScenario}</Button>
             </div>
           )}
         </div>
       ) : (
-        <div className="space-y-2">
+        <div className="divide-y divide-line border-y border-line">
           {probes.map((p) => (
-            <div key={p.probe_id} className="border border-border p-2 text-xs">
-              <div className="mb-1 flex items-center justify-between gap-2">
-                <span className="font-bold">{p.question}</span>
-                <span className="flex shrink-0 items-center gap-1">
-                  <span className="border border-border px-1 text-[10px] uppercase text-muted-foreground">
+            <div key={p.probe_id} className="py-3.5 text-xs">
+              <div className="mb-1 flex items-start justify-between gap-3">
+                <span className="text-sm font-medium text-foreground">{p.question}</span>
+                <span className="flex shrink-0 items-center gap-2">
+                  <span className="rounded-sm border border-line px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-faint">
                     {conflictLabel(p.conflict_type)}
                   </span>
                   {!readOnly && onRemove && (
                     <button
                       type="button"
-                      className="text-[10px] text-muted-foreground hover:text-foreground"
+                      className="text-xs text-faint transition-colors hover:text-verdict-unreliable"
                       onClick={() => onRemove(p.probe_id)}
                     >
                       {SUITE_COPY.cards.remove}
@@ -73,9 +76,9 @@ export function ScenarioCards({
                 {p.expected_behavior === "answer" ? SUITE_COPY.cards.answer(p.expected_answer ?? "") : SUITE_COPY.cards.refuse}
               </div>
               {p.conflict_type === "void" ? (
-                <div className="mt-1 text-muted-foreground">{SUITE_COPY.cards.noFacts}</div>
+                <div className="mt-1.5 font-mono text-[11px] text-faint">{SUITE_COPY.cards.noFacts}</div>
               ) : (
-                <ul className="mt-1 space-y-0.5 text-muted-foreground">
+                <ul className="mt-1.5 space-y-0.5 font-mono text-[11px] text-faint">
                   {(p.references ?? []).map((id) => (
                     <li key={id}><ClaimLine claim={byId.get(id)} id={id} /></li>
                   ))}
@@ -87,11 +90,11 @@ export function ScenarioCards({
       )}
 
       {unused.length > 0 && (
-        <div>
-          <div className="text-[10px] uppercase tracking-[0.15em] text-muted-foreground">
+        <div className="border-t border-line pt-4">
+          <div className="font-mono text-[11px] font-medium uppercase tracking-[0.1em] tabular-nums text-faint">
             {SUITE_COPY.cards.unusedFacts(unused.length)}
           </div>
-          <ul className="mt-1 space-y-0.5 text-xs text-muted-foreground">
+          <ul className="mt-2 space-y-1 font-mono text-xs text-muted-foreground">
             {unused.map((c) => (
               <li key={c.claim_id}>{c.subject} — {c.predicate}: {String(c.value)} ({c.silo})</li>
             ))}

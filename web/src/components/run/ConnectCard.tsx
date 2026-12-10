@@ -21,7 +21,7 @@ export function ConnectCard({ provider, onConnected }: ConnectCardProps) {
   const noKeyNeeded = provider.connected && !field?.required;
   const hint = CONNECT_COPY.hints[provider.id];
   const urlPlaceholder = CONNECT_COPY.urlPlaceholders[provider.id];
-  const envVar = field?.env_var;  // shown only as a tooltip — a name, never a value
+  const envVar = field?.env_var; // shown only as a tooltip — a name, never a value
   const [value, setValue] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -43,15 +43,22 @@ export function ConnectCard({ provider, onConnected }: ConnectCardProps) {
   }
 
   return (
-    <Card className="gap-3 border border-line bg-panel p-4">
+    <Card className="gap-3 p-5">
       <div className="flex items-center justify-between gap-3">
-        <strong>{provider.label}</strong>
-        <Badge variant="outline" className={provider.connected ? "border-verdict-reliable/50 text-verdict-reliable" : "text-faint"}>
+        <strong className="text-sm font-semibold text-foreground">{provider.label}</strong>
+        <Badge
+          variant="outline"
+          className={
+            provider.connected
+              ? "border-verdict-reliable/55 bg-verdict-reliable/10 text-verdict-reliable"
+              : "border-line text-faint"
+          }
+        >
           {noKeyNeeded ? CONNECT_COPY.noKeyNeeded : provider.connected ? CONNECT_COPY.connected : isUrl ? CONNECT_COPY.url : CONNECT_COPY.pasteKey}
         </Badge>
       </div>
-      {hint && <p className="text-xs text-faint">{hint}</p>}
-      <form className="flex flex-col gap-2 sm:flex-row" onSubmit={save}>
+      {hint && <p className="text-xs leading-relaxed text-muted-foreground">{hint}</p>}
+      <form className="flex flex-col gap-2.5 sm:flex-row" onSubmit={save}>
         <div className="grid flex-1 gap-1.5">
           <Label htmlFor={`connect-${provider.id}`} className="sr-only">
             {isUrl ? CONNECT_COPY.baseUrl : CONNECT_COPY.apiKey} — {provider.label}

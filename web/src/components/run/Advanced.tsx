@@ -16,22 +16,29 @@ interface AdvancedProps {
 export function Advanced({ spec, models, scaffolds, initialOpen, onChange }: AdvancedProps) {
   const selfGrading = spec.engine === "llm" && spec.grader === spec.model;
   const missingGrader = spec.engine === "llm" && !spec.grader;
-  const selectClass = "h-8 rounded-lg border border-line bg-raised px-2.5 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/40";
+  const selectClass =
+    "h-9 rounded-md border border-input bg-panel px-3 text-sm text-foreground outline-none transition-colors focus:border-ring focus:ring-2 focus:ring-ring/25";
 
   return (
-    <Collapsible className="mt-6" defaultOpen={initialOpen}>
-      <CollapsibleTrigger className="group flex items-center gap-1.5 text-sm text-faint outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary">
-        <ChevronRight className="size-4 transition-transform group-data-[state=open]:rotate-90" />
+    <Collapsible className="mt-7" defaultOpen={initialOpen}>
+      <CollapsibleTrigger className="group flex items-center gap-1.5 rounded-sm text-xs font-medium text-faint outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30">
+        <ChevronRight className="size-3.5 transition-transform group-data-[panel-open]:rotate-90" />
         {RUN_COPY.advanced}
       </CollapsibleTrigger>
-      <CollapsibleContent className="mt-4 grid max-w-xl gap-4 rounded-xl border border-line bg-panel p-4">
+      <CollapsibleContent className="mt-4 grid max-w-md gap-5 border-l border-line py-1 pl-5">
         <fieldset className="grid gap-2">
-          <legend className="text-sm font-medium">{RUN_COPY.engine}</legend>
-          <div className="flex flex-wrap gap-4">
+          <legend className="text-xs font-medium text-muted-foreground">{RUN_COPY.engine}</legend>
+          <div className="flex flex-wrap gap-5">
             {(["deterministic", "llm"] as const).map((engine) => (
-              <Label key={engine} className="flex items-center gap-2 font-normal">
-                <input type="radio" name="engine" value={engine} checked={spec.engine === engine}
-                  onChange={() => onChange({ engine })} />
+              <Label key={engine} className="flex items-center gap-2 text-sm font-normal">
+                <input
+                  type="radio"
+                  name="engine"
+                  className="accent-primary"
+                  value={engine}
+                  checked={spec.engine === engine}
+                  onChange={() => onChange({ engine })}
+                />
                 {engine === "deterministic" ? RUN_COPY.deterministic : RUN_COPY.llm}
               </Label>
             ))}
@@ -39,9 +46,13 @@ export function Advanced({ spec, models, scaffolds, initialOpen, onChange }: Adv
         </fieldset>
         {spec.engine === "llm" && (
           <div className="grid gap-1.5">
-            <Label htmlFor="grader-model">{RUN_COPY.grader}</Label>
-            <select id="grader-model" className={selectClass} value={spec.grader ?? ""}
-              onChange={(event) => onChange({ grader: event.target.value || null })}>
+            <Label htmlFor="grader-model" className="text-xs text-muted-foreground">{RUN_COPY.grader}</Label>
+            <select
+              id="grader-model"
+              className={selectClass}
+              value={spec.grader ?? ""}
+              onChange={(event) => onChange({ grader: event.target.value || null })}
+            >
               <option value="">{RUN_COPY.chooseGrader}</option>
               {models.map((model) => <option key={model.id} value={model.id}>{model.label}</option>)}
             </select>
@@ -53,16 +64,26 @@ export function Advanced({ spec, models, scaffolds, initialOpen, onChange }: Adv
           </div>
         )}
         <div className="grid gap-1.5">
-          <Label htmlFor="scaffold">{RUN_COPY.scaffold}</Label>
-          <select id="scaffold" className={selectClass} value={spec.scaffold}
-            onChange={(event) => onChange({ scaffold: event.target.value })}>
+          <Label htmlFor="scaffold" className="text-xs text-muted-foreground">{RUN_COPY.scaffold}</Label>
+          <select
+            id="scaffold"
+            className={selectClass}
+            value={spec.scaffold}
+            onChange={(event) => onChange({ scaffold: event.target.value })}
+          >
             {scaffolds.map((scaffold) => <option key={scaffold}>{scaffold}</option>)}
           </select>
         </div>
         <div className="grid gap-1.5">
-          <Label htmlFor="seed">{RUN_COPY.seed}</Label>
-          <Input id="seed" type="number" min={0} className="w-28 bg-raised" value={spec.seed}
-            onChange={(event) => onChange({ seed: Math.max(0, Number(event.target.value) || 0) })} />
+          <Label htmlFor="seed" className="text-xs text-muted-foreground">{RUN_COPY.seed}</Label>
+          <Input
+            id="seed"
+            type="number"
+            min={0}
+            className="w-28 font-mono tabular-nums"
+            value={spec.seed}
+            onChange={(event) => onChange({ seed: Math.max(0, Number(event.target.value) || 0) })}
+          />
         </div>
       </CollapsibleContent>
     </Collapsible>

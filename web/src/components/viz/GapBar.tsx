@@ -20,9 +20,8 @@ export function gapPoints(passK: number, mean: number): number {
   return Math.round((m - p) * 100);
 }
 
-/** The core reliability glyph. Solid fill 0→pass^k (iris; green only at exactly 1),
- *  hatched amber pass^k→mean (passes only sometimes — the gap IS the finding),
- *  dark remainder mean→1 (fails even on average). Gap is stated in percentage points. */
+/** Solid fill 0→pass^k (reliable green only at 1), diagonal amber hatch pass^k→mean,
+ *  quiet track remainder mean→1. */
 export function GapBar({ passK, mean, k, className }: GapBarProps) {
   if (import.meta.env.DEV && passK > mean + 1e-9) {
     console.warn(`GapBar: passK (${passK}) > mean (${mean}) — inconsistent rates, gap clamped to 0`);
@@ -35,7 +34,7 @@ export function GapBar({ passK, mean, k, className }: GapBarProps) {
     <div
       role="img"
       aria-label={GAP_COPY.aria(pct(p), k, pct(m), gapPp)}
-      className={cn("flex h-2.5 w-full overflow-hidden rounded-full bg-raised", className)}
+      className={cn("flex h-2 w-full overflow-hidden rounded-full bg-raised", className)}
     >
       <div
         data-seg="pass"
@@ -44,12 +43,8 @@ export function GapBar({ passK, mean, k, className }: GapBarProps) {
       />
       <div
         data-seg="gap"
-        className="h-full"
-        style={{
-          width: `${parseFloat((Math.max(m - p, 0) * 100).toFixed(4))}%`,
-          background:
-            "repeating-linear-gradient(45deg, color-mix(in srgb, var(--verdict-inconsistent) 60%, transparent) 0 3px, transparent 3px 6px)",
-        }}
+        className="gap-hatch h-full"
+        style={{ width: `${parseFloat((Math.max(m - p, 0) * 100).toFixed(4))}%` }}
       />
     </div>
   );

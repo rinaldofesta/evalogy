@@ -50,7 +50,7 @@ export function ModelSelect({ models, providers, value, onChange }: ModelSelectP
       {!known && (
         <Input
           aria-label={RUN_COPY.customModel}
-          className="min-w-64 bg-raised font-mono"
+          className="min-w-64 font-mono"
           placeholder={RUN_COPY.customModelPlaceholder}
           value={value}
           onChange={(event) => onChange(event.target.value)}

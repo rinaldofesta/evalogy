@@ -1,6 +1,5 @@
 import { cn } from "@/lib/utils";
 
-/** Headline number card — the graphite successor of term.tsx's Metric. */
 export function StatTile({
   label,
   value,
@@ -13,14 +12,14 @@ export function StatTile({
   className?: string;
 }) {
   return (
-    <div className={cn("rounded-lg border border-border bg-card px-4 py-3", className)}>
-      <div className="font-mono text-[10px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
+    <div className={cn("border-t border-line pt-3", className)}>
+      <div className="font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-faint">
         {label}
       </div>
-      <div className="mt-1 font-display text-2xl font-bold tabular-nums text-foreground">
+      <div className="mt-1.5 font-mono text-2xl font-semibold tracking-tight tabular-nums text-foreground">
         {value}
       </div>
-      {sub && <div className="mt-0.5 truncate text-[11px] text-faint">{sub}</div>}
+      {sub && <div className="mt-1 truncate text-xs text-muted-foreground">{sub}</div>}
     </div>
   );
 }

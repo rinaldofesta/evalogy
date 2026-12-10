@@ -32,9 +32,9 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-background">
-      <header className="app-nav border-b border-line bg-panel">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-7 gap-y-3 px-5 py-4 md:px-8">
-          <NavLink to="/" className="font-display text-xl font-bold tracking-tight text-foreground">
+      <header className="app-nav border-b border-line bg-background">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-8 gap-y-2 px-6 py-3.5 md:px-10">
+          <NavLink to="/" className="text-[15px] font-semibold tracking-tight text-foreground">
             {NAV_COPY.brand}
           </NavLink>
           <nav className="order-3 flex w-full flex-wrap items-center gap-1 md:order-none md:w-auto" aria-label={NAV_COPY.label}>
@@ -44,21 +44,23 @@ export default function App() {
                 to={item.to}
                 end={item.end}
                 className={({ isActive }) => cn(
-                  "rounded-lg px-3 py-2 text-sm font-medium transition-colors hover:bg-raised hover:text-foreground",
-                  isActive ? "bg-primary/10 text-primary" : "text-muted-foreground",
+                  "rounded-md px-2.5 py-1.5 text-sm transition-colors",
+                  isActive
+                    ? "bg-raised font-medium text-foreground"
+                    : "text-muted-foreground hover:text-foreground",
                 )}
               >
                 {item.label}
               </NavLink>
             ))}
           </nav>
-          <div className="ml-auto flex items-center gap-4">
-            <a href="/learn" className="text-sm font-medium text-muted-foreground hover:text-foreground">
+          <div className="ml-auto flex items-center gap-3">
+            <a href="/learn" className="text-sm text-muted-foreground transition-colors hover:text-foreground">
               {NAV_COPY.howItWorks}
             </a>
             <button
               type="button"
-              className="rounded-lg px-2 py-1 text-base text-muted-foreground hover:bg-raised hover:text-foreground"
+              className="inline-flex size-8 items-center justify-center rounded-md text-sm text-muted-foreground transition-colors hover:bg-raised hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:outline-none"
               title={NAV_COPY.themeTitle(theme)}
               aria-label={NAV_COPY.themeTitle(theme)}
               onClick={cycleTheme}
@@ -70,16 +72,18 @@ export default function App() {
               aria-label={healthy ? NAV_COPY.apiConnected : NAV_COPY.apiDisconnected}
               title={healthy ? NAV_COPY.apiConnected : NAV_COPY.apiDisconnected}
               className={cn(
-                "size-2.5 rounded-full",
-                healthy ? "bg-verdict-reliable" : "bg-verdict-unreliable",
+                "size-2 rounded-full",
+                healthy
+                  ? "bg-verdict-reliable"
+                  : "border-2 border-verdict-unreliable bg-transparent",
               )}
             />
           </div>
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-7xl p-5 md:p-8">
-        <Suspense fallback={<div className="rounded-xl border border-line bg-panel p-5 text-sm text-faint">Loading…</div>}>
+      <main className="mx-auto w-full max-w-5xl px-6 py-8 md:px-10 md:py-12">
+        <Suspense fallback={<div className="py-12 text-sm text-faint">Loading…</div>}>
           <Routes>
             <Route path="/" element={<Run />} />
             <Route path="/reports" element={<Reports />} />
@@ -94,7 +98,7 @@ export default function App() {
           </Routes>
         </Suspense>
       </main>
-      <Toaster position="bottom-right" richColors closeButton theme={theme} />
+      <Toaster position="bottom-right" closeButton theme={theme} />
     </div>
   );
 }

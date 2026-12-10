@@ -5,8 +5,8 @@ import type { Report } from "@/types";
 export type Verdict = keyof typeof VERDICT_COPY;
 
 /** Reliability verdict from the two normalized rates.
- *  reliable: correct in every repeat. inconsistent: some repeats pass (mean > pass^k) —
- *  the flakiness Evalogy exists to surface. unreliable: fails the same way every time. */
+ *  reliable: correct in every repeat. inconsistent: some repeats pass (mean > pass^k).
+ *  unreliable: fails the same way every time. */
 export function verdictOf(passK: number, mean: number): Verdict {
   if (passK >= 1) return "reliable";
   return mean > passK ? "inconsistent" : "unreliable";
@@ -24,9 +24,9 @@ export function whyFailed(expected: string, f: Failure): string {
 }
 
 const STYLE: Record<Verdict, string> = {
-  reliable: "border-verdict-reliable/55 text-verdict-reliable",
-  inconsistent: "border-verdict-inconsistent/55 text-verdict-inconsistent",
-  unreliable: "border-verdict-unreliable/55 text-verdict-unreliable",
+  reliable: "border-verdict-reliable/55 bg-verdict-reliable/10 text-verdict-reliable",
+  inconsistent: "border-verdict-inconsistent/55 bg-verdict-inconsistent/10 text-verdict-inconsistent",
+  unreliable: "border-verdict-unreliable/55 bg-verdict-unreliable/10 text-verdict-unreliable",
 };
 
 export function VerdictBadge({ verdict }: { verdict: Verdict }) {
