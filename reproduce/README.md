@@ -23,6 +23,21 @@ For an upper bound, the check applies the same rounding, then advances one unit 
 - Fig. 7 uses a single [class ablation](../docs/ontology-formats.md#class-ablation) across six removals. Each cell gives the observed loss and the expected loss under random removal, `m × K / N`, to one decimal place. The check records the exact p and adjusted q from the command and uses the unrounded q to check the figure’s significance shading.
 - Family sizing uses the observed failure count of `most_recent` (47 of 299). At a 60% failure share the inclusive hypergeometric tails start at 6 of 10 and 12 of 20.
 
+## Borea worked example
+
+The check generates Borea from its [authored instances and conflict plan](../tests/fixtures/borea), then derives the suite. The [Q1–Q14 mapping](borea.py) identifies the generated probes used in Section VII. Table V prints ten of their answers. For each of the nine Table VI rows, the check applies the instrument’s element removal or stale-date coverage to the suite and compares the surviving IDs among those fourteen. The expected file stores the kept IDs and the table prints the questions removed.
+
+The [two ready builds](fixtures/borea-builds) share the generated evidence. One renames the declarations, updates their references and reverses the order of declarations and lineage. The other changes only R1’s criterion to `most_recent`. To regenerate them from the repository root, use a fresh output directory:
+
+```sh
+work=$(mktemp -d)
+borea=tests/fixtures/borea
+uv run --frozen evalogy ontology generate "$borea/ontology" --clean-instances "$borea/clean-instances.json" --conflict-plan "$borea/conflict-plan.json" --out "$work/org"
+uv run --frozen python reproduce/generate_borea_builds.py "$work/org" "$work/builds"
+```
+
+The paper check compares the files byte for byte before running `ontology compare` with threshold 1 and margin 0 on both builds. For the changed rule, it restricts all 35 probes using the reported coverage and checks the 34 surviving IDs.
+
 ## Corrections
 
 - **Sec. X-B, `trend.p_max`.** Replace “p ≤ 1.1 × 10⁻¹²” with “p ≤ 1.2 × 10⁻¹²”. The largest exact one-sided tail is approximately 1.1488781 × 10⁻¹² for `always_act`.
@@ -36,5 +51,9 @@ For an upper bound, the check applies the same rounding, then advances one unit 
 - **Sec. X-C, the restriction without governance and actions.** Replace “keeps no resolved-conflict, retired-property, permission or action probe” with “keeps no conflict, permission or action probe, but keeps the eight retired-property probes”. Those probes depend on the documents source, which the governance class keeps.
 - **Sec. X-C, the non-significant cells.** Replace “The other eleven all have zero lost detections” and “the removal of precedence rules and periods for the strategies that apply them” with the ten zero-loss cells and the three cells that lose detections without reaching significance: rules × `never_refuse`, periods × `never_refuse` and periods × `read_all_apply_none`.
 - **Sec. X-C, dated probes.** Replace “Probes added by dating are retained, so the removals of existence periods are conservative”. Removing the period boundaries also removes the dated variants that depend on them: four undated and four dated retired-property probes, and one undated and one dated resolved conflict.
+- **Sec. VII, ontology.** Replace “nine properties” with “eleven properties”. The generated reference includes the two key properties.
+- **Sec. VII, data.** Replace “five handbook documents” with “three handbook documents” and “clause d-05#1” with “clause 1 of the 1 July handbook document”. The generator groups clauses by date and assigns document IDs by digest.
+- **Table V and Sec. VII, Q5.** Replace 15 May with 30 June 2026 in the question and dependency explanation. The deriver selects the day before the 1 July rule change.
+- **Sec. VII, Q9.** Use 31 March 2026 for the dated discount question in place of the hand example’s 20 March. The deriver selects the day before the property retires.
 
 Not checked by this script: the sentence that every significant cell removes probes governed by a rule the strategy ignores, and the colour scale of Fig. 7.

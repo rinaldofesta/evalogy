@@ -1,0 +1,129 @@
+{
+  "links": {
+    "id10": {
+      "sources": [
+        "id12"
+      ],
+      "cardinality": "many_to_one",
+      "to_type": "id21",
+      "from_type": "id11"
+    }
+  },
+  "properties": {
+    "id7": {
+      "sources": [
+        "id12"
+      ],
+      "period": {
+        "end": "2026-04-01"
+      },
+      "value_type": "percent",
+      "owner": "id11"
+    },
+    "id8": {
+      "sources": [
+        "id3"
+      ],
+      "value_type": "count",
+      "owner": "id11"
+    },
+    "id9": {
+      "sources": [
+        "id12",
+        "id3"
+      ],
+      "value_type": "money",
+      "owner": "id11"
+    },
+    "id5": {
+      "sources": [
+        "id12",
+        "id22"
+      ],
+      "value_type": {
+        "one_of": [
+          "in_progress",
+          "delivered"
+        ]
+      },
+      "owner": "id11"
+    },
+    "id4": {
+      "sources": [
+        "id12"
+      ],
+      "value_type": "text",
+      "owner": "id11"
+    },
+    "id19": {
+      "sources": [
+        "id12",
+        "id3"
+      ],
+      "value_type": "text",
+      "owner": "id21"
+    },
+    "id16": {
+      "sources": [
+        "id12",
+        "id3"
+      ],
+      "value_type": "count",
+      "owner": "id21"
+    },
+    "id20": {
+      "sources": [
+        "id12"
+      ],
+      "value_type": "person",
+      "owner": "id21"
+    },
+    "id17": {
+      "sources": [
+        "id12"
+      ],
+      "value_type": "text",
+      "owner": "id21"
+    },
+    "id6": {
+      "sources": [
+        "id12",
+        "id3"
+      ],
+      "value_type": "text",
+      "owner": "id11"
+    },
+    "id18": {
+      "sources": [
+        "id12",
+        "id3"
+      ],
+      "value_type": "text",
+      "owner": "id21"
+    }
+  },
+  "object_types": {
+    "id11": {
+      "naming_property": "id4",
+      "key_property": "id6"
+    },
+    "id21": {
+      "naming_property": "id17",
+      "key_property": "id18"
+    }
+  },
+  "sources": {
+    "id22": {
+      "kind": "messages"
+    },
+    "id2": {
+      "kind": "documents"
+    },
+    "id3": {
+      "kind": "records"
+    },
+    "id12": {
+      "kind": "records"
+    }
+  }
+}
