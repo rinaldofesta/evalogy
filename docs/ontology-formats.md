@@ -683,6 +683,35 @@ Read the row's `restricted`, `detections_lost`, `flips` and controls as for a ma
 
 A verified failed build, including a void build with a matching corpus digest, produces a completed report with `ok: true` and `build.evaluable: false`. Count it once for its model. It has the full-suite verdict, zero covered facts, all reference facts in `removed_elements`, an empty `cascade`, and null `built_digest` and `layers`. The empty `removals` array carries no restricted verdict, detection loss, flips or controls.
 
+## Class ablation
+
+`evalogy ontology ablate ONTOLOGY SUITE BASELINES` measures which baseline failures a restricted suite can still detect. Supply the reference ontology directory, its unsealed derived suite JSON and the report saved by `ontology baselines --out`. Each `--class` option produces one row. Join names with `+` to remove their union in one row. The existing element removal rule cascades from the selected elements. A probe stays only if all its dependencies remain covered.
+
+| Class | Elements selected for removal |
+|---|---|
+| `functions` | All behaviour functions |
+| `rules` | All precedence rules |
+| `periods` | Every start and end boundary fact across the ontology. Its owner stays. |
+| `actions` | All behaviour actions |
+| `permissions` | All governance permissions |
+| `governance` | All roles, permissions and precedence rules. The documents source stays, preserving facts such as property retirements. |
+
+For the authored professional-services suite, run the following command using the paths to the derived suite and its baseline report.
+
+```sh
+evalogy ontology ablate ontologies/professional-services/ontology suite.json baselines.json \
+  --class functions --class rules --class periods --class actions --class permissions \
+  --class governance+actions --json
+```
+
+Of the **N = 299** probes, `most_recent` fails **K = 47**. Removing `rules` drops **m = 6** probes, including **x = 4** failures. A random set of six probes can contain four, five or six failures and lose at least as many detections. With C denoting the binomial coefficient, the exact one-sided probability is
+
+```text
+P(X ≥ 4) = sum from i = 4 to 6 of C(47,i) C(252,6-i) / C(299,6) ≈ 0.006399.
+```
+
+The six rows yield 36 tests. Applying Benjamini–Hochberg once across them gives q = 0.010 (rounded) for this cell. A row that removes zero probes has status `not_evaluable` and no cells. Strategies with zero failures appear once in `excluded_strategies`. Each cell supplies numeric `p` and `q` and fractions `p_exact` and `q_exact` for exact rounding. Use `--out FILE` to save the JSON to a new file.
+
 ## Run conditions
 
 `evalogy run --suite borea --model ollama/test --condition ontology --ontology PATH`
