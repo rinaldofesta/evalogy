@@ -13,6 +13,7 @@ from tempfile import TemporaryDirectory
 
 from sealing import measurements as sealing_measurements
 from borea import measurements as borea_measurements
+from meridian import measurements as meridian_measurements
 
 FAILURE_SHARE = Fraction(3, 5)
 FALSE_DISCOVERY_RATE = Fraction(1, 20)
@@ -225,7 +226,7 @@ def compare(item, value):
 
 
 # Each part measures one group of claims in its own empty directory and returns {item id: value}.
-PARTS = [measurements, sealing_measurements, borea_measurements]
+PARTS = [measurements, sealing_measurements, borea_measurements, meridian_measurements]
 
 
 def measure_all(work):

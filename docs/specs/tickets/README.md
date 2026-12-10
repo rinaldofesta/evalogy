@@ -53,7 +53,7 @@ Spec: [`../2026-12-10-paper-check.md`](../2026-12-10-paper-check.md). Stage 1 is
 | 39 | [Sealing round trip in the paper check](39-sealing-round-trip-in-the-paper-check.md) | 36 | done |
 | 38 | [Worked example in the paper check](38-worked-example-in-the-paper-check.md) | 36 | done |
 | 39 | [Sealing round trip in the paper check](39-sealing-round-trip-in-the-paper-check.md) | 36 | ready-for-agent |
-| 40 | [Meridian attempt table](40-meridian-attempt-table.md) | 36 | ready-for-agent |
+| 40 | [Meridian attempt table](40-meridian-attempt-table.md) | 36 | done |
 | 41 | [Full mode](41-full-mode.md) | 36 | ready-for-agent |
 | 42 | [Release 0.5.0 with the paper check in CI](42-release-0-5-0-with-the-paper-check-in-ci.md) | 35, 36, 37, 38, 39, 40, 41 | ready-for-agent |
 | 43 | [Figures from the paper check](43-figures-from-the-paper-check.md) | 42 | ready-for-agent (stage 2) |

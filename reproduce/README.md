@@ -59,5 +59,15 @@ The paper check compares the files byte for byte before running `ontology compar
 - **Sec. VII, data.** Replace “five handbook documents” with “three handbook documents” and “clause d-05#1” with “clause 1 of the 1 July handbook document”. The generator groups clauses by date and assigns document IDs by digest.
 - **Table V and Sec. VII, Q5.** Replace 15 May with 30 June 2026 in the question and dependency explanation. The deriver selects the day before the 1 July rule change.
 - **Sec. VII, Q9.** Use 31 March 2026 for the dated discount question in place of the hand example’s 20 March. The deriver selects the day before the property retires.
+- **Introduction, Sec. IX and Fig. 3.** Describe the baseline as “with a prompt that states the resolution rule, without the refusal-aware scaffold”. Its instructions supplied the authority and recency rules.
+- **Sec. XI, statistical threats.** Replace “conservative relative to the paired analysis” with “unpaired tests on aggregate counts”. At 17/22 against 22/22, Fisher gives p = 0.0485 and paired exact McNemar gives p = 0.0625.
 
 Not checked by this script: the sentence that every significant cell removes probes governed by a rule the strategy ignores, and the colour scale of Fig. 7.
+
+## Meridian panel
+
+Fig. 3 and Sec. IX use the [public attempt table](../research/panel-2026-11/attempts.jsonl). Each strict pass requires all three epochs for the same seed and probe. The check matches attempt keys and arm assignments to the completed ledger and the seeded Meridian probe inventory. It inverts exact binomial tails for the two-sided Clopper–Pearson intervals. The ceiling uses the one-sided 95% zero-failure bound. Pairwise Fisher tests sum fixed-margin tables at most as likely as the observed table. The Benjamini–Hochberg step-up uses all baseline pairs at 5%. The distinguishability thresholds use unadjusted two-sided tests against a perfect arm of the same size. Local-model intervals pair each probe-instance with the reference in the same scaffold.
+
+To regenerate the tables from the original archives, run `uv run --frozen python research/panel-2026-11/build_attempts.py /path/to/runs`. Each row includes the SHA-256 of the archive and the stored det-4 pass flag. Historical scores lack a failure-cause label, so the exporter applies det-4's cause mapping to the stored axes and final-line presence. The committed side is recorded for the original seed-zero baseline analysis. The tables omit all answer text. Readers can reproduce statistics from the grades; replaying grading requires the original logs.
+
+The [void table](../research/panel-2026-11/attempts-void.jsonl) contains the 804 archived attempts of the 13 excluded runs. Two archives are partial (52 and 26 samples). The 239 errored samples without scores have null pass, scorer and cause fields. No void attempt enters the panel statistics.

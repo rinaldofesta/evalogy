@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The paper check verifies Fig. 7 and its accompanying prose against all 36 class-ablation tests.
 - The paper check verifies the sealing round trip and rejection of a one-byte change to a raw record.
 - The paper check reproduces Borea’s selected probes, coverage reductions and both built ontology comparisons.
+- The paper check reproduces the Meridian panel from public attempt outcomes, including paired intervals and unresolved-conflict scores.
 
 ## [0.4.0] - 2026-12-10
 
