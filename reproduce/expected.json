@@ -420,5 +420,7 @@
   {"id": "ablation.governance+actions.ignore_permissions.p_exact", "value": "215/162694299949975559046479189916927977", "printed": "215/162694299949975559046479189916927977", "locations": [], "kind": "exact"},
   {"id": "ablation.governance+actions.ignore_permissions.q_exact", "value": "1290/162694299949975559046479189916927977", "printed": "1290/162694299949975559046479189916927977", "locations": [], "kind": "exact"},
   {"id": "ablation.governance+actions.ignore_permissions.significant", "value": true, "printed": "true", "locations": ["Fig. 7"], "kind": "exact"},
-  {"id": "ablation.governance+actions.ignore_permissions.remaining", "value": 0, "printed": "0", "locations": ["Sec. X-C", "Abstract"], "kind": "exact"}
+  {"id": "ablation.governance+actions.ignore_permissions.remaining", "value": 0, "printed": "0", "locations": ["Sec. X-C", "Abstract"], "kind": "exact"},
+  {"id": "sealing.round_trip", "value": true, "printed": "true", "locations": ["Sec. V-E", "Sec. X-F"], "kind": "exact"},
+  {"id": "sealing.tamper_exit", "value": 3, "printed": "3", "locations": ["Sec. V-E", "Sec. X-F"], "kind": "exact"}
 ]

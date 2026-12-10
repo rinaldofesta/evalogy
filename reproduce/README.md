@@ -23,6 +23,10 @@ For an upper bound, the check applies the same rounding, then advances one unit 
 - Fig. 7 uses a single [class ablation](../docs/ontology-formats.md#class-ablation) across six removals. Each cell gives the observed loss and the expected loss under random removal, `m × K / N`, to one decimal place. The check records the exact p and adjusted q from the command and uses the unrounded q to check the figure’s significance shading.
 - Family sizing uses the observed failure count of `most_recent` (47 of 299). At a 60% failure share the inclusive hypergeometric tails start at 6 of 10 and 12 of 20.
 
+## Sealing round trip
+
+The check commits the authored professional-services inputs and verifies the sealed organisation against the digest returned by that run. It changes one byte of a client name in the raw records, checks that verification exits 3, then restores the original bytes and unseals the organisation. Each commitment uses a fresh nonce.
+
 ## Corrections
 
 - **Sec. X-B, `trend.p_max`.** Replace “p ≤ 1.1 × 10⁻¹²” with “p ≤ 1.2 × 10⁻¹²”. The largest exact one-sided tail is approximately 1.1488781 × 10⁻¹² for `always_act`.
@@ -36,5 +40,6 @@ For an upper bound, the check applies the same rounding, then advances one unit 
 - **Sec. X-C, the restriction without governance and actions.** Replace “keeps no resolved-conflict, retired-property, permission or action probe” with “keeps no conflict, permission or action probe, but keeps the eight retired-property probes”. Those probes depend on the documents source, which the governance class keeps.
 - **Sec. X-C, the non-significant cells.** Replace “The other eleven all have zero lost detections” and “the removal of precedence rules and periods for the strategies that apply them” with the ten zero-loss cells and the three cells that lose detections without reaching significance: rules × `never_refuse`, periods × `never_refuse` and periods × `read_all_apply_none`.
 - **Sec. X-C, dated probes.** Replace “Probes added by dating are retained, so the removals of existence periods are conservative”. Removing the period boundaries also removes the dated variants that depend on them: four undated and four dated retired-property probes, and one undated and one dated resolved conflict.
+- **Introduction, contribution 5, and Sec. V-E.** Replace “full protocol” with “generation inputs and software and level-table versions”. The committed protocol omits study choices such as the model panel, budget and pass bar.
 
 Not checked by this script: the sentence that every significant cell removes probes governed by a rule the strategy ignores, and the colour scale of Fig. 7.
