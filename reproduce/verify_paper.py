@@ -11,6 +11,7 @@ from math import comb
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+FAILURE_SHARE = Fraction(3, 5)
 STUDY = Path(__file__).resolve().parents[1] / "ontologies" / "professional-services"
 ONTOLOGY = STUDY / "ontology"
 
@@ -122,7 +123,7 @@ def measurements(work):
     values["sizing.ceiling.60"] = ceiling(60)
     k = values["failures.most_recent"]
     for m in (10, 20):
-        threshold = 3 * m // 5
+        threshold = int(FAILURE_SHARE * m)
         ways = sum(comb(k, x) * comb(total - k, m - x) for x in range(threshold, m + 1))
         values[f"sizing.tail.{m}"] = Fraction(ways, comb(total, m))
     values["sizing.tail.10.bound"] = values["sizing.tail.10"]

@@ -26,4 +26,4 @@ For an upper bound, the check applies the same rounding, then advances one unit 
 
 - **Sec. X-B, `trend.p_max`.** Replace “p ≤ 1.1 × 10⁻¹²” with “p ≤ 1.2 × 10⁻¹²”. The largest exact one-sided tail is approximately 1.1488781 × 10⁻¹² for `always_act`.
 - **Sec. X-D, `ceiling.total.5`.** Replace “below 0.2%” with “an upper bound of approximately 0.2%”. At 1,495 instances the bound is 0.200183% to six decimal places. Table VIII already gives the correct one-decimal percentage.
-- **Related prose in Sec. IX (Meridian).** At 22 instances the same formula gives 12.73054%. Replace “below 12.7%” with “an upper bound of approximately 12.7%”. The Meridian panel belongs to a later paper check ticket.
+- **Related prose in Sec. IX (Meridian).** At 22 instances the same formula gives 12.73054%. Replace “below 12.7%” with “an upper bound of approximately 12.7%”.
