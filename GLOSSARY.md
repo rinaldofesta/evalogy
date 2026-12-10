@@ -99,3 +99,23 @@ _Avoid_: industry vertical, domain
 **Saturated suite**:
 A suite on which the best models all pass, so it no longer tells them apart.
 _Avoid_: solved benchmark, easy suite
+
+**Element class**:
+A kind of ontology element taken as a whole, such as all precedence rules or all existence period boundaries, together with what cannot exist without it.
+_Avoid_: element type, category
+
+**Class ablation**:
+Removing one **Element class** from the ontology and measuring which detections the restricted suite loses, for each agent or strategy.
+_Avoid_: ablation study, knockout
+
+**Paper check**:
+A run, with no model and no network, that regenerates every offline number in a paper from the repository and compares each one with its **Expected value**.
+_Avoid_: workbench, reproduction script, replication
+
+**Expected value**:
+A number, set or digest that a paper reports, recorded next to its source so a **Paper check** can confirm it.
+_Avoid_: golden value, fixture value
+
+**Release anchor**:
+The commit and the digest of the **Expected value** list, printed in a paper so the paper binds to one state of the repository.
+_Avoid_: artifact hash, paper digest
