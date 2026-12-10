@@ -1,0 +1,15 @@
+[local] openai-api/mlx/GLM-5.3-Flash-EXL3-think:baseline:0 completed pass^k=0.8181818181818182 mean=0.9090909090909091 659s 0.0 USD (spent 0.0)
+Traceback (most recent call last):
+  File "/Users/rinaldofesta/Projects/_worktrees/tessera-panel-2026-11/research/panel-2026-11/run_panel.py", line 94, in <module>
+    main()
+  File "/Users/rinaldofesta/Projects/_worktrees/tessera-panel-2026-11/research/panel-2026-11/run_panel.py", line 74, in main
+    model, scaffold, seed = cell.rsplit(":", 2)
+    ^^^^^^^^^^^^^^^^^^^^^
+ValueError: not enough values to unpack (expected 3, got 2)
+[local] openai-api/mlx/GLM-5.3-Flash-EXL3-think:refusal_aware:0 failed pass^k=None mean=None 129s 0.0 USD (spent 0.0)
+[local] openai-api/mlx/GLM-5.3-Flash-EXL3-think:refusal_aware:0 retry completed
+[local] openai-api/mlx/GLM-5.3-Flash-EXL3-think:baseline:1 failed pass^k=None mean=None 25s 0.0 USD (spent 0.0)
+[local] openai-api/mlx/GLM-5.3-Flash-EXL3-think:baseline:1 retry completed
+[local] openai-api/mlx/GLM-5.3-Flash-EXL3-think:refusal_aware:1 failed pass^k=None mean=None 272s 0.0 USD (spent 0.0)
+[local] openai-api/mlx/GLM-5.3-Flash-EXL3-think:refusal_aware:1 retry completed
+[local] openai-api/mlx/GLM-5.3-Flash-EXL3-think:baseline:2 failed pass^k=None mean=None 114s 0.0 USD (spent 0.0)

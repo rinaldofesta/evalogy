@@ -1,0 +1,5 @@
+[openai-stage1] openai/gpt-6-luna:baseline:0 failed pass^k=None mean=None 606s 0.0 USD (spent 0.0)
+[openai-stage1] openai/gpt-6-luna:baseline:0 completed pass^k=0.0 mean=0.621212121212121 624s 0.0235 USD (spent 0.02)
+[openai-stage1] openai/gpt-6.1-terra:baseline:0 completed pass^k=0.0 mean=0.621212121212121 627s 0.2107 USD (spent 0.23)
+[openai-stage1] openai/gpt-6.2-sol:baseline:0 completed pass^k=0.0 mean=0.621212121212121 623s 0.3542 USD (spent 0.59)
+[openai-stage1] openai/gpt-6.2-astra:baseline:0 completed pass^k=0.0 mean=0.621212121212121 625s 1.3357 USD (spent 1.92)

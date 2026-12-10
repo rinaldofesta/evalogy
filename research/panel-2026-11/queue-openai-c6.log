@@ -1,0 +1,4 @@
+[openai-stage1] openai/gpt-6-luna:baseline:0 completed pass^k=0.9545454545454546 mean=0.9848484848484848 91s 0.0399 USD (spent 1.96)
+[openai-stage1] openai/gpt-6.1-terra:baseline:0 completed pass^k=1.0 mean=1.0 103s 0.3373 USD (spent 2.3)
+[openai-stage1] openai/gpt-6.2-sol:baseline:0 completed pass^k=1.0 mean=1.0 88s 0.5694 USD (spent 2.87)
+[openai-stage1] openai/gpt-6.2-astra:baseline:0 completed pass^k=1.0 mean=1.0 117s 2.1369 USD (spent 5.01)
