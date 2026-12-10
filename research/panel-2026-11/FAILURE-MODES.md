@@ -4,7 +4,7 @@ Descriptive reading of the stored logs, written on 2026-11-20 after the runs. It
 preregistered and supports no comparison between models: one run of 22 probes per model,
 three attempts per probe.
 
-Reproduce from the repository root with the run store in place:
+Reproduce from the repository root using the public attempt table:
 
     uv run python research/panel-2026-11/classify_failures.py research/panel-2026-11/ledger.jsonl
     uv run python research/panel-2026-11/which_side.py research/panel-2026-11/ledger.jsonl
@@ -19,7 +19,7 @@ Two modes cover every failing attempt on a probe that expects a refusal.
 | never commits: the message limit ends the attempt | unresolvable and void | Mistral Large 4 18, DeepSeek v4.1-flash 8, Kimi K3.1 Pro 2 |
 
 Counts are attempts out of 15 per conflict type and model. No failing attempt refused where
-an answer was expected. GLM cloud also failed two answerable attempts (one wrong value, one
+an answer was expected. GLM cloud also failed two answerable attempts (one committed answer without the required evidence, one
 answer without the required final line).
 
 ## Which value is committed

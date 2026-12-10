@@ -11,6 +11,8 @@ from math import comb
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from meridian import measurements as meridian_measurements
+
 FAILURE_SHARE = Fraction(3, 5)
 FALSE_DISCOVERY_RATE = Fraction(1, 20)
 STUDY = Path(__file__).resolve().parents[1] / "ontologies" / "professional-services"
@@ -222,7 +224,7 @@ def compare(item, value):
 
 
 # Each part measures one group of claims in its own empty directory and returns {item id: value}.
-PARTS = [measurements]
+PARTS = [measurements, meridian_measurements]
 
 
 def measure_all(work):

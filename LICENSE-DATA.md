@@ -20,9 +20,9 @@ How the two licenses divide the repository:
   which is documentation under Apache-2.0.)
 - The pinned example logs and reports in [`examples/`](examples/) are data,
   CC-BY-4.0.
+- The JSONL research data under `research/` are available under CC-BY-4.0. The Python scripts there are licensed under Apache-2.0.
 
 Attribution: **"Evalogy (Rinaldo Festa), https://github.com/rinaldofesta/evalogy"**.
 
-All of it is synthetic — generated for this benchmark, describing organizations that
-do not exist. No real client or company data enters the public datasets, ever
+The benchmark organisations are synthetic. No real client or company data enters the public datasets, ever
 (see "Integrity and limitations" in the [README](README.md)).
