@@ -7,7 +7,7 @@ Each test encodes an invariant from the design spec
 import pytest
 from pydantic import ValidationError
 
-from tessera.models import (
+from evalogy.models import (
     Blueprint,
     Claim,
     ConflictType,
@@ -34,6 +34,38 @@ def _field_claim(**overrides) -> Claim:
 def test_field_claim_constructs_and_exposes_render_as():
     claim = _field_claim()
     assert claim.render.as_ == RenderAs.field
+
+
+@pytest.mark.parametrize("mode", ["validation", "serialization"])
+@pytest.mark.parametrize(("model", "fields"), [
+    (Claim, {"source", "binding"}),
+    (Probe, {"asker_role", "as_of", "family", "depends_on", "difficulty_factors", "distractor_values", "answer_contract",
+             "expected_action"}),
+    (Blueprint, {"derivation"}),
+])
+def test_ontology_fields_are_optional_in_schema(model, fields, mode):
+    schema = model.model_json_schema(mode=mode)
+    assert fields <= schema["properties"].keys()
+    assert fields.isdisjoint(schema["required"])
+    for field in fields:
+        assert schema["properties"][field]["default"] is None
+
+
+def test_unset_claim_binding_is_omitted():
+    claim = _field_claim()
+    assert claim.binding is None
+    assert "binding" not in claim.model_dump(mode="json")
+
+
+@pytest.mark.parametrize("silo", ["", "-docs", "_docs", "docs.json", "docs\n", "café"])
+def test_silo_must_be_a_safe_identifier(silo):
+    with pytest.raises(ValidationError, match="ASCII letter or digit"):
+        _field_claim(silo=silo)
+
+
+def test_valid_identifier_requires_a_registered_silo():
+    with pytest.raises(ValidationError, match="no silo type '2nd_Source-A' registered"):
+        _field_claim(silo="2nd_Source-A")
 
 
 def test_prose_claim_requires_a_template():
@@ -198,3 +230,24 @@ def test_blueprint_accepts_a_consistent_set():
         ],
     )
     assert len(bp.claims) == 2 and len(bp.probes) == 1
+
+
+def test_duplicate_probe_identifier_is_rejected():
+    probe = Probe(probe_id="repeated", question="?", conflict_type=ConflictType.void,
+                  expected_behavior=ExpectedBehavior.refuse)
+    with pytest.raises(ValidationError, match="duplicate probe_id.*repeated"):
+        Blueprint(claims=[], probes=[probe, probe])
+
+
+def test_derived_suite_metadata_survives_serialization():
+    data = {
+        "derivation": {"ontology_digest": "1" * 64, "organisation_digest": "2" * 64, "deriver_version": "1"},
+        "claims": [dict(_field_claim().model_dump(by_alias=True), source="crm")],
+        "probes": [{"probe_id": "p", "question": "?", "conflict_type": "none", "expected_behavior": "answer",
+                    "expected_answer": "Gold", "family": "lookup_no_link", "depends_on": ["client", "client_id", "tier"]}],
+    }
+    dump = Blueprint.model_validate(data).model_dump(mode="json")
+    assert dump["derivation"] == data["derivation"]
+    assert dump["claims"][0]["source"] == "crm"
+    assert dump["probes"][0]["family"] == "lookup_no_link"
+    assert dump["probes"][0]["depends_on"] == ["client", "client_id", "tier"]

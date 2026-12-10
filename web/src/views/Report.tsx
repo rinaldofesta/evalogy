@@ -62,7 +62,7 @@ function ReportView({ id }: { id: string }) {
     return <div className="mx-auto max-w-3xl"><LiveRunPanel jobId={run.id} questions={questions} repeats={run.request.k} model={run.request.model} suite={run.request.suite} onTerminal={terminal} /></div>;
   }
 
-  if (run.status === "failed" || run.status === "interrupted") {
+  if (run.status === "failed" || run.status === "interrupted" || run.status === "void") {
     return <Card className="mx-auto max-w-3xl space-y-3 border-verdict-unreliable/45 p-5"><h1 className="font-display text-2xl font-bold">{REPORT_COPY.failed}</h1><p className="text-verdict-unreliable">{run.error ?? run.status}</p><p className="font-mono text-xs text-faint">{run.request.model} · {run.request.suite} · {run.request.k} repeats · {run.request.engine}</p><Button nativeButton={false} render={<Link role="link" to={rerunHref(run)} />}>{REPORT_COPY.runAgain}</Button></Card>;
   }
 

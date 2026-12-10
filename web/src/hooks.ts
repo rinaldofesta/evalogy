@@ -4,7 +4,7 @@ import type { Catalog, Run } from "./types";
 
 export type ThemeMode = "system" | "light" | "dark";
 
-const THEME_KEY = "tessera.theme";
+const THEME_KEY = "evalogy.theme";
 const THEME_ORDER: ThemeMode[] = ["system", "light", "dark"];
 
 function storedTheme(): ThemeMode {
@@ -155,7 +155,7 @@ const MAX_POLL_FAILURES = 5;
 
 /** Watch one run to its terminal state: SSE first, 2s polling as the fallback,
  *  and a full getRun once terminal (the stream carries only status/error). */
-const TERMINAL = new Set<Run["status"]>(["completed", "failed", "interrupted"]);
+const TERMINAL = new Set<Run["status"]>(["completed", "failed", "interrupted", "void"]);
 
 export function useRunStatus(id: string): RunWatchState {
   const [run, setRun] = useState<Run | null>(null);

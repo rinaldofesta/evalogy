@@ -5,10 +5,10 @@ import threading
 import time
 from pathlib import Path
 
-from inspect_ai.log import write_eval_log
+from tests.helpers.eval_log import _writing_eval
 
-from tessera.runner import execute
-from tessera.store import RunStore
+from evalogy.runner import execute
+from evalogy.store import RunStore
 
 
 def _spec(**overrides) -> dict:
@@ -25,36 +25,12 @@ def _spec(**overrides) -> dict:
     return spec
 
 
-def _fake_log(location: str):
-    from test_serialize import _answer, _eval_log
-
-    log = _eval_log(
-        [_answer("q1", 1, "none", True)],
-        judge="deterministic",
-        epochs=1,
-        grader=None,
-        model="ollama/test",
-        location=location,
-    )
-    log.eval.task_args.update({
-        "org": "toy", "k": 1, "scaffold": "baseline", "seed": 0,
-    })
-    return log
-
-
-def _writing_eval(**kwargs):
-    location = str(Path(kwargs["log_dir"]) / "inspect-output.eval")
-    log = _fake_log(location)
-    write_eval_log(log, location)
-    return log
-
-
 def test_execute_completes_into_run_folder_and_restores_environment(tmp_path):
-    from tessera.report.serialize import report_to_dict
+    from evalogy.report.serialize import report_to_dict
 
     store = RunStore(tmp_path / "home", examples=tmp_path / "examples")
     record = store.create(_spec())
-    env = {"TESSERA_OUT": "before", "TESSERA_BLUEPRINT_DIR": "suites-before"}
+    env = {"EVALOGY_OUT": "before", "EVALOGY_BLUEPRINT_DIR": "suites-before"}
     captured = {}
 
     def runner(**kwargs):
@@ -69,7 +45,7 @@ def test_execute_completes_into_run_folder_and_restores_environment(tmp_path):
     run_dir = Path(record.dir)
     assert result["status"] == "completed" and result["ok"] is True, result["error"]
     assert result["report"] == report_to_dict(captured["log"])
-    assert env == {"TESSERA_OUT": "before", "TESSERA_BLUEPRINT_DIR": "suites-before"}
+    assert env == {"EVALOGY_OUT": "before", "EVALOGY_BLUEPRINT_DIR": "suites-before"}
     assert {"log.eval", "report.json", "receipt.json", "report.md", "run.json"} <= {
         path.name for path in run_dir.iterdir()
     }

@@ -1,0 +1,12 @@
+{
+  "public_sources": {},
+  "modelling_choices": [
+    "crm", "erp", "handbook", "chat",
+    "client", "engagement",
+    "client_id", "engagement_id", "client_name", "client_account_owner",
+    "client_payment_terms_days", "client_billing_contact", "engagement_title",
+    "engagement_status", "engagement_day_rate_eur", "engagement_days_sold",
+    "engagement_discount_pct", "engagement_client", "R1", "R2", "R3",
+    "partner", "consultant", "P1", "P2", "client_total_days_sold", "close_engagement"
+  ]
+}

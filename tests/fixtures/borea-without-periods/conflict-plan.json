@@ -1,0 +1,26 @@
+{
+  "conflicts": {
+    "C1": {
+      "client_payment_terms_days": {
+        "crm": 30,
+        "erp": 60
+      },
+      "client_billing_contact": {
+        "crm": "p.verdi@alder.example",
+        "erp": "ap@alder.example"
+      }
+    },
+    "E1": {
+      "engagement_day_rate_eur": {
+        "crm": 1200,
+        "erp": 1100
+      }
+    },
+    "E3": {
+      "engagement_day_rate_eur": {
+        "crm": 900,
+        "erp": 950
+      }
+    }
+  }
+}

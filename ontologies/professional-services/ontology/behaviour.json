@@ -1,0 +1,59 @@
+{
+  "functions": {
+    "client_booked_days": {
+      "owner": "client",
+      "value_type": "count",
+      "expression": {
+        "op": "sum",
+        "link": "engagement_client",
+        "direction": "reverse",
+        "property": "engagement_days_sold"
+      }
+    },
+    "engagement_billed_eur": {
+      "owner": "engagement",
+      "value_type": "money",
+      "expression": {
+        "op": "sum",
+        "link": "invoice_engagement",
+        "direction": "reverse",
+        "property": "invoice_gross_eur"
+      }
+    },
+    "invoice_outstanding_eur": {
+      "owner": "invoice",
+      "value_type": "money",
+      "expression": {
+        "op": "difference",
+        "left": {
+          "op": "lookup",
+          "property": "invoice_gross_eur"
+        },
+        "right": {
+          "op": "lookup",
+          "property": "invoice_received_eur"
+        }
+      }
+    }
+  },
+  "actions": {
+    "approve_time": {
+      "owner": "time_entry",
+      "precondition": {
+        "property": "time_entry_state",
+        "values": [
+          "submitted"
+        ]
+      }
+    },
+    "chase_payment": {
+      "owner": "invoice",
+      "precondition": {
+        "property": "invoice_payment_state",
+        "values": [
+          "open"
+        ]
+      }
+    }
+  }
+}

@@ -11,6 +11,18 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); });
 class FakeSource { onmessage: ((event: { data: string }) => void) | null = null; onerror: (() => void) | null = null; close = vi.fn(); }
 
 describe("LiveRunPanel", () => {
+  it("shows the diagnostic when a live run becomes void", async () => {
+    const source = new FakeSource();
+    const run = runFixture({ status: "void", error: "Void run: output truncated", report: null, verdict: null });
+    vi.mocked(api.watchRun).mockReturnValue(source as unknown as EventSource);
+    vi.mocked(api.getRun).mockResolvedValue(run);
+    render(<MemoryRouter><LiveRunPanel jobId={run.id} questions={2} repeats={3} model={run.request.model} suite={run.request.suite} /></MemoryRouter>);
+    act(() => source.onmessage?.({ data: JSON.stringify({ status: run.status, error: run.error }) }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Void run: output truncated");
+    expect(screen.getByText("void")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Open run detail/ })).not.toBeInTheDocument();
+  });
+
   it("fills atomically and shows the compact server outcome", async () => {
     const source = new FakeSource();
     vi.mocked(api.watchRun).mockReturnValue(source as unknown as EventSource);

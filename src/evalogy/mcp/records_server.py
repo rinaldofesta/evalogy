@@ -1,0 +1,31 @@
+"""Serve structured records under EVALOGY_OUT/records over stdio."""
+
+from mcp.server.fastmcp import FastMCP
+from pydantic import TypeAdapter
+
+from evalogy.mcp.raw_corpus import list_identifiers, read_corpus, read_identifier
+from evalogy.ontology.formats import StructuredRecord
+
+mcp = FastMCP("evalogy-records")
+_corpus = TypeAdapter(list[StructuredRecord])
+
+
+def _records() -> list[StructuredRecord]:
+    return _corpus.validate_json(read_corpus("records"))
+
+
+@mcp.tool()
+def list_records(source: str) -> str:
+    """List the identifiers of the structured records held by a named source."""
+    return list_identifiers(_records(), source)
+
+
+@mcp.tool()
+def read_record(identifier: str) -> str:
+    """Read one structured record by its identifier, or return NOT_FOUND."""
+    return read_identifier(_records(), identifier)
+
+
+if __name__ == "__main__":
+    _records()
+    mcp.run()

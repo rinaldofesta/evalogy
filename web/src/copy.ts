@@ -4,7 +4,7 @@
 import type { ProbeDef } from "./types";
 
 export const NAV_COPY = {
-  brand: "Tessera",
+  brand: "Evalogy",
   label: "primary navigation",
   run: "Run",
   reports: "Reports",
@@ -60,6 +60,7 @@ export const STATUS_COPY = {
   completed: "finished",
   failed: "failed",
   interrupted: "interrupted",
+  void: "void",
 } as const;
 
 export const conflictLabel = (key: string) => CONFLICT[key]?.label ?? key;

@@ -1,48 +1,9 @@
 """Key-free tests for report.serialize.report_to_dict. Fabricates EvalLogs in-memory
 (same helpers as test_report.py) — no model calls, no network."""
 
-from tessera.report.serialize import report_to_dict
+from tests.helpers.eval_log import _answer, _eval_log, _eval_sample
 
-
-def _eval_log(samples, *, judge="llm", epochs=3, grader="openai/gpt-4o",
-              model="anthropic/claude-sonnet-4-6", location="./logs/run.eval",
-              packages=None):
-    from inspect_ai.log import EvalConfig, EvalDataset, EvalLog, EvalSpec
-    from inspect_ai.model import ModelConfig
-    if packages is None:
-        packages = {"inspect_ai": "0.3.235"}
-    roles = {"grader": ModelConfig(model=grader)} if grader else {}
-    spec = EvalSpec(created="2026-06-03T10:00:00+00:00", task="tessera_probes",
-                    dataset=EvalDataset(), model=model, config=EvalConfig(epochs=epochs),
-                    task_args={"judge": judge}, model_roles=roles, packages=packages)
-    return EvalLog(eval=spec, samples=samples, location=location)
-
-
-def _eval_sample(probe_id, epoch, *, conflict_type, expected_behavior, passed, accuracy_ok,
-                 provenance_ok, refusal_ok, consulted, expected_sources, answer,
-                 scorer_name="llm_reliability_scorer", question="Q?", expected_answer=None,
-                 scorer_version=None, answer_format_ok=None):
-    from inspect_ai.log import EvalSample
-    from inspect_ai.scorer import Score
-    score_meta = {"passed": passed, "accuracy_ok": accuracy_ok,
-                  "provenance_ok": provenance_ok, "refusal_ok": refusal_ok,
-                  "consulted": list(consulted)}
-    if scorer_version is not None:
-        score_meta["scorer_version"] = scorer_version
-    if answer_format_ok is not None:
-        score_meta["answer_format_ok"] = answer_format_ok
-    return EvalSample(
-        id=probe_id, epoch=epoch, input=question, target=expected_answer or "",
-        metadata={"conflict_type": conflict_type, "expected_behavior": expected_behavior,
-                  "expected_answer": expected_answer, "expected_sources": list(expected_sources)},
-        scores={scorer_name: Score(value=("C" if passed else "I"), answer=answer,
-                metadata=score_meta)})
-
-
-def _answer(probe_id, epoch, conflict_type, passed):
-    return _eval_sample(probe_id, epoch, conflict_type=conflict_type, expected_behavior="answer",
-                        passed=passed, accuracy_ok=passed, provenance_ok=True, refusal_ok=True,
-                        consulted=["crm"], expected_sources=["crm"], answer="4 hours")
+from evalogy.report.serialize import report_to_dict
 
 
 def test_header_and_overall():
@@ -76,12 +37,12 @@ def test_header_carries_scaffold_and_seed():
 
 def test_header_carries_harness():
     # harness (ADR-0011) is how the run's model calls were dispatched: an ensemble shim
-    # records it in task_args; tessera_probes (the single-model harness) never does, so a
+    # records it in task_args; evalogy_probes (the single-model harness) never does, so a
     # normal log serializes as "single". The leaderboard reads this to label ensemble rows.
     log = _eval_log([_answer("q1", 1, "none", True)])
     log.eval.task_args.update({"harness": "ensemble"})
     assert report_to_dict(log)["header"]["harness"] == "ensemble"
-    # absent task_args -> the single-model default (what every tessera_probes run is)
+    # absent task_args -> the single-model default (what every evalogy_probes run is)
     d0 = report_to_dict(_eval_log([_answer("q1", 1, "none", True)]))
     assert d0["header"]["harness"] == "single"
 
@@ -163,7 +124,7 @@ def test_scorer_version_and_format_rate_null_on_old_logs():
 
 def test_header_org_present_when_recorded_else_none():
     from inspect_ai.log import EvalConfig, EvalDataset, EvalLog, EvalSpec
-    spec = EvalSpec(created="2026-06-08T00:00:00+00:00", task="tessera_probes",
+    spec = EvalSpec(created="2026-06-08T00:00:00+00:00", task="evalogy_probes",
                     dataset=EvalDataset(), model="m", config=EvalConfig(epochs=3),
                     task_args={"judge": "deterministic", "org": "acme"}, model_roles={})
     log = EvalLog(eval=spec, samples=[_answer("q1", 1, "none", True)], location="x.eval")
