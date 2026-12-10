@@ -41,3 +41,5 @@ export type CatalogSuite = S["CatalogSuite"];
 export type Provider = S["Provider"];
 export type ProviderField = S["ProviderField"];
 export type ProviderUpdate = S["ProviderUpdate"];
+export type ProviderModels = S["ProviderModels"];
+export type DiscoveredModel = S["DiscoveredModel"];

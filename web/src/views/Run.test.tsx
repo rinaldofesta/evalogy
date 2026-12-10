@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Catalog, Plan, RunSpec } from "@/types";
 import { runFixture } from "@/test/fixtures";
 
-vi.mock("@/api", () => ({ api: { catalog: vi.fn(), dryRun: vi.fn(), startRun: vi.fn(), watchRun: vi.fn(), getRun: vi.fn(), saveProvider: vi.fn(), listRuns: vi.fn() } }));
+vi.mock("@/api", () => ({ api: { catalog: vi.fn(), dryRun: vi.fn(), startRun: vi.fn(), watchRun: vi.fn(), getRun: vi.fn(), saveProvider: vi.fn(), listRuns: vi.fn(), providerModels: vi.fn() } }));
 import { api } from "@/api";
 import Run from "./Run";
 
@@ -27,10 +27,33 @@ beforeEach(() => {
   vi.mocked(api.dryRun).mockImplementation(async (spec) => ready(spec));
   vi.mocked(api.startRun).mockResolvedValue(runFixture({ status: "queued", report: null, verdict: null }));
   vi.mocked(api.listRuns).mockResolvedValue([runFixture()]);
+  vi.mocked(api.providerModels).mockResolvedValue({ provider: "x", error: null, models: [
+    { id: "x/model", label: "Model" }, { id: "grader/model", label: "Grader" },
+  ] });
   vi.mocked(api.watchRun).mockReturnValue({ close: vi.fn(), onmessage: null, onerror: null } as unknown as EventSource);
 });
 
+const pick = async (label: string) => userEvent.click(await screen.findByRole("option", { name: new RegExp(`^${label}`) }));
+
 describe("Run readiness", () => {
+  it("lists the models the connected provider offers and plans a run for the one picked", async () => {
+    render(<MemoryRouter><Run /></MemoryRouter>);
+    expect(await screen.findByText("Provider X", { selector: "li" })).toBeInTheDocument();
+    expect(api.dryRun).not.toHaveBeenCalled();
+    await pick("Model");
+    await waitFor(() => expect(api.dryRun).toHaveBeenCalledWith(expect.objectContaining({ model: "x/model" })));
+    expect(await screen.findByRole("button", { name: "Start run" })).toBeEnabled();
+  });
+
+  it("asks for a provider first when none is connected", async () => {
+    vi.mocked(api.catalog).mockResolvedValue({ ...catalog, providers: [{ ...catalog.providers[0], connected: false }] });
+    render(<MemoryRouter><Run /></MemoryRouter>);
+    expect(await screen.findByLabelText("API key — Provider X")).toHaveAttribute("type", "password");
+    expect(screen.getByText("Connect a provider first.")).toBeInTheDocument();
+    expect(api.providerModels).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Start run" })).toBeDisabled();
+  });
+
   it("initializes from rerun query params and gates launch on the server Plan", async () => {
     render(<MemoryRouter initialEntries={["/?model=x%2Fmodel&suite=starter&k=2&engine=deterministic&grader=&scaffold=baseline&seed=4"]}><Run /></MemoryRouter>);
     expect(await screen.findByRole("combobox", { name: "times each" })).toHaveValue("2");
@@ -38,9 +61,10 @@ describe("Run readiness", () => {
     expect(await screen.findByRole("button", { name: "Start run" })).toBeEnabled();
   });
 
-  it("opens Advanced for a rerun whose grading settings differ from the defaults", async () => {
+  it("opens Advanced for a rerun whose grading settings differ from the defaults, with discovered graders", async () => {
     render(<MemoryRouter initialEntries={["/?model=x%2Fmodel&engine=llm&grader=grader%2Fmodel"]}><Run /></MemoryRouter>);
-    expect(await screen.findByLabelText("grader model")).toHaveValue("grader/model");
+    const grader = await screen.findByLabelText("grader model");
+    await waitFor(() => expect(grader).toHaveValue("grader/model"));
   });
 
   it("keeps Advanced closed when the initial grading settings match the defaults", async () => {
@@ -49,25 +73,16 @@ describe("Run readiness", () => {
     expect(screen.queryByLabelText("scaffold")).not.toBeInTheDocument();
   });
 
-  it("renders blockers and a connect card from the dry-run response", async () => {
-    vi.mocked(api.dryRun).mockResolvedValue({ ...ready(), ready: false, blockers: [{ code: "not_connected", message: "Provider X needs a key.", fix: "connect" }] });
-    render(<MemoryRouter><Run /></MemoryRouter>);
-    expect(await screen.findByText("Provider X needs a key.")).toBeInTheDocument();
-    expect(screen.getByLabelText("API key — Provider X")).toHaveAttribute("type", "password");
-    expect(screen.queryByRole("button", { name: "Start run" })).not.toBeInTheDocument();
+  it("renders blockers from the dry-run response", async () => {
+    vi.mocked(api.dryRun).mockResolvedValue({ ...ready(), ready: false, blockers: [{ code: "empty_suite", message: "That suite has no questions.", fix: "pick another" }] });
+    render(<MemoryRouter initialEntries={["/?model=x%2Fmodel"]}><Run /></MemoryRouter>);
+    expect(await screen.findByText("That suite has no questions.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Start run" })).toBeDisabled();
   });
 
-  it("launches with the planned spec", async () => {
-    render(<MemoryRouter><Run /></MemoryRouter>);
-    const button = await screen.findByRole("button", { name: "Start run" });
-    await waitFor(() => expect(button).toBeEnabled());
-    await userEvent.click(button);
-    expect(api.startRun).toHaveBeenCalledWith(expect.objectContaining({ model: "x/model", suite: "starter" }));
-  });
-
-  it("opens the new run's report page after launch", async () => {
+  it("launches with the planned spec and opens the run's report page", async () => {
     render(
-      <MemoryRouter>
+      <MemoryRouter initialEntries={["/?model=x%2Fmodel"]}>
         <Routes>
           <Route path="/" element={<Run />} />
           <Route path="/reports/:id" element={<p>report page</p>} />
@@ -77,6 +92,7 @@ describe("Run readiness", () => {
     const button = await screen.findByRole("button", { name: "Start run" });
     await waitFor(() => expect(button).toBeEnabled());
     await userEvent.click(button);
+    expect(api.startRun).toHaveBeenCalledWith(expect.objectContaining({ model: "x/model", suite: "starter" }));
     expect(await screen.findByText("report page")).toBeInTheDocument();
   });
 

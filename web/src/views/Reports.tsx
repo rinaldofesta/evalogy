@@ -51,7 +51,7 @@ export default function Reports() {
       <div className="flex flex-wrap items-end justify-between gap-6">
         <div>
           <h1 className="text-[28px] font-semibold tracking-tight">{REPORTS_COPY.title}</h1>
-          <p className="mt-1 text-[13px] text-muted-foreground">Select two completed reports to compare them.</p>
+          <p className="mt-1 max-w-2xl text-[13px] text-muted-foreground">Every evaluation run on this machine, one row per model and test. Open one to see which questions it got wrong, or tick two to compare them.</p>
         </div>
         <div className="flex items-center gap-3">
           <input

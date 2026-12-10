@@ -820,6 +820,24 @@
         "title": "Diagnostic",
         "type": "object"
       },
+      "DiscoveredModel": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "title": "DiscoveredModel",
+        "type": "object"
+      },
       "DocFile": {
         "properties": {
           "content": {
@@ -1245,6 +1263,39 @@
           "configured"
         ],
         "title": "ProviderField",
+        "type": "object"
+      },
+      "ProviderModels": {
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/DiscoveredModel"
+            },
+            "title": "Models",
+            "type": "array"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "models",
+          "error"
+        ],
+        "title": "ProviderModels",
         "type": "object"
       },
       "ProviderUpdate": {
@@ -3174,6 +3225,46 @@
           }
         },
         "summary": "Save Provider"
+      }
+    },
+    "/api/providers/{provider_id}/models": {
+      "get": {
+        "description": "Ask the provider which models the stored key can use. Sync on purpose: FastAPI runs\nit on a worker thread, so a slow provider never blocks the event loop.",
+        "operationId": "provider_models_api_providers__provider_id__models_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "title": "Provider Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderModels"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Provider Models"
       }
     },
     "/api/runs": {

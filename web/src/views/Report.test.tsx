@@ -34,8 +34,9 @@ describe("Report", () => {
   it("leads with the verdict, pass^k with its interval, and the server sentence", async () => {
     view();
     expect(await screen.findByText("Inconsistent")).toBeInTheDocument();
-    expect(screen.getByText("Not reliable. Right every time on 1 of 2 questions.")).toBeInTheDocument();
-    expect(screen.getByText("pass^3")).toBeInTheDocument();
+    expect(screen.getByText("Some answers change from one attempt to the next, so you cannot count on them.")).toBeInTheDocument();
+    expect(screen.getByText("Right every time on 1 of 2 questions.")).toBeInTheDocument();
+    expect(screen.getByText("pass^3", { selector: "dt" })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: /^50%, 95% interval 9–91%$/ })).toBeInTheDocument();
   });
 

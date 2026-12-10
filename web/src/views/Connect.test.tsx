@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Catalog, Provider } from "@/types";
 
-vi.mock("@/api", () => ({ api: { catalog: vi.fn(), saveProvider: vi.fn() } }));
+vi.mock("@/api", () => ({ api: { catalog: vi.fn(), saveProvider: vi.fn(), providerModels: vi.fn() } }));
 import { api } from "@/api";
 import Connect from "./Connect";
 
@@ -29,6 +29,7 @@ afterEach(() => {
 
 beforeEach(() => {
   vi.mocked(api.catalog).mockResolvedValue(catalog);
+  vi.mocked(api.providerModels).mockImplementation(async (id) => ({ provider: id, error: null, models: [{ id: `${id}/m`, label: "m" }] }));
 });
 
 describe("Connect", () => {
@@ -50,5 +51,12 @@ describe("Connect", () => {
     expect(api.saveProvider).toHaveBeenCalledWith("openai", { api_key: "secret-value" });
     expect(key).toHaveValue("");
     expect(screen.queryByText("secret-value")).not.toBeInTheDocument();
+  });
+
+  it("shows how many models each connected provider offers", async () => {
+    render(<MemoryRouter><Connect /></MemoryRouter>);
+    expect(await screen.findByText("1 models available")).toBeInTheDocument();
+    expect(api.providerModels).toHaveBeenCalledWith("ollama");
+    expect(api.providerModels).not.toHaveBeenCalledWith("openai");
   });
 });

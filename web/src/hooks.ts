@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { api } from "./api";
-import type { Catalog, Run } from "./types";
+import { messageOf } from "./lib/format";
+import type { Catalog, CatalogProvider, DiscoveredModel, Run } from "./types";
 
 export type ThemeMode = "system" | "light" | "dark";
 
@@ -213,4 +214,32 @@ export function useRunStatus(id: string): RunWatchState {
   }, [id]);
 
   return { run, terminal: run ? TERMINAL.has(run.status) : false, error };
+}
+
+export interface ProviderModelGroup {
+  provider: CatalogProvider;
+  models: DiscoveredModel[];
+  error: string | null;
+  loading: boolean;
+}
+
+/** Ask every connected provider for its current models, in parallel. Re-asks when the set of connected providers changes. */
+export function useDiscoveredModels(providers: CatalogProvider[] | undefined): ProviderModelGroup[] {
+  const connected = useMemo(() => (providers ?? []).filter((provider) => provider.connected), [providers]);
+  const key = connected.map((provider) => provider.id).join(",");
+  const [groups, setGroups] = useState<Record<string, Omit<ProviderModelGroup, "provider">>>({});
+
+  useEffect(() => {
+    let alive = true;
+    const ids = key ? key.split(",") : [];
+    setGroups(Object.fromEntries(ids.map((id) => [id, { models: [], error: null, loading: true }])));
+    for (const id of ids) {
+      api.providerModels(id)
+        .then((result) => alive && setGroups((current) => ({ ...current, [id]: { models: result.models, error: result.error, loading: false } })))
+        .catch((caught) => alive && setGroups((current) => ({ ...current, [id]: { models: [], error: messageOf(caught), loading: false } })));
+    }
+    return () => { alive = false; };
+  }, [key]);
+
+  return connected.map((provider) => ({ provider, ...(groups[provider.id] ?? { models: [], error: null, loading: true }) }));
 }

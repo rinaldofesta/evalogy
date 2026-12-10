@@ -14,6 +14,7 @@ vi.mock("@/api", () => ({
     getRun: vi.fn(),
     saveProvider: vi.fn(),
     listRuns: vi.fn(async () => []),
+    providerModels: vi.fn(async (id: string) => ({ provider: id, error: null, models: [] })),
     getBlueprint: vi.fn(),
     validateBlueprint: vi.fn(),
     previewBlueprint: vi.fn(),

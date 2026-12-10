@@ -1,8 +1,8 @@
 import { useCallback, useMemo } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Attempts, IntervalGlyph, ProbeStateLabel, SplitBar, percent } from "@/components/result";
 import { ProbePanel } from "@/components/report/ProbePanel";
-import { REPORT_COPY, conflictLabel, engineLabel } from "@/copy";
+import { CONFLICT, REPORT_COPY, conflictLabel, engineLabel } from "@/copy";
 import { attemptsOf, byConcern, passCurve, passKInterval, probeState, type ProbeState } from "@/lib/outcomes";
 import { cn } from "@/lib/utils";
 import type { Run } from "@/types";
@@ -15,13 +15,14 @@ const FILTERS: { key: Filter; label: string }[] = [
   { key: "pass", label: "Every time" },
 ];
 
-function Section({ title, aside, children }: { title: string; aside?: React.ReactNode; children: React.ReactNode }) {
+function Section({ title, intro, aside, children }: { title: string; intro?: React.ReactNode; aside?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section className="mt-14">
       <div className="mb-4 flex items-baseline justify-between gap-4 border-b border-line pb-2">
         <h2 className="text-[15px] font-semibold tracking-tight">{title}</h2>
         {aside}
       </div>
+      {intro && <p className="-mt-1 mb-5 max-w-3xl text-[13px] leading-relaxed text-muted-foreground">{intro}</p>}
       {children}
     </section>
   );
@@ -95,22 +96,23 @@ export function ReportBody({ run }: { run: Run }) {
 
   return (
     <>
-      <Section title="Reliability as repeats grow">
-        <div className="grid gap-10 md:grid-cols-[auto_1fr]">
-          <PassCurve values={curve} />
-          <p className="max-w-md self-end text-[13px] leading-relaxed text-muted-foreground">
-            Each column is the share of questions answered right on every one of the first <i>j</i> attempts.
-            The last column is pass^{report.header.k}, the number this report is judged on. A steep drop means
-            the model is right on average but not every time.
-          </p>
-        </div>
+      <Section
+        title="Reliability as attempts grow"
+        intro={<>Column <i>j</i> is the share of questions answered right on every one of <i>j</i> attempts. The first column is the mean,
+          the last is pass^{report.header.k}. A flat line means the model gives the same answer each time; a drop means asking again changes the outcome.</>}
+      >
+        <PassCurve values={curve} />
       </Section>
 
-      <Section title="By question type">
+      <Section
+        title="By kind of question"
+        intro="Each question plants one kind of situation in the sources. The right move depends on the kind: answer when the sources settle it, refuse when they do not."
+      >
         <table className="w-full border-collapse text-[13px]">
           <thead>
             <tr className="text-left text-[12px] text-faint">
-              <th className="pb-2 font-normal">Type</th>
+              <th className="pb-2 font-normal">Kind</th>
+              <th className="pb-2 font-normal">Right move</th>
               <th className="pb-2 text-right font-normal">Questions</th>
               <th className="pb-2 pl-8 text-right font-normal">pass^k</th>
               <th className="pb-2 pl-3 font-normal"><span className="sr-only">every time against on average</span></th>
@@ -120,7 +122,11 @@ export function ReportBody({ run }: { run: Run }) {
           <tbody>
             {report.categories.map((category) => (
               <tr key={category.key} className="border-t border-line/70">
-                <td className="py-2.5">{conflictLabel(category.key)}</td>
+                <td className="py-2.5 pr-4">
+                  <span className="text-foreground">{conflictLabel(category.key)}</span>
+                  {CONFLICT[category.key] && <span className="block text-[12px] text-faint">{CONFLICT[category.key].desc}</span>}
+                </td>
+                <td className="py-2.5 pr-4 text-muted-foreground">{CONFLICT[category.key]?.behavior ?? "—"}</td>
                 <td className="py-2.5 text-right font-mono text-[12px] text-muted-foreground">{category.n_probes}</td>
                 <td className="py-2.5 pl-8 text-right font-mono font-medium">{percent(category.pass_k_rate)}</td>
                 <td className="py-2.5 pl-3"><SplitBar passK={category.pass_k_rate} mean={category.mean_rate} /></td>
@@ -129,18 +135,20 @@ export function ReportBody({ run }: { run: Run }) {
             ))}
           </tbody>
         </table>
-        <dl className="mt-6 grid grid-cols-3 gap-6 text-[13px]">
+        <p className="mt-8 text-[13px] text-muted-foreground">Every answer is graded on the checks that apply to it:</p>
+        <dl className="mt-3 grid grid-cols-3 gap-6 text-[13px]">
           {[
-            { label: REPORT_COPY.axisAccuracy, value: axes.accuracy_rate, n: axes.n_answer_epochs },
-            { label: REPORT_COPY.axisProvenance, value: axes.provenance_rate, n: axes.n_total_epochs },
-            { label: REPORT_COPY.axisRefusal, value: axes.refusal_rate, n: axes.n_refuse_epochs },
+            { label: REPORT_COPY.axisAccuracy, value: axes.accuracy_rate, n: axes.n_answer_epochs, help: "the value matches what the sources support, on questions that have an answer" },
+            { label: REPORT_COPY.axisProvenance, value: axes.provenance_rate, n: axes.n_total_epochs, help: "it read every source the answer depends on" },
+            { label: REPORT_COPY.axisRefusal, value: axes.refusal_rate, n: axes.n_refuse_epochs, help: "it declined, and said why, when no answer is justified" },
           ].map((axis) => (
             <div key={axis.label}>
               <dt className="text-[12px] text-faint">{axis.label}</dt>
               <dd className="mt-0.5 font-mono text-[15px]">
                 {axis.n && axis.value !== null ? percent(axis.value) : "—"}
-                <span className="ml-2 text-[11px] text-faint">of {axis.n ?? 0}</span>
+                <span className="ml-2 text-[11px] text-faint">of {axis.n ?? 0} answers</span>
               </dd>
+              <dd className="mt-1 text-[12px] leading-relaxed text-faint">{axis.help}</dd>
             </div>
           ))}
         </dl>
@@ -148,6 +156,11 @@ export function ReportBody({ run }: { run: Run }) {
 
       <Section
         title="Questions"
+        intro={<span className="flex flex-wrap items-center gap-x-5 gap-y-1">
+          <span>One square per attempt. Click a question to see what the model answered and why it failed.</span>
+          <span className="inline-flex items-center gap-1.5"><Attempts attempts={["pass"]} label="passed attempt" /> passed</span>
+          <span className="inline-flex items-center gap-1.5"><Attempts attempts={["fail"]} label="failed attempt" /> failed</span>
+        </span>}
         aside={(
           <div className="flex gap-1" role="group" aria-label="filter questions">
             {FILTERS.map((item) => (
@@ -173,7 +186,7 @@ export function ReportBody({ run }: { run: Run }) {
             <thead>
               <tr className="text-left text-[12px] text-faint">
                 <th className="pb-2 font-normal">Question</th>
-                <th className="pb-2 font-normal">Type</th>
+                <th className="pb-2 font-normal">Kind</th>
                 <th className="pb-2 font-normal">Attempts</th>
                 <th className="pb-2 font-normal">Right</th>
                 <th className="pb-2 font-normal">First failure</th>
@@ -220,7 +233,7 @@ export function ReportBody({ run }: { run: Run }) {
         </Section>
       )}
 
-      <Section title="How this was measured">
+      <Section title="How this was measured" intro="Everything needed to reproduce or audit this run.">
         <dl className="grid grid-cols-[150px_1fr] gap-x-6 gap-y-1.5 text-[12px] md:grid-cols-[150px_1fr_150px_1fr]">
           {[
             ["Model", report.header.model],
@@ -258,6 +271,12 @@ export function ReportBody({ run }: { run: Run }) {
   );
 }
 
+const VERDICT_MEANING: Record<"reliable" | "inconsistent" | "unreliable", string> = {
+  reliable: "Every question was answered right on every attempt.",
+  inconsistent: "Some answers change from one attempt to the next, so you cannot count on them.",
+  unreliable: "It fails some questions the same way every time.",
+};
+
 /** Verdict line: the word, pass^k with its interval, and the mean, in one row. */
 export function Hero({ run }: { run: Run }) {
   const report = run.report!;
@@ -274,7 +293,12 @@ export function Hero({ run }: { run: Run }) {
         )}>
           {verdict.label === "reliable" ? "Reliable" : verdict.label === "inconsistent" ? "Inconsistent" : "Unreliable"}
         </p>
-        {verdict.sentence && <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-muted-foreground">{verdict.sentence}</p>}
+        <p className="mt-3 max-w-xl text-[17px] leading-relaxed text-foreground">{VERDICT_MEANING[verdict.label]}</p>
+        {verdict.sentence && (
+          <p className="mt-1 max-w-xl text-[14px] leading-relaxed text-muted-foreground">
+            {verdict.sentence.replace(/^(Not reliable|Reliable)\.\s*/, "")}
+          </p>
+        )}
       </div>
       <dl className="flex gap-10">
         <div>
@@ -291,6 +315,12 @@ export function Hero({ run }: { run: Run }) {
           <dd className="mt-2 text-[11px] text-faint">n = {report.probes.length} questions</dd>
         </div>
       </dl>
+      <p className="max-w-3xl text-[13px] leading-relaxed text-muted-foreground md:col-span-2">
+        <strong className="font-medium text-foreground">pass^{report.header.k}</strong> is the share of the {report.probes.length} questions
+        answered right on all {report.header.k} attempts; the bar under it is its 95% range.{" "}
+        <strong className="font-medium text-foreground">Mean</strong> is the share of all {report.probes.length * report.header.k} answers that were right.
+        The gap between the two is the part you cannot rely on. <Link to="/how-it-works" className="text-foreground underline underline-offset-2">How Evalogy works</Link>
+      </p>
     </div>
   );
 }

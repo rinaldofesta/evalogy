@@ -1,6 +1,6 @@
 import type {
   Artifacts, Blueprint, Catalog, ComparisonIntervention, ComparisonResult,
-  Plan, Provider, ProviderUpdate, Run, RunSpec, ValidationResult,
+  Plan, Provider, ProviderModels, ProviderUpdate, Run, RunSpec, ValidationResult,
 } from "./types";
 
 function messageForDetail(detail: unknown): string {
@@ -43,6 +43,8 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     }).then(j<Provider>),
+  providerModels: (id: string) =>
+    fetch(`/api/providers/${encodeURIComponent(id)}/models`).then(j<ProviderModels>),
   startRun: (spec: RunSpec) =>
     fetch("/api/runs", {
       method: "POST", headers: { "content-type": "application/json" },

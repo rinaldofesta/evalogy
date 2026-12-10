@@ -4,13 +4,14 @@ import { api } from "@/api";
 import { RunsTable } from "@/components/RunsTable";
 import { Advanced } from "@/components/run/Advanced";
 import { ConnectCard } from "@/components/run/ConnectCard";
-import { ModelSelect } from "@/components/run/ModelSelect";
+import { ModelPicker } from "@/components/run/ModelPicker";
+import { ProviderSetup } from "@/components/run/ProviderSetup";
 import { SuiteSelect } from "@/components/run/SuiteSelect";
 import { SELECT_CLASS } from "@/components/run/shared";
 import { SuiteSheet, withSuiteEdit } from "@/components/suite/SuiteSheet";
 import { Button } from "@/components/ui/button";
 import { RUN_COPY, SUITE_COPY } from "@/copy";
-import { useAsync, useCatalog } from "@/hooks";
+import { useAsync, useCatalog, useDiscoveredModels } from "@/hooks";
 import { messageOf } from "@/lib/format";
 import type { Plan, RunSpec } from "@/types";
 
@@ -43,7 +44,7 @@ export default function Run() {
       };
       const engine = params.get("engine");
       return {
-        model: params.get("model") ?? catalog.models[0]?.id ?? "",
+        model: params.get("model") ?? "",
         suite: catalog.suites.some((suite) => suite.name === params.get("suite"))
           ? params.get("suite") as string
           : catalog.defaults.suite,
@@ -58,6 +59,7 @@ export default function Run() {
 
   useEffect(() => {
     if (!spec) return;
+    if (!spec.model) { setPlan(null); return; }
     let active = true;
     setPlan(null);
     setError(null);
@@ -69,6 +71,11 @@ export default function Run() {
     return () => { active = false; clearTimeout(timer); };
   }, [spec, planNonce]);
 
+  const groups = useDiscoveredModels(catalog?.providers);
+  // A keyless local server counts as in use only once it answered with models.
+  const live = groups.filter((group) => group.provider.fields.some((field) => field.required) || group.models.length > 0);
+  const activeProviders = live.map((group) => group.provider.id);
+  const discovered = live.flatMap((group) => group.models.map((model) => ({ ...model, provider: group.provider.id, connected: true })));
   const suite = catalog?.suites.find((candidate) => candidate.name === spec?.suite);
   const provider = catalog?.providers.find((candidate) => candidate.id === plan?.provider);
   const connectionBlocker = plan?.blockers.find((blocker) => blocker.code === "not_connected");
@@ -105,79 +112,80 @@ export default function Run() {
   const advancedInitiallyOpen = spec.engine !== catalog.defaults.engine || spec.grader !== null
     || spec.scaffold !== catalog.defaults.scaffold || spec.seed !== catalog.defaults.seed;
   const questions = suite?.questions ?? 0;
-  const field = "grid gap-1.5";
   const label = "text-[12px] text-faint";
+  const hasProvider = activeProviders.length > 0;
 
   return (
     <div>
       <h1 className="text-[28px] font-semibold tracking-tight">Run an evaluation</h1>
-      <p className="mt-1 max-w-2xl text-[14px] text-muted-foreground">
-        Ask a model every question in a suite several times. A question counts only if every attempt is right.
+      <p className="mt-1 max-w-2xl text-[14px] leading-relaxed text-muted-foreground">
+        Evalogy asks a model questions whose answers sit in company sources that sometimes disagree, several times each,
+        and checks whether it is right every time. <Link to="/how-it-works" className="text-foreground underline underline-offset-2">How it works</Link>
       </p>
 
-      <section className="mt-8 rounded-lg border border-line bg-panel p-6">
-        <div className="grid gap-5 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_120px]">
-          <div className={field}>
-            <span className={label}>Model</span>
-            <ModelSelect models={catalog.models} providers={catalog.providers} value={spec.model}
+      <ol className="mt-10 grid gap-10">
+        <Step n={1} title="Connect a provider" hint="Paste an API key, or the URL of a local server. Evalogy then asks the provider which models you can use.">
+          <ProviderSetup providers={catalog.providers} active={activeProviders} onConnected={connected} />
+        </Step>
+
+        <Step n={2} title="Choose the model to test" hint={hasProvider ? "The list comes from your providers, so it is always current." : "Connect a provider first."} muted={!hasProvider}>
+          {hasProvider && (
+            <ModelPicker groups={live} value={spec.model}
               onChange={(model) => setSpec((current) => current && ({ ...current, model }))} />
-          </div>
-          <div className={field}>
-            <span className="flex items-baseline justify-between">
-              <span className={label}>Suite</span>
-              <button type="button" className="text-[12px] text-muted-foreground hover:text-foreground" onClick={manageSuites}>
-                {SUITE_COPY.manage}
-              </button>
-            </span>
-            <SuiteSelect suites={catalog.suites} value={spec.suite}
-              onChange={(next) => setSpec((current) => current && ({ ...current, suite: next }))}
-              onManage={manageSuites} />
-          </div>
-          <div className={field}>
-            <span className={label}>Attempts each</span>
-            <select
-              aria-label={RUN_COPY.repeatsLabel}
-              className={SELECT_CLASS}
-              value={spec.k}
-              onChange={(event) => setSpec((current) => current && ({ ...current, k: Number(event.target.value) }))}
-            >
-              {REPEAT_OPTIONS.map((k) => <option key={k}>{k}</option>)}
-            </select>
-          </div>
-        </div>
-
-        <Advanced spec={spec} models={catalog.models} scaffolds={catalog.scaffolds} initialOpen={advancedInitiallyOpen}
-          onChange={(patch) => setSpec((current) => current && ({ ...current, ...patch }))} />
-
-        <div className="mt-6 border-t border-line pt-5">
-          {connectionBlocker && provider ? (
-            <div>
-              <p className="text-[13px] text-verdict-unreliable" role="alert">{connectionBlocker.message}</p>
-              <ConnectCard provider={provider} onConnected={connected} />
-            </div>
-          ) : (
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <p className="text-[13px] text-muted-foreground">
-                {questions > 0
-                  ? <><span className="font-mono text-foreground">{questions} × {spec.k}</span> = {questions * spec.k} answers to grade</>
-                  : `${spec.k} attempts per question`}
-                <span className="text-faint"> · nothing leaves this machine except the model calls</span>
-              </p>
-              <Button size="lg" onClick={launch} disabled={!plan?.ready || launching}>
-                {launching ? RUN_COPY.running : "Start run"}
-              </Button>
-            </div>
           )}
+        </Step>
+
+        <Step n={3} title="Choose the test" hint="A suite is a set of questions about a fictional company. Each question is asked several times; it counts only if every attempt is right." muted={!spec.model}>
+          <div className="grid gap-5 sm:grid-cols-[minmax(0,1fr)_160px]">
+            <label className="grid gap-1.5">
+              <span className="flex items-baseline justify-between">
+                <span className={label}>Suite</span>
+                <button type="button" className="text-[12px] text-muted-foreground hover:text-foreground" onClick={manageSuites}>
+                  {SUITE_COPY.manage}
+                </button>
+              </span>
+              <SuiteSelect suites={catalog.suites} value={spec.suite}
+                onChange={(next) => setSpec((current) => current && ({ ...current, suite: next }))}
+                onManage={manageSuites} />
+            </label>
+            <label className="grid gap-1.5">
+              <span className={label}>Attempts per question</span>
+              <select
+                aria-label={RUN_COPY.repeatsLabel}
+                className={SELECT_CLASS}
+                value={spec.k}
+                onChange={(event) => setSpec((current) => current && ({ ...current, k: Number(event.target.value) }))}
+              >
+                {REPEAT_OPTIONS.map((k) => <option key={k}>{k}</option>)}
+              </select>
+            </label>
+          </div>
+          <Advanced spec={spec} models={discovered} scaffolds={catalog.scaffolds} initialOpen={advancedInitiallyOpen}
+            onChange={(patch) => setSpec((current) => current && ({ ...current, ...patch }))} />
+
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-line pt-5">
+            <p className="text-[13px] text-muted-foreground">
+              {spec.model
+                ? <><span className="font-medium text-foreground">{spec.model}</span> · {questions > 0 ? `${questions} questions × ${spec.k} attempts = ${questions * spec.k} answers` : `${spec.k} attempts per question`}</>
+                : "No model chosen yet."}
+            </p>
+            <Button size="lg" onClick={launch} disabled={!spec.model || !plan?.ready || launching}>
+              {launching ? RUN_COPY.running : "Start run"}
+            </Button>
+          </div>
           {(error || (plan?.blockers.length ?? 0) > 0) && (
             <div className="mt-3 grid gap-1 text-[13px] text-verdict-unreliable" role="alert">
               {error && <p>{error}</p>}
-              {plan?.blockers.filter((blocker) => blocker !== connectionBlocker).map((blocker) => <p key={`${blocker.code}-${blocker.message}`}>{blocker.message}</p>)}
+              {plan?.blockers.map((blocker) => <p key={`${blocker.code}-${blocker.message}`}>{blocker.message}</p>)}
             </div>
           )}
-        </div>
-      </section>
+          {connectionBlocker && provider && (
+            <div className="mt-3"><ConnectCard provider={provider} onConnected={connected} /></div>
+          )}
+        </Step>
+      </ol>
 
-      <section className="mt-14">
+      <section className="mt-16">
         <div className="mb-3 flex items-baseline justify-between border-b border-line pb-2">
           <h2 className="text-[15px] font-semibold tracking-tight">Recent reports</h2>
           <Link to="/reports" className="text-[13px] text-muted-foreground hover:text-foreground">All reports →</Link>
@@ -196,5 +204,20 @@ export default function Run() {
           : current)}
       />
     </div>
+  );
+}
+
+function Step({ n, title, hint, muted, children }: { n: number; title: string; hint: string; muted?: boolean; children: React.ReactNode }) {
+  return (
+    <li className="grid gap-x-6 gap-y-3 md:grid-cols-[220px_1fr]">
+      <div>
+        <p className="flex items-center gap-2.5">
+          <span className={muted ? "flex size-6 items-center justify-center rounded-full border border-line font-mono text-[12px] text-faint" : "flex size-6 items-center justify-center rounded-full bg-foreground font-mono text-[12px] text-background"}>{n}</span>
+          <span className={muted ? "text-[15px] font-semibold tracking-tight text-faint" : "text-[15px] font-semibold tracking-tight"}>{title}</span>
+        </p>
+        <p className="mt-2 text-[12px] leading-relaxed text-faint">{hint}</p>
+      </div>
+      <div className={muted ? "pointer-events-none opacity-50" : ""}>{children}</div>
+    </li>
   );
 }

@@ -118,6 +118,17 @@ class Provider(BaseModel):
     fields: list[ProviderField]
 
 
+class DiscoveredModel(BaseModel):
+    id: str
+    label: str
+
+
+class ProviderModels(BaseModel):
+    provider: str
+    models: list[DiscoveredModel]
+    error: str | None
+
+
 def refuse_sealed(counts: dict | None = None) -> None:
     from fastapi import HTTPException
 

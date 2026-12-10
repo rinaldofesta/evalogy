@@ -147,6 +147,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/providers/{provider_id}/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Provider Models
+         * @description Ask the provider which models the stored key can use. Sync on purpose: FastAPI runs
+         *     it on a worker thread, so a slow provider never blocks the event loop.
+         */
+        get: operations["provider_models_api_providers__provider_id__models_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/runs": {
         parameters: {
             query?: never;
@@ -577,6 +598,13 @@ export interface components {
             /** Signature */
             signature: string;
         };
+        /** DiscoveredModel */
+        DiscoveredModel: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+        };
         /** DocFile */
         DocFile: {
             /** Content */
@@ -706,6 +734,15 @@ export interface components {
             env_var: string;
             /** Id */
             id: string;
+        };
+        /** ProviderModels */
+        ProviderModels: {
+            /** Error */
+            error: string | null;
+            /** Models */
+            models: components["schemas"]["DiscoveredModel"][];
+            /** Provider */
+            provider: string;
         };
         /** ProviderUpdate */
         ProviderUpdate: {
@@ -1459,6 +1496,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Provider"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    provider_models_api_providers__provider_id__models_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderModels"];
                 };
             };
             /** @description Validation Error */

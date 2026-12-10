@@ -12,7 +12,7 @@ import os
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict
 
-from evalogy import env_writer
+from evalogy import discovery, env_writer
 from evalogy.api import responses as R
 from evalogy.api.providers import (
     FIELD_BASE_URL,
@@ -83,3 +83,13 @@ def save_provider(provider_id: str, body: ProviderUpdate, request: Request):
 
     env_writer.apply_updates(request.app.state.env_file, updates, invalidate=lambda: None)
     return _view(provider_id)
+
+
+@router.get("/api/providers/{provider_id}/models", response_model=R.ProviderModels)
+def provider_models(provider_id: str):
+    """Ask the provider which models the stored key can use. Sync on purpose: FastAPI runs
+    it on a worker thread, so a slow provider never blocks the event loop."""
+    spec = PROVIDERS.get(provider_id)
+    if spec is None or not is_connectable(spec):
+        raise HTTPException(404, "unknown provider")
+    return discovery.list_models(provider_id)

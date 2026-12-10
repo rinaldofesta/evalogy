@@ -11,11 +11,13 @@ const Run = lazy(() => import("@/views/Run"));
 const Reports = lazy(() => import("@/views/Reports"));
 const Report = lazy(() => import("@/views/Report"));
 const Compare = lazy(() => import("@/views/Compare"));
+const HowItWorks = lazy(() => import("@/views/HowItWorks"));
 
 const NAV = [
   { to: "/", label: NAV_COPY.run, end: true },
   { to: "/reports", label: NAV_COPY.reports, end: false },
   { to: "/connect", label: NAV_COPY.connect, end: false },
+  { to: "/how-it-works", label: NAV_COPY.howItWorks, end: false },
 ] as const;
 
 const THEME_ICON = { system: Monitor, light: Sun, dark: Moon } as const;
@@ -69,9 +71,6 @@ export default function App() {
               title={healthy ? NAV_COPY.apiConnected : NAV_COPY.apiDisconnected}
               className={cn("size-1.5 rounded-full", healthy ? "bg-verdict-reliable" : "bg-verdict-unreliable")}
             />
-            <a href="/learn" className="text-[13px] text-muted-foreground hover:text-foreground">
-              {NAV_COPY.howItWorks}
-            </a>
             <button
               type="button"
               className="rounded-md p-1 text-muted-foreground hover:text-foreground"
@@ -93,6 +92,7 @@ export default function App() {
             <Route path="/reports/:id" element={<Report />} />
             <Route path="/compare" element={<Compare />} />
             <Route path="/connect" element={<Connect />} />
+            <Route path="/how-it-works" element={<HowItWorks />} />
             <Route path="/suites" element={<Navigate to="/?edit=new" replace />} />
             <Route path="/new" element={<RootRedirect />} />
             <Route path="/runs" element={<Navigate to="/reports" replace />} />
