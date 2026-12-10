@@ -11,14 +11,12 @@ from math import comb
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from sealing import measurements as sealing_measurements
-from borea import measurements as borea_measurements
-from meridian import measurements as meridian_measurements
-if __package__:
-    from . import full_mode
-else:
-    sys.dont_write_bytecode = True  # Importing check parts must leave the checkout untouched.
-    import full_mode
+sys.dont_write_bytecode = True  # Importing the check parts must leave the checkout untouched.
+
+import full_mode  # noqa: E402
+from borea import measurements as borea_measurements  # noqa: E402
+from meridian import measurements as meridian_measurements  # noqa: E402
+from sealing import measurements as sealing_measurements  # noqa: E402
 
 FAILURE_SHARE = Fraction(3, 5)
 FALSE_DISCOVERY_RATE = Fraction(1, 20)

@@ -20,7 +20,6 @@ def measurements(work: Path) -> dict[str, bool | int]:
               "--conflict-plan", STUDY / "conflict-plan.json", "--noise", "2")
     protocol = work / "protocol.json"
     org = work / "sealed"
-    # Commit returns only the digest on success.
     committed = run("ontology", "commit", *inputs, "--out", protocol)
     if committed.returncode:
         raise ValueError(f"ontology commit failed ({committed.returncode})")
