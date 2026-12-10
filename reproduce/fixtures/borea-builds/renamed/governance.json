@@ -1,0 +1,57 @@
+{
+  "precedence_rules": {
+    "id23": {
+      "period": {
+        "start": "2026-07-01"
+      },
+      "criterion": [
+        "id3",
+        "id12"
+      ],
+      "scope": {
+        "property": "id9"
+      }
+    },
+    "id24": {
+      "period": {
+        "end": "2026-07-01",
+        "start": "2026-01-01"
+      },
+      "criterion": "most_recent",
+      "scope": {
+        "property": "id9"
+      }
+    },
+    "id25": {
+      "period": {
+        "start": "2026-01-01"
+      },
+      "criterion": [
+        "id3",
+        "id12"
+      ],
+      "scope": {
+        "property": "id16"
+      }
+    }
+  },
+  "permissions": {
+    "id26": {
+      "except_properties": [
+        "id9"
+      ],
+      "role": "id13"
+    },
+    "id27": {
+      "actions": [
+        "id14"
+      ],
+      "role": "id1"
+    }
+  },
+  "roles": {
+    "id13": {},
+    "id1": {}
+  },
+  "documents_source": "id2"
+}
