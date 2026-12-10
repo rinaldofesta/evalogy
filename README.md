@@ -5,7 +5,7 @@
 Evalogy was called Tessera until November 2026.
 
 [![ci](https://github.com/rinaldofesta/evalogy/actions/workflows/ci.yml/badge.svg)](https://github.com/rinaldofesta/evalogy/actions/workflows/ci.yml)
-[![release](https://img.shields.io/badge/release-v0.3.0-brightgreen)](CHANGELOG.md)
+[![release](https://img.shields.io/badge/release-v0.5.0-brightgreen)](CHANGELOG.md)
 [![pypi](https://img.shields.io/pypi/v/evalogy)](https://pypi.org/project/evalogy/)
 [![license](https://img.shields.io/badge/code-Apache--2.0-blue)](LICENSE)
 [![data](https://img.shields.io/badge/data-CC--BY--4.0-blue)](LICENSE-DATA.md)
@@ -80,7 +80,16 @@ The form is a sentence. Everything else (grading engine, grader model, scaffold,
 | `init NAME`, `validate REF` | author a suite as JSON in `~/.evalogy/suites/` |
 | `ui [--check]`, `guide [TOPIC]`, `leaderboard render\|extract\|verify` | the app, the built-in guide, the maintainer tooling |
 
-Every verb but the `leaderboard` trio takes `--json` and prints one JSON object. Exit codes: 0 completed · 1 a requested gate failed · 2 provider not connected · 3 bad spec · 4 runtime error. Coding agents get the same contract in [`AGENTS.md`](AGENTS.md) and three skills under [`skills/`](skills/), both shipped in the wheel.
+Every verb but the `leaderboard` trio takes `--json` and prints one JSON object. Exit codes: 0 completed · 1 a requested gate failed · 2 provider not connected · 3 bad spec · 4 runtime error. The study tooling lives under `evalogy ontology`:
+
+| verb | what it does |
+|---|---|
+| `validate`, `generate`, `derive` | check an ontology, generate an organisation from it, derive its probe suite |
+| `commit`, `verify-commitment`, `unseal` | seal an organisation before a study and prove afterwards what was committed |
+| `build`, `compare` | build an ontology with lineage from an organisation; measure what a built ontology recovers |
+| `baselines`, `reduce`, `ablate` | score fixed strategies; measure detections lost when elements or whole classes are removed |
+
+Coding agents get the same contract in [`AGENTS.md`](AGENTS.md) and three skills under [`skills/`](skills/), both shipped in the wheel.
 
 ## Your own suite
 
@@ -118,11 +127,22 @@ The standard (taxonomy, claims, probes, expected behaviour) is human-owned. The 
 
 ```bash
 uv sync --frozen --all-extras
-uv run pytest                        # the whole suite, key-free, offline, ~10 s
+uv run pytest                        # the whole suite, key-free, offline; 8 to 12 min on the CI runner, by Python version
 cd web && npm ci && npm run build    # the SPA, emitted into the package
 ```
 
-CI proves, on every PR: the tests on 3.10/3.12/3.14, the web build under a 1 MB budget, no contract drift, no leaderboard drift, a wheel rebuilt from the sdist without Node that installs into an empty environment and serves the UI. House rules and the release procedure: [`CONTRIBUTING.md`](CONTRIBUTING.md).
+CI proves, on every PR: the tests on 3.10/3.12/3.14, the paper check offline, the web build under a 1 MB budget, no contract drift, no leaderboard drift, a wheel rebuilt from the sdist without Node that installs into an empty environment and serves the UI. House rules and the release procedure: [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
+## Reproducing the paper
+
+```bash
+git clone https://github.com/rinaldofesta/evalogy && cd evalogy && git checkout v0.5.0
+uv sync --frozen --all-extras
+uv run --frozen python reproduce/verify_paper.py          # every offline number of the paper: PASS or DIFF, 26 s on the CI runner
+uv run --frozen python reproduce/verify_paper.py --full   # plus the test suite, mypy and ruff
+```
+
+No model, no network and no key. The expected values are in [`reproduce/expected.json`](reproduce/expected.json); [`reproduce/README.md`](reproduce/README.md) explains each check and lists the corrections to the manuscript. The model runs of the Meridian panel are published as an attempt table in [`research/panel-2026-11/`](research/panel-2026-11/): it lets a reader recompute every rate and test, but not re-score the original transcripts.
 
 ## Integrity and limitations
 

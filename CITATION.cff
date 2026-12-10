@@ -7,7 +7,7 @@ authors:
     given-names: Rinaldo
 repository-code: "https://github.com/rinaldofesta/evalogy"
 url: "https://github.com/rinaldofesta/evalogy"
-version: "0.4.0"
+version: "0.5.0"
 license:
   - Apache-2.0
   - CC-BY-4.0
