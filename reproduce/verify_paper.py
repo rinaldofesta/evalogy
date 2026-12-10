@@ -39,20 +39,25 @@ def ontology_counts():
     return counts
 
 
-def derive_and_score(work):
+def evalogy(work, *args):
+    """Run the evalogy CLI with --json in an isolated home under work; return its report."""
     env = {"HOME": str(work), "EVALOGY_HOME": str(work / "evalogy"),
            "TMPDIR": str(work), "PATH": os.defpath, "PYTHONDONTWRITEBYTECODE": "1"}
+    command = [sys.executable, Path(sys.executable).with_name("evalogy"), *args, "--json"]
+    run = subprocess.run(command, cwd=work, env=env, capture_output=True, text=True, timeout=120)
+    # A failed rule follower still has a complete baseline report to compare.
+    partial_baselines = args[:2] == ("ontology", "baselines") and run.returncode == 3
+    if run.returncode and not partial_baselines:
+        raise ValueError(f"{' '.join(map(str, args[:2]))} failed ({run.returncode}): {run.stdout or run.stderr}")
+    report = json.loads(run.stdout)
+    if not report["ok"] and not (partial_baselines and "strategies" in report):
+        raise ValueError(f"{' '.join(map(str, args[:2]))} failed: {report}")
+    return report
 
+
+def derive_and_score(work):
     def cli(*args):
-        command = [sys.executable, Path(sys.executable).with_name("evalogy"), "ontology", *args, "--json"]
-        run = subprocess.run(command, cwd=work, env=env, capture_output=True, text=True, timeout=120)
-        if run.returncode and not (args[0] == "baselines" and run.returncode == 3):
-            raise ValueError(f"{args[0]} failed ({run.returncode}): {run.stdout or run.stderr}")
-        report = json.loads(run.stdout)
-        # A failed rule follower still has a complete baseline report to compare.
-        if not report["ok"] and not (args[0] == "baselines" and "strategies" in report):
-            raise ValueError(f"{args[0]} failed: {report}")
-        return report
+        return evalogy(work, "ontology", *args)
 
     cli("validate", ONTOLOGY)
     cli("generate", ONTOLOGY, "--clean-instances", STUDY / "clean-instances.json",
@@ -216,6 +221,22 @@ def compare(item, value):
     return printed, got, matches
 
 
+# Each part measures one group of claims in its own empty directory and returns {item id: value}.
+PARTS = [measurements]
+
+
+def measure_all(work):
+    values = {}
+    for index, part in enumerate(PARTS):
+        directory = work / f"part-{index}"
+        directory.mkdir()
+        for key, value in part(directory).items():
+            if key in values:
+                raise ValueError(f"item {key} is measured twice")
+            values[key] = value
+    return values
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--expected", type=Path, default=Path(__file__).with_name("expected.json"))
@@ -226,7 +247,7 @@ def main():
         results = []
         with TemporaryDirectory() as work, localcontext() as context:
             context.prec = 70
-            values = measurements(Path(work))
+            values = measure_all(Path(work))
             for item in items:
                 key = item["id"]
                 if key in values:
