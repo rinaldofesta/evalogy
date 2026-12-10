@@ -12,6 +12,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 FAILURE_SHARE = Fraction(3, 5)
+FALSE_DISCOVERY_RATE = Fraction(1, 20)
 STUDY = Path(__file__).resolve().parents[1] / "ontologies" / "professional-services"
 ONTOLOGY = STUDY / "ontology"
 
@@ -82,7 +83,7 @@ def ablation_measurements(report):
             key = f"{prefix}.{strategy}"
             lost = cell["lost"]
             q = Fraction(cell["q_exact"])
-            is_significant = q < Fraction(1, 20)
+            is_significant = q < FALSE_DISCOVERY_RATE
             values[f"{key}.x"] = lost
             values[f"{key}.expected"] = Fraction(m * cell["failures"], report["population"])
             values[f"{key}.p_exact"] = cell["p_exact"]

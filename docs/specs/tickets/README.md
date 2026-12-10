@@ -48,7 +48,7 @@ Spec: [`../2026-12-10-paper-check.md`](../2026-12-10-paper-check.md). Stage 1 is
 |---|---|---|---|
 | 35 | [Class ablation command](35-class-ablation-command.md) | none | done |
 | 36 | [Paper check: model-free numbers](36-paper-check-model-free-numbers.md) | none | done |
-| 37 | [Class ablation in the paper check](37-class-ablation-in-the-paper-check.md) | 35, 36 | ready-for-agent |
+| 37 | [Class ablation in the paper check](37-class-ablation-in-the-paper-check.md) | 35, 36 | done |
 | 38 | [Worked example in the paper check](38-worked-example-in-the-paper-check.md) | 36 | ready-for-agent |
 | 39 | [Sealing round trip in the paper check](39-sealing-round-trip-in-the-paper-check.md) | 36 | ready-for-agent |
 | 40 | [Meridian attempt table](40-meridian-attempt-table.md) | 36 | ready-for-agent |
