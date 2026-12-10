@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `evalogy ontology ablate` measures baseline failures lost when element classes are removed, with exact hypergeometric probabilities and Benjamini–Hochberg correction across the run.
 - `reproduce/verify_paper.py` regenerates the paper's model-free numbers offline and prints PASS or DIFF for each expected value in `reproduce/expected.json`.
+- The paper check verifies Fig. 7 and its accompanying prose against all 36 class-ablation tests.
 
 ## [0.4.0] - 2026-12-10
 
