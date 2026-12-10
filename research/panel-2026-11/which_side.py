@@ -7,7 +7,6 @@ import sys
 from pathlib import Path
 
 from inspect_ai.log import read_eval_log
-
 from tessera.orgs import get_blueprint
 
 ANSWER = re.compile(r"ANSWER:\s*(.+)", re.I)

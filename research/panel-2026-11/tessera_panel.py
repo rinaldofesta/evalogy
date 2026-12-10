@@ -14,7 +14,6 @@ import tessera.runner as runner
 
 def panel_eval(**kwargs):
     import inspect_ai
-
     from tessera.evals.task import tessera_probes
     from tessera.report.log_adapter import read_log
 

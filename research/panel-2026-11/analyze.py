@@ -26,9 +26,9 @@ def wilson(passed, n, z=1.959964):
 def newcombe_paired(first, second):
     """95% interval of the difference of two paired proportions (Newcombe 1998, method 10)."""
     n = len(first)
-    a = sum(x and y for x, y in zip(first, second))
-    b = sum(x and not y for x, y in zip(first, second))
-    c = sum(y and not x for x, y in zip(first, second))
+    a = sum(x and y for x, y in zip(first, second, strict=True))
+    b = sum(x and not y for x, y in zip(first, second, strict=True))
+    c = sum(y and not x for x, y in zip(first, second, strict=True))
     d = n - a - b - c
     p1, p2 = (a + b) / n, (a + c) / n
     l1, u1 = wilson(a + b, n)
@@ -48,8 +48,8 @@ def newcombe_paired(first, second):
 
 def mcnemar(first, second):
     """Discordant counts (first only, second only) and the exact two-sided p."""
-    b = sum(x and not y for x, y in zip(first, second))
-    c = sum(y and not x for x, y in zip(first, second))
+    b = sum(x and not y for x, y in zip(first, second, strict=True))
+    c = sum(y and not x for x, y in zip(first, second, strict=True))
     if b + c == 0:
         return b, c, 1.0
     tail = sum(comb(b + c, i) for i in range(min(b, c) + 1)) / 2 ** (b + c)
@@ -91,7 +91,9 @@ def main():
     reference = sys.argv[1]
     arms = load()
     models = sorted({model for model, _ in arms})
-    short = lambda model: model.split("/")[-1]
+
+    def short(model):
+        return model.split("/")[-1]
 
     print("# Results of the November 2026 panel\n")
     print(f"Reference: `{short(reference)}`. Unit: the probe-instance (seed, probe), passed when all three "
