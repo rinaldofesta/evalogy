@@ -71,3 +71,10 @@ Fig. 3 and Sec. IX use the [public attempt table](../research/panel-2026-11/atte
 To regenerate the tables from the original archives, run `uv run --frozen python research/panel-2026-11/build_attempts.py /path/to/runs`. Each row includes the SHA-256 of the archive and the stored det-4 pass flag. Historical scores lack a failure-cause label, so the exporter applies det-4's cause mapping to the stored axes and final-line presence. The committed side is recorded for the original seed-zero baseline analysis. The tables omit all answer text. Readers can reproduce statistics from the grades; replaying grading requires the original logs.
 
 The [void table](../research/panel-2026-11/attempts-void.jsonl) contains the 804 archived attempts of the 13 excluded runs. Two archives are partial (52 and 26 samples). The 239 errored samples without scores have null pass, scorer and cause fields. No void attempt enters the panel statistics.
+## Full mode and manuscript checks
+
+Run `uv run --frozen python reproduce/verify_paper.py --full` to run the fast check followed by pytest, mypy and the locked Ruff from the checkout root. Each tool has its own result and timeout (20, 5 and 2 minutes respectively). The assignment test compares 4,000 matrices drawn with seed 52 against exhaustive search. The fixed two-by-two counterexample runs separately.
+
+Add `--manuscript PATH` to check a local Word document or plain-text export in memory. Each numeric printed form gets a result for each listed location. For example, `manuscript.trend.p_max@Sec. X-B` checks the bound in subsection 10.2. Bare figure references produce SKIP because the values are in images. Figure captions are searchable.
+
+The Word reader includes paragraphs, table cells and Office Math text in document order. For text exports, keep headings, captions and cells on separate lines. Table boundaries in plain text are inferred from the next heading, caption or prose paragraph. The check looks for the printed number anywhere in the named location. Numbers written in words and equations lost in export can therefore produce DIFFs. Use the Word file to check equations.

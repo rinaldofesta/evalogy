@@ -29,7 +29,7 @@ def test_paper_check_passes_every_item_without_writing(tmp_path):
     expected = json.loads(EXPECTED.read_text())
     assert any(item["id"] == "ablation.tests" and item["value"] == 36 for item in expected)
     assert [line.split()[:2] for line in run.stdout.splitlines()] == [
-        ["PASS", item["id"]] for item in expected
+        ["PASS", item["id"]] for item in expected if item.get("mode") != "full"
     ]
     assert status() == before
     assert list(tmp_path.iterdir()) == []

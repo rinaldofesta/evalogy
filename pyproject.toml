@@ -46,7 +46,10 @@ providers = [
 ]
 
 [dependency-groups]
-dev = ["mypy>=1.19.1"]
+dev = [
+    "mypy>=1.19.1",
+    "ruff==0.16.5",
+]
 
 [project.urls]
 Homepage = "https://github.com/rinaldofesta/evalogy"

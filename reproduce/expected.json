@@ -552,5 +552,8 @@
   {"id": "meridian.local.refusal_aware.difference", "value": -0.055, "printed": "-5.5%", "locations": ["Sec. IX"], "kind": "decimal"},
   {"id": "meridian.local.refusal_aware.lower", "value": -0.114, "printed": "-11.4%", "locations": ["Sec. IX"], "kind": "decimal"},
   {"id": "meridian.local.refusal_aware.upper", "value": -0.01, "printed": "-1.0%", "locations": ["Sec. IX"], "kind": "decimal"},
-  {"id": "meridian.local.baseline.unresolved", "value": 0.32, "printed": "32%", "locations": ["Sec. IX"], "kind": "decimal"}
+  {"id": "meridian.local.baseline.unresolved", "value": 0.32, "printed": "32%", "locations": ["Sec. IX"], "kind": "decimal"},
+  {"id": "software.pytest", "value": true, "printed": "true", "locations": ["Sec. X-F"], "kind": "exact", "mode": "full"},
+  {"id": "software.mypy", "value": true, "printed": "true", "locations": ["Sec. X-F"], "kind": "exact", "mode": "full"},
+  {"id": "software.ruff", "value": true, "printed": "true", "locations": ["Sec. X-F"], "kind": "exact", "mode": "full"}
 ]
