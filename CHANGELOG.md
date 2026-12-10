@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `evalogy ontology ablate` measures baseline failures lost when element classes are removed, with exact hypergeometric probabilities and Benjamini–Hochberg correction across the run.
+
 ## [0.4.0] - 2026-12-10
 
 This release is the instrument described in the paper "The Ontology Bound: Measuring What
