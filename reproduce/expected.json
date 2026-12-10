@@ -420,5 +420,8 @@
   {"id": "ablation.governance+actions.ignore_permissions.p_exact", "value": "215/162694299949975559046479189916927977", "printed": "215/162694299949975559046479189916927977", "locations": [], "kind": "exact"},
   {"id": "ablation.governance+actions.ignore_permissions.q_exact", "value": "1290/162694299949975559046479189916927977", "printed": "1290/162694299949975559046479189916927977", "locations": [], "kind": "exact"},
   {"id": "ablation.governance+actions.ignore_permissions.significant", "value": true, "printed": "true", "locations": ["Fig. 7"], "kind": "exact"},
-  {"id": "ablation.governance+actions.ignore_permissions.remaining", "value": 0, "printed": "0", "locations": ["Sec. X-C", "Abstract"], "kind": "exact"}
+  {"id": "ablation.governance+actions.ignore_permissions.remaining", "value": 0, "printed": "0", "locations": ["Sec. X-C", "Abstract"], "kind": "exact"},
+  {"id": "software.pytest", "value": true, "printed": "true", "locations": ["Sec. X-F"], "kind": "exact", "mode": "full"},
+  {"id": "software.mypy", "value": true, "printed": "true", "locations": ["Sec. X-F"], "kind": "exact", "mode": "full"},
+  {"id": "software.ruff", "value": true, "printed": "true", "locations": ["Sec. X-F"], "kind": "exact", "mode": "full"}
 ]

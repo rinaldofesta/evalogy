@@ -38,3 +38,11 @@ For an upper bound, the check applies the same rounding, then advances one unit 
 - **Sec. X-C, dated probes.** Replace “Probes added by dating are retained, so the removals of existence periods are conservative”. Removing the period boundaries also removes the dated variants that depend on them: four undated and four dated retired-property probes, and one undated and one dated resolved conflict.
 
 Not checked by this script: the sentence that every significant cell removes probes governed by a rule the strategy ignores, and the colour scale of Fig. 7.
+
+## Full mode and manuscript checks
+
+Run `uv run --frozen python reproduce/verify_paper.py --full` to run the fast check followed by pytest, mypy and the locked Ruff from the checkout root. Each tool has its own result and timeout (20, 5 and 2 minutes respectively). The assignment test compares 4,000 matrices drawn with seed 52 against exhaustive search. The fixed two-by-two counterexample runs separately.
+
+Add `--manuscript PATH` to check a local Word document or plain-text export in memory. Each numeric printed form gets a result for each listed location. For example, `manuscript.trend.p_max@Sec. X-B` checks the bound in subsection 10.2. Bare figure references produce SKIP because the values are in images. Figure captions are searchable.
+
+The Word reader includes paragraphs, table cells and Office Math text in document order. For text exports, keep headings, captions and cells on separate lines. Table boundaries in plain text are inferred from the next heading, caption or prose paragraph. The check looks for the printed number anywhere in the named location. Numbers written in words and equations lost in export can therefore produce DIFFs. Use the Word file to check equations.

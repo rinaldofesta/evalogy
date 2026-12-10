@@ -11,6 +11,12 @@ from math import comb
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+if __package__:
+    from . import full_mode
+else:
+    sys.dont_write_bytecode = True  # Importing check parts must leave the checkout untouched.
+    import full_mode
+
 FAILURE_SHARE = Fraction(3, 5)
 FALSE_DISCOVERY_RATE = Fraction(1, 20)
 STUDY = Path(__file__).resolve().parents[1] / "ontologies" / "professional-services"
@@ -222,12 +228,15 @@ def compare(item, value):
 
 
 # Each part measures one group of claims in its own empty directory and returns {item id: value}.
-PARTS = [measurements]
+PARTS = [measurements, full_mode.measurements]
 
 
-def measure_all(work):
+def measure_all(work, full=False):
     values = {}
-    for index, part in enumerate(PARTS):
+    parts = [part for part in PARTS if part is not full_mode.measurements]
+    if full:
+        parts.append(full_mode.measurements)
+    for index, part in enumerate(parts):
         directory = work / f"part-{index}"
         directory.mkdir()
         for key, value in part(directory).items():
@@ -241,14 +250,20 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--expected", type=Path, default=Path(__file__).with_name("expected.json"))
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--full", action="store_true", help="also run pytest, mypy and ruff")
+    parser.add_argument("--manuscript", type=Path, help="check printed forms in a .docx or .txt manuscript")
     args = parser.parse_args()
+    if args.manuscript and not args.full:
+        parser.error("--manuscript requires --full")
     try:
         items = json.loads(args.expected.read_text())
         results = []
         with TemporaryDirectory() as work, localcontext() as context:
             context.prec = 70
-            values = measure_all(Path(work))
+            values = measure_all(Path(work), args.full)
             for item in items:
+                if item.get("mode") == "full" and not args.full:
+                    continue
                 key = item["id"]
                 if key in values:
                     expected, got, ok = compare(item, values.pop(key))
@@ -257,13 +272,15 @@ def main():
                 results.append(dict(id=key, expected=expected, got=got, status="PASS" if ok else "DIFF"))
             for key, value in values.items():
                 results.append(dict(id=key, expected="missing expected item", got=str(value), status="DIFF"))
+            if args.manuscript:
+                results.extend(full_mode.manuscript_results(args.manuscript, items))
     except (ValueError, KeyError, OSError, InvalidOperation, subprocess.TimeoutExpired) as exc:
         if args.json:
             print(json.dumps({"ok": False, "error": str(exc)}))
         else:
             print(f"Paper check failed: {exc}", file=sys.stderr)
         return 1
-    passed = all(row["status"] == "PASS" for row in results)
+    passed = all(row["status"] in ("PASS", "SKIP") for row in results)
     if args.json:
         print(json.dumps({"ok": passed, "items": results}))
     else:

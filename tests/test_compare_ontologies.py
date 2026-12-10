@@ -15,12 +15,9 @@ def test_matching_against_every_optimum():
     from evalogy.ontology.alignment import optimal_partners
 
     rng = Random(52)
-    matrices = [[[3, 2], [2, 0]]]
-    for _ in range(120):
-        r, c = rng.randrange(1, 6), rng.randrange(1, 6)
-        matrices.append([[rng.randrange(5) for _ in range(c)] for _ in range(r)])
-    for matrix in matrices:
-        rows, cols = len(matrix), len(matrix[0])
+    for _ in range(4_000):
+        rows, cols = rng.randrange(1, 6), rng.randrange(1, 6)
+        matrix = [[rng.randrange(5) for _ in range(cols)] for _ in range(rows)]
         weights = [[Fraction(x, 4) if x >= 2 else Fraction(0) for x in row] for row in matrix]
         best, partners = -1, []
         for assignment in permutations(range(max(rows, cols)), rows):
@@ -31,6 +28,12 @@ def test_matching_against_every_optimum():
                 for i, j in enumerate(assignment):
                     partners[i].add(j if j < cols and weights[i][j] else None)
         assert optimal_partners(weights) == partners
+
+
+def test_matching_beats_greedy_assignment():
+    from evalogy.ontology.alignment import optimal_partners
+
+    assert optimal_partners([[Fraction(3, 4), Fraction(1, 2)], [Fraction(1, 2), Fraction(0)]]) == [{1}, {0}]
 
 
 @pytest.mark.parametrize("comparison_case", [(None, 0), (None, 2), (71, 0), (71, 2)], indirect=True)
