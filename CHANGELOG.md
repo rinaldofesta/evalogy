@@ -19,6 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The paper check reproduces the Meridian panel from public attempt outcomes, including paired intervals and unresolved-conflict scores.
 - Full paper verification runs the software checks, including 4,000 seeded assignment comparisons, and checks printed numbers at their manuscript locations.
 
+### Changed
+
+- CI runs the paper check offline as a required job; the release workflow runs it in full mode on the tagged commit.
+- ruff is pinned in the locked dev dependencies.
+
 ## [0.4.0] - 2026-12-10
 
 This release is the instrument described in the paper "The Ontology Bound: Measuring What

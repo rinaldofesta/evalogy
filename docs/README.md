@@ -16,7 +16,9 @@ Start with the field guide, then go as deep as the question needs.
 | [`mapping-to-standards.md`](mapping-to-standards.md) | How the ontology format relates to OWL, SHACL and PROV-O, and what those standards do not express. |
 | [`extending-silos.md`](extending-silos.md) | Adding a silo type from your own package through the entry-point group. |
 | [`adr/`](adr/) | The project decisions, one per file. |
-| [`specs/`](specs/) | Feature specs. The first: suites derived from an ontology (ADR-0015). |
+| [`specs/`](specs/) | Feature specs: suites derived from an ontology (ADR-0015), then the paper check. |
+| [`../reproduce/README.md`](../reproduce/README.md) | The paper check: every offline number of the paper recomputed and compared, and the corrections it found. |
+| [`../research/panel-2026-11/`](../research/panel-2026-11/) | The November model panel: ledger, public attempt table, analysis scripts and results. |
 | [`evalogy-lesson.html`](evalogy-lesson.html) | The interactive lesson the app serves at `/learn`. |
 
 The same material, shorter, is inside the CLI: `evalogy guide` lists six topics. Coding agents get the operating contract in [`../AGENTS.md`](../AGENTS.md) and the skills under [`../skills/`](../skills/).
