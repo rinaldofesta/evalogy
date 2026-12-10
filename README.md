@@ -127,18 +127,18 @@ The standard (taxonomy, claims, probes, expected behaviour) is human-owned. The 
 
 ```bash
 uv sync --frozen --all-extras
-uv run pytest                        # the whole suite, key-free, offline; 8 min 15 s on the CI runner (3.12)
+uv run pytest                        # the whole suite, key-free, offline; 8 to 12 min on the CI runner, by Python version
 cd web && npm ci && npm run build    # the SPA, emitted into the package
 ```
 
-CI proves, on every PR: the tests on 3.10/3.12/3.14, the web build under a 1 MB budget, no contract drift, no leaderboard drift, a wheel rebuilt from the sdist without Node that installs into an empty environment and serves the UI. House rules and the release procedure: [`CONTRIBUTING.md`](CONTRIBUTING.md).
+CI proves, on every PR: the tests on 3.10/3.12/3.14, the paper check offline, the web build under a 1 MB budget, no contract drift, no leaderboard drift, a wheel rebuilt from the sdist without Node that installs into an empty environment and serves the UI. House rules and the release procedure: [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Reproducing the paper
 
 ```bash
 git clone https://github.com/rinaldofesta/evalogy && cd evalogy && git checkout v0.5.0
 uv sync --frozen --all-extras
-uv run --frozen python reproduce/verify_paper.py          # every offline number of the paper: PASS or DIFF, ~20 s
+uv run --frozen python reproduce/verify_paper.py          # every offline number of the paper: PASS or DIFF, 26 s on the CI runner
 uv run --frozen python reproduce/verify_paper.py --full   # plus the test suite, mypy and ruff
 ```
 

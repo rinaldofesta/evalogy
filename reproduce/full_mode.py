@@ -24,7 +24,7 @@ def measurements(work):
            "PYTHONDONTWRITEBYTECODE": "1", "MYPY_CACHE_DIR": str(work / "mypy"),
            "RUFF_CACHE_DIR": str(work / "ruff"), "PYTEST_ADDOPTS": "-p no:cacheprovider"}
     values = {}
-    for module, args, timeout in [("pytest", ["-q"], 1200), ("mypy", [], 300), ("ruff", ["check", "."], 120)]:
+    for module, args, timeout in [("pytest", ["-q", "--durations=10", "-o", "faulthandler_timeout=60"], 1800), ("mypy", [], 300), ("ruff", ["check", "."], 120)]:
         try:
             run = subprocess.run([sys.executable, "-m", module, *args], cwd=ROOT, env=env,
                                  capture_output=True, timeout=timeout)

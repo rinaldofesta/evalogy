@@ -109,7 +109,7 @@ resolution_rule, void ⇒ no references).
   (`feat(evals): …`, `fix(report): …`).
 - Before pushing: `.venv/bin/python -m pytest` green, `cd web && npm run build`
   clean if you touched the UI, contract regenerated if you touched response models.
-- CI must be green (`tests`, `web`, `quickstart`, `contract`, `leaderboard`). PRs from forks run the same jobs;
+- CI must be green (`tests`, `paper-check`, `web`, `quickstart`, `contract`, `leaderboard`). PRs from forks run the same jobs;
   all key-free.
 - If your change alters scoring or the protocol, say so loudly in the PR body and
   propose the ADR. Decisions get recorded; surprises do not.
@@ -127,7 +127,7 @@ resolution_rule, void ⇒ no references).
    `src/evalogy/__init__.py`, and update the citation release date.
 2. Move the release notes from Unreleased into a dated `CHANGELOG.md` section.
 3. Tag the release as `vX.Y.Z` and push the tag. The `release` workflow verifies the
-   version and tests, builds the distributions, and creates the GitHub Release.
+   version, runs the paper check in full mode (fast check, tests, mypy, ruff), builds the distributions, and creates the GitHub Release.
 4. After reviewing that release, manually run the `release` workflow **from the `vX.Y.Z`
    tag** (select it as the ref when dispatching — the workflow rebuilds distributions from
    whatever ref is selected, and defaults to the branch, not the tag; `verify` refuses a

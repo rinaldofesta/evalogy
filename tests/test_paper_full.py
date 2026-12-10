@@ -15,7 +15,7 @@ M = "http://schemas.openxmlformats.org/officeDocument/2006/math"
 
 
 def run_check(tmp_path, *args, mypy_exit=0):
-    for name, options in [("pytest", ["-q"]), ("mypy", []), ("ruff", ["check", "."])]:
+    for name, options in [("pytest", ["-q", "--durations=10", "-o", "faulthandler_timeout=60"]), ("mypy", []), ("ruff", ["check", "."])]:
         (tmp_path / f"{name}.py").write_text(
             "import sys\nfrom pathlib import Path\n"
             f"assert Path.cwd() == Path({str(ROOT)!r})\n"

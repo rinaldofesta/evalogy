@@ -40,11 +40,10 @@ jobs:
       # shows *where* it hangs instead of only how long.
       - run: uv run --frozen pytest --durations=10 -o faulthandler_timeout=60
 
-  # Every offline number of the paper, recomputed from the locked environment with the
-  # network namespace empty, no inherited variables (so no provider key) and an empty
-  # Evalogy home that must stay empty.
+  # The paper's offline numbers with no network, no inherited variables and an Evalogy home that must stay empty.
   paper-check:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
