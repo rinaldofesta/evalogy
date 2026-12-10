@@ -19,6 +19,8 @@ def _completed_run(request: Request, ref: str):
         run = request.app.state.runs.get(ref)
     except SpecError as exc:
         raise HTTPException(404, str(exc)) from exc
+    if run.sealed:
+        R.refuse_sealed(run.data.get("counts"))
     report = run.report()
     if run.data["status"] != "completed" or report is None:
         raise HTTPException(409, f"run is not completed: {ref}")

@@ -12,8 +12,11 @@ Start with the field guide, then go as deep as the question needs.
 | [`validation.md`](validation.md), [`validation-preregistration.md`](validation-preregistration.md) | The synthetic-to-real transfer question and the pre-registered study that will answer it. |
 | [`roadmap.md`](roadmap.md) | What shipped, in order, with evidence, and what is next. |
 | [`related-work.md`](related-work.md) | Where Evalogy sits among the MCP benchmarks. |
+| [`ontology-formats.md`](ontology-formats.md) | How to write and validate an ontology, reproduce its digest and record lineage for a field or clause. |
+| [`mapping-to-standards.md`](mapping-to-standards.md) | How the ontology format relates to OWL, SHACL and PROV-O, and what those standards do not express. |
 | [`extending-silos.md`](extending-silos.md) | Adding a silo type from your own package through the entry-point group. |
 | [`adr/`](adr/) | The project decisions, one per file. |
+| [`specs/`](specs/) | Feature specs. The first: suites derived from an ontology (ADR-0015). |
 | [`evalogy-lesson.html`](evalogy-lesson.html) | The interactive lesson the app serves at `/learn`. |
 
 The same material, shorter, is inside the CLI: `evalogy guide` lists six topics. Coding agents get the operating contract in [`../AGENTS.md`](../AGENTS.md) and the skills under [`../skills/`](../skills/).

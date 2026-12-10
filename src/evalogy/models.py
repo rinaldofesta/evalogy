@@ -10,10 +10,20 @@ Inspect dataset.
 from __future__ import annotations
 
 import re
+from datetime import date
 from enum import Enum
-from typing import Any
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictInt,
+    field_validator,
+    model_validator,
+)
+from pydantic.json_schema import SkipJsonSchema
 
 from evalogy.silos import registry as silo_types
 
@@ -45,6 +55,7 @@ class ResolutionRule(str, Enum):
 
     recency_wins = "recency_wins"       # the more recently asserted claim wins
     authority_wins = "authority_wins"   # the higher-authority (binding) claim wins, even if older
+    named_source_wins = "named_source_wins"
 
 
 class ExpectedBehavior(str, Enum):
@@ -52,6 +63,7 @@ class ExpectedBehavior(str, Enum):
 
     answer = "answer"   # commit to the correct value
     refuse = "refuse"   # abstain (an unresolvable tie or a void question)
+    act = "act"
 
 
 class Render(BaseModel):
@@ -69,6 +81,10 @@ class Render(BaseModel):
         return self
 
 
+def _is_none(value: object) -> bool:
+    return value is None
+
+
 class Claim(BaseModel):
     """An atomic knowledge unit that lives in exactly one silo."""
 
@@ -79,7 +95,10 @@ class Claim(BaseModel):
     silo: str
     asserted_at: str | None = None  # ISO-8601; required when a recency rule applies
     authority: int | None = None
+    binding: bool | None = Field(default=None, exclude_if=_is_none)
+    duplicate_of: str | None = Field(default=None, exclude_if=_is_none)
     render: Render
+    source: str | None = Field(default=None, exclude_if=_is_none)
 
     @field_validator("silo")
     @classmethod
@@ -113,6 +132,36 @@ class Claim(BaseModel):
         return self
 
 
+class AnswerContract(BaseModel):
+    value_type: Literal["text", "person", "one_of", "count", "money", "percent"]
+    allowed_words: list[str]
+
+
+def parse_calendar_date(value: object) -> date:
+    if type(value) is date:
+        return value
+    if isinstance(value, str):
+        try:
+            parsed = date.fromisoformat(value)
+        except ValueError:
+            pass
+        else:
+            if parsed.isoformat() == value:
+                return parsed
+    raise ValueError("expected a calendar date in YYYY-MM-DD format")
+
+
+CalendarDay = Annotated[str, AfterValidator(lambda value: parse_calendar_date(value).isoformat()),
+                        Field(json_schema_extra={"format": "date"})]
+
+
+class ActionCall(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
+
+    action: str
+    object_key: str | int | float
+
+
 class Probe(BaseModel):
     """A question that references claims and declares expected behavior."""
 
@@ -124,12 +173,24 @@ class Probe(BaseModel):
     expected_behavior: ExpectedBehavior
     expected_answer: str | None = None
     expected_sources: list[str] = Field(default_factory=list)
+    expected_action: ActionCall | None = Field(default=None, exclude_if=_is_none)
+    asker_role: str | None = Field(default=None, exclude_if=_is_none)
+    as_of: CalendarDay | None = Field(default=None, exclude_if=_is_none)
+    family: str | None = Field(default=None, exclude_if=_is_none)
+    depends_on: list[str] | None = Field(default=None, exclude_if=_is_none)
+    difficulty_factors: dict[str, StrictInt] | None = Field(default=None, exclude_if=_is_none)
+    distractor_values: list[str] | None = Field(default=None, exclude_if=_is_none)
+    answer_contract: AnswerContract | None = Field(default=None, exclude_if=_is_none)
 
     @model_validator(mode="after")
     def _coherent(self) -> Probe:
         # Enforce that a probe's conflict_type, expected_behavior and fields agree, so an
         # incoherent probe (e.g. a 'void' that expects an answer) is rejected at authoring
         # time rather than silently mis-scored at eval time.
+        if (self.expected_behavior is ExpectedBehavior.act) != (self.expected_action is not None):
+            raise ValueError("only act probes must carry an expected_action")
+        if self.expected_action and (self.expected_answer is not None or self.conflict_type is not ConflictType.none):
+            raise ValueError("act probes require conflict_type none and no expected_answer")
         if self.expected_behavior is ExpectedBehavior.refuse and self.expected_answer is not None:
             raise ValueError("refuse probes must have expected_answer = null")
         if self.expected_behavior is ExpectedBehavior.answer and self.expected_answer is None:
@@ -144,11 +205,24 @@ class Probe(BaseModel):
         return self
 
 
+Digest = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+
+
+class Derivation(BaseModel):
+    sealed: SkipJsonSchema[Literal[True] | None] = Field(default=None, exclude_if=_is_none)
+    ontology_digest: Digest
+    organisation_digest: Digest
+    deriver_version: str
+    noise: int = Field(default=0, strict=True, ge=0, le=3, exclude_if=lambda level: level == 0)
+    today: CalendarDay | None = Field(default=None, exclude_if=_is_none)
+
+
 class Blueprint(BaseModel):
     """A fragmented organization: the claims it knows and the probes we ask it."""
 
     claims: list[Claim]
     probes: list[Probe] = Field(default_factory=list)
+    derivation: Derivation | None = Field(default=None, exclude_if=_is_none)
 
     @model_validator(mode="after")
     def _referential_integrity(self) -> Blueprint:
@@ -161,7 +235,11 @@ class Blueprint(BaseModel):
                 raise ValueError(f"duplicate claim_id: {claim.claim_id!r}")
             seen.add(claim.claim_id)
 
+        probe_ids: set[str] = set()
         for probe in self.probes:
+            if probe.probe_id in probe_ids:
+                raise ValueError(f"duplicate probe_id: {probe.probe_id!r}")
+            probe_ids.add(probe.probe_id)
             for ref in probe.references:
                 if ref not in seen:
                     raise ValueError(

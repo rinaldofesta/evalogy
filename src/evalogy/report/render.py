@@ -87,6 +87,8 @@ def render_appendix(probes: list[ProbeReliability], header: RunHeader) -> str:
                      f"provenance{'✓' if e.provenance_ok else '✗'} "
                      f"refusal{'✓' if e.refusal_ok else '✗'}")
             lines.append(f"- epoch {e.epoch} FAIL — {marks}")
+            if e.failure_cause is not None:
+                lines.append(f"  - cause: {e.failure_cause.replace('_', ' ')}")
             lines.append(f'  - answer: "{e.answer}"')
             missing = sorted(set(e.expected_sources) - set(e.consulted))
             consulted = ", ".join(e.consulted) if e.consulted else "(none)"
@@ -102,7 +104,7 @@ def _log_dir(location: str) -> str:
 
 def render_report(header: RunHeader, overall_pass_k: float, overall_mean: float,
                   categories: list[CategoryReliability], axes: AxesSummary,
-                  probes: list[ProbeReliability]) -> str:
+                  probes: list[ProbeReliability], *, protocol: dict | None = None) -> str:
     grader = f" (grader: {header.grader})" if header.grader else ""
     scorer = f" · **Scorer:** {header.scorer_version}" if header.scorer_version else ""
     engine_ver = (f" · **inspect_ai:** {header.inspect_ai_version}"
@@ -115,6 +117,17 @@ def render_report(header: RunHeader, overall_pass_k: float, overall_mean: float,
         f"**Model:** {header.model} · **Engine:** {header.engine}{grader}{scorer}{harness}",
         f"**Run:** {header.created} · **Probes:** {len(probes)} × {header.k} epochs{engine_ver}",
     ]
+    if header.condition is not None:
+        title.append(f"**Condition:** {header.condition}")
+    if protocol and (derivation := protocol.get("derivation")):
+        title.extend([
+            f"**Suite SHA-256:** {protocol['blueprint_sha256']}",
+            f"**Ontology SHA-256:** {derivation['ontology_digest']}",
+            f"**Organisation SHA-256:** {derivation['organisation_digest']}",
+            f"**Deriver version:** {derivation['deriver_version']}",
+        ])
+        if today := derivation.get("today"):
+            title.append(f"**Organisation today:** {today}")
     footer = [
         "---",
         f"Logs: {header.location}",
@@ -132,7 +145,7 @@ def render_report(header: RunHeader, overall_pass_k: float, overall_mean: float,
     return "\n\n".join(sections) + "\n"
 
 
-def render_markdown(report: dict) -> str:
+def render_markdown(report: dict, *, protocol: dict | None = None) -> str:
     """Render a serialized report through the object-based compatibility surface."""
     header_data = dict(report["header"])
     header_data["harness"] = header_data.get("harness") or "single"
@@ -165,6 +178,7 @@ def render_markdown(report: dict) -> str:
                 answer=failure.get("answer", ""),
                 expected_answer="",
                 answer_format_ok=failure.get("answer_format_ok"),
+                failure_cause=failure.get("failure_cause"),
             )
             for failure in item["failures"]
         )
@@ -185,4 +199,5 @@ def render_markdown(report: dict) -> str:
         categories,
         axes,
         probes,
+        protocol=protocol,
     )

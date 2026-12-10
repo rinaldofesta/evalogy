@@ -7,9 +7,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-10
+
+This release is the instrument described in the paper "The Ontology Bound: Measuring What
+Evaluations of Enterprise LLM Agents Can Detect" (ADR-0015).
+
+### Added
+
+- `evalogy ontology validate`: an ontology in three layers (structure, behaviour and
+  governance), with shared record and lineage formats and a content digest.
+- `evalogy ontology generate`: a synthetic organisation from seeded clean instances, with
+  records, documents and messages sources, a conflict plan, existence periods, value history,
+  noise levels and values left absent.
+- `evalogy ontology derive`: an ordinary suite file derived from the ontology, with expected
+  answers, required evidence and per-probe dependency sets. Probe families cover lookups,
+  joins, absent values, resolved and unresolved conflicts, dated probes, retired properties,
+  permissions with a refused variant, functions and actions graded on the call. Each probe
+  records its level as a count of mechanisms. A coverage inventory is written beside the suite.
+- `evalogy ontology baselines`: seven deterministic strategies scored offline on a derived suite.
+- `evalogy ontology reduce`: removes ontology elements, verifies and re-grades every stored
+  attempt, and compares the lost detections with exact or Monte Carlo size-matched controls.
+- `evalogy ontology build` and `evalogy ontology compare`: a bounded agent writes an ontology
+  with lineage from raw data, and the result is compared with the reference by evidence and
+  typed content. `reduce --build` turns a stored build into a restricted verdict.
+- `evalogy ontology commit`, `verify-commitment` and `unseal`: protocol commitments and sealed
+  organisations.
+- Three run conditions for derived suites and a `void` run status.
+- An exact answer contract for derived suites under its own scorer version; every failed
+  attempt records one cause, and no grade changes.
+- A draft reference ontology of a professional services firm in `ontologies/`, and a mapping
+  of the ontology format to OWL, SHACL and PROV-O in `docs/mapping-to-standards.md`.
+- A static type checker in the repository checks, strict on the ontology package.
+
 ### Changed
 
 - The README installs `evalogy` from PyPI, where 0.3.0 was published on 2026-11-21.
+
+### Fixed
+
+- A source name must be a safe, registered identifier before any write.
+- No write or read of a compiled organisation leaves its output directory through a link.
 
 ## [0.3.0] - 2026-11-21
 
@@ -70,5 +107,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Provider keys never appear in process arguments; `.env` is written with mode `0600`
   under a newly created `~/.evalogy` home with mode `0700`.
 
-[Unreleased]: https://github.com/rinaldofesta/evalogy/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/rinaldofesta/evalogy/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/rinaldofesta/evalogy/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/rinaldofesta/evalogy/releases/tag/v0.3.0

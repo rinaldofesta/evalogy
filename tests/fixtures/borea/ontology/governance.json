@@ -1,0 +1,13 @@
+{
+  "documents_source": "handbook",
+  "roles": {"partner": {}, "consultant": {}},
+  "permissions": {
+    "P1": {"role": "partner", "actions": ["close_engagement"]},
+    "P2": {"role": "consultant", "except_properties": ["engagement_day_rate_eur"]}
+  },
+  "precedence_rules": {
+    "R1": {"scope": {"property": "client_payment_terms_days"}, "criterion": ["erp", "crm"], "period": {"start": "2026-01-01"}},
+    "R2": {"scope": {"property": "engagement_day_rate_eur"}, "criterion": "most_recent", "period": {"start": "2026-01-01", "end": "2026-07-01"}},
+    "R3": {"scope": {"property": "engagement_day_rate_eur"}, "criterion": ["erp", "crm"], "period": {"start": "2026-07-01"}}
+  }
+}

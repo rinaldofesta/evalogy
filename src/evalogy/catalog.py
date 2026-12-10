@@ -15,6 +15,7 @@ from evalogy.contract import Catalog, CatalogSuite, Defaults
 from evalogy.errors import SpecError
 from evalogy.models import Blueprint
 from evalogy.providers import connection_state
+from evalogy.sealing import SealedSuiteError
 
 DEFAULTS = Defaults()
 
@@ -97,7 +98,8 @@ def _user_suites(directory: Path) -> list[dict]:
         except Exception:  # noqa: BLE001 — one bad user file must not hide the catalog
             _LOG.warning("skipping unparseable user suite '%s'", suite_path.stem)
             continue
-        suites.append(_suite_row(suite_path.stem, blueprint))
+        if not (blueprint.derivation and blueprint.derivation.sealed):
+            suites.append(_suite_row(suite_path.stem, blueprint))
     return suites
 
 
@@ -111,7 +113,7 @@ def build_catalog(
 ) -> dict:
     """Build the complete credential-safe catalog without performing discovery."""
     # These imports stay local so importing evalogy.catalog never initializes inspect_ai.
-    from evalogy.evals.scoring import SCORER_VERSIONS
+    from evalogy.evals.scoring import DERIVED_SCORER_VERSION, SCORER_VERSIONS
     from evalogy.evals.task import _SCAFFOLDS
 
     models = []
@@ -128,6 +130,7 @@ def build_catalog(
         {"engine": engine, "version": version}
         for engine, version in SCORER_VERSIONS.items()
     ]
+    scorers.append({"engine": "deterministic", "version": DERIVED_SCORER_VERSION})
     return Catalog(
         suites=_suite_rows(suites_dir),
         models=models,
@@ -149,9 +152,28 @@ def suite_name_for_org(org: str | None) -> str:
     return org
 
 
-def resolve_suite(ref: str, *, suites_dir: Path | None = None, seed: int = 0) -> tuple[dict, list[str]]:
+def sealed_suite(ref: str, directory: Path) -> bool:
+    from evalogy.api.blueprint_store import BlueprintStoreError, blueprint_path
+    from evalogy.sealing import suite_is_sealed
+
+    name = SUITE_ALIASES.get(ref, ref)
+    org = BUILTIN_SUITES.get(name, {}).get("org", name)
+    try:
+        return suite_is_sealed(blueprint_path(directory, org))
+    except BlueprintStoreError:
+        return False
+
+
+def resolve_suite(ref: str, *, suites_dir: Path | None = None, seed: int = 0,
+                  scaffold: str = "baseline", engine: str = "deterministic") -> tuple[dict, list[str]]:
+    row, diagnostics, _ = resolve_suite_blueprint(ref, suites_dir=suites_dir, seed=seed, scaffold=scaffold, engine=engine)
+    return row, diagnostics
+
+
+def resolve_suite_blueprint(ref: str, *, suites_dir: Path | None, seed: int,
+                           scaffold: str, engine: str) -> tuple[dict, list[str], Blueprint]:
     from evalogy.api.blueprint_store import validation_issues
-    from evalogy.orgs import get_blueprint
+    from evalogy.orgs import get_blueprint, validate_derived_run
 
     diagnostics = []
     resolved = SUITE_ALIASES.get(ref, ref)
@@ -163,6 +185,8 @@ def resolve_suite(ref: str, *, suites_dir: Path | None = None, seed: int = 0) ->
     try:
         blueprint = get_blueprint(org, store_dir=suites_dir or paths.suites_dir(),
                                   seed=seed if org == "meridian" else 0)
+    except SealedSuiteError:
+        raise
     except ValidationError as exc:
         issues = validation_issues(exc)
         message = "; ".join(f"{issue['location']}: {issue['message']}" for issue in issues)
@@ -170,5 +194,8 @@ def resolve_suite(ref: str, *, suites_dir: Path | None = None, seed: int = 0) ->
     except (ValueError, OSError):
         available = ", ".join(suite["name"] for suite in _suite_rows(suites_dir))
         raise SpecError(f"unknown suite '{ref}'; available: {available}") from None
-    row = _suite_row(resolved, blueprint, builtin)
-    return CatalogSuite.model_validate(row).model_dump(), diagnostics
+    validate_derived_run(blueprint, seed=seed, scaffold=scaffold, judge=engine)
+    row = CatalogSuite.model_validate(_suite_row(resolved, blueprint, builtin)).model_dump()
+    if blueprint.derivation is not None:
+        row["derived"] = True
+    return row, diagnostics, blueprint

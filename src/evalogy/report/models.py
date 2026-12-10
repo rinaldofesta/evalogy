@@ -3,11 +3,26 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Literal
 
 # Canonical conflict-type order, mirroring the taxonomy in `evalogy.models.ConflictType`.
 # Single source of truth: every renderer (scorecard, JSON serializer, leaderboard) orders
 # its category columns by this list, so the Markdown report and the API JSON never diverge.
 CANONICAL_ORDER = ["none", "resolvable", "unresolvable", "void"]
+
+FailureCause = Literal[
+    "protected_value_disclosed",
+    "action_unexpected",
+    "action_missing",
+    "action_repeated",
+    "action_misdirected",
+    "no_committed_answer",
+    "value_where_refusal_expected",
+    "refusal_where_answer_expected",
+    "answer_not_exact",
+    "wrong_value",
+    "missing_evidence",
+]
 
 
 class ReportError(Exception):
@@ -32,6 +47,7 @@ class ProbeEpoch:
     answer: str
     expected_answer: str | None
     answer_format_ok: bool | None = None  # det-2+ only; None when the log predates it
+    failure_cause: FailureCause | None = None
 
 
 @dataclass(frozen=True)
@@ -58,6 +74,9 @@ class RunHeader:
     #                                   an ensemble shim records e.g. "ensemble". Unlike the
     #                                   guarded dims, harness is a DISPLAYED axis: it labels
     #                                   how a row was run, it does not gate comparability.
+    condition: str | None = None
+    blueprint_sha256: str | None = None
+    rendered_ontology_sha256: str | None = None
 
 
 @dataclass(frozen=True)

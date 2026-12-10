@@ -1,6 +1,6 @@
 [project]
 name = "evalogy"
-version = "0.3.0"
+version = "0.4.0"
 description = "Open methodology and generator for enterprise AI-agent reliability evals, built on inspect_ai."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -19,7 +19,8 @@ classifiers = [
 # dependency; only the long tail of provider SDKs lives behind the `providers` extra.
 dependencies = [
     "inspect-ai>=0.3.232,<0.4",
-    "pydantic>=2.7",
+    # Suite serialization needs Field(exclude_if=...), and naming defaults use validated data.
+    "pydantic>=2.12",
     "mcp>=1.27,<2",
     "psutil>=5.9",
     "typer>=0.12",
@@ -43,6 +44,9 @@ providers = [
     "groq",
     "mistralai",
 ]
+
+[dependency-groups]
+dev = ["mypy>=1.19.1"]
 
 [project.urls]
 Homepage = "https://github.com/rinaldofesta/evalogy"
@@ -91,6 +95,15 @@ packages = ["src/evalogy"]
 pythonpath = ["src", "."]
 testpaths = ["tests"]
 addopts = "-q"
+
+[tool.mypy]
+files = ["src/evalogy/ontology"]
+python_version = "3.10"
+strict = true
+plugins = ["pydantic.mypy"]
+
+[tool.pydantic-mypy]
+init_typed = true
 
 [tool.ruff]
 line-length = 100

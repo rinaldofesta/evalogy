@@ -79,7 +79,7 @@ export function LiveRunPanel({ jobId, questions, repeats, model, suite, onTermin
         </>
       )}
 
-      {(status === "failed" || status === "interrupted") && (watch.error || run?.error) && (
+      {(status === "failed" || status === "interrupted" || status === "void") && (watch.error || run?.error) && (
         <Alert variant="destructive">
           <AlertDescription className="break-words font-mono text-xs">{watch.error ?? run?.error}</AlertDescription>
         </Alert>

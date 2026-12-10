@@ -9,6 +9,7 @@ const STYLE: Record<RunLifecycle, string> = {
   running: "border-primary/55 text-primary",
   completed: "border-border text-muted-foreground",
   failed: "border-destructive/55 text-destructive",
+  void: "border-destructive/55 text-destructive",
   interrupted: "border-verdict-inconsistent/55 text-verdict-inconsistent",
 };
 

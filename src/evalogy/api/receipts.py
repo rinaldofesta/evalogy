@@ -8,12 +8,20 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from evalogy import __version__
+from evalogy.contract import ConditionProtocol, SuiteIdentity
+from evalogy.models import Blueprint
+from evalogy.ontology.formats import canonical_bytes
+
+
+def suite_identity(blueprint: Blueprint) -> SuiteIdentity:
+    data = canonical_bytes(blueprint.model_dump(mode="json", by_alias=True))
+    return SuiteIdentity(blueprint_sha256=hashlib.sha256(data).hexdigest(), derivation=blueprint.derivation)
 
 
 def canonical_sha256(value: Any) -> str:
@@ -40,9 +48,8 @@ def _duration_seconds(started: str | None, completed: str | None) -> float | Non
         return None
 
 
-def _usage(log) -> dict[str, int | float | None]:
-    usages = getattr(getattr(log, "stats", None), "model_usage", None) or {}
-    values = list(usages.values())
+def usage_totals(usages: Iterable[object]) -> dict[str, int | float | None]:
+    values = list(usages)
     return {
         "input_tokens": sum(int(getattr(item, "input_tokens", 0) or 0) for item in values),
         "output_tokens": sum(int(getattr(item, "output_tokens", 0) or 0) for item in values),
@@ -62,8 +69,8 @@ def receipt_from_log(log, report: Mapping[str, Any], *, requested_model: str | N
     header = report["header"]
     spec = log.eval
     stats = getattr(log, "stats", None)
-    usage = _usage(log)
     model_usage = getattr(stats, "model_usage", None) or {}
+    usage = usage_totals(model_usage.values())
     effective_models = sorted(str(model) for model in model_usage)
     revision = getattr(spec, "revision", None)
 
@@ -78,7 +85,13 @@ def receipt_from_log(log, report: Mapping[str, Any], *, requested_model: str | N
         "epochs": header.get("k"),
         "scorer_version": header.get("scorer_version"),
     }
+    if "evalogy_suite" in (spec.metadata or {}):
+        identity = SuiteIdentity.model_validate(spec.metadata["evalogy_suite"])
+        protocol.update(identity.model_dump())
+    protocol.update(ConditionProtocol.model_validate((spec.metadata or {}).get("evalogy_condition", {})).model_dump())
+    args = spec.task_args or {}
     runtime = {
+        **{f"declared_{key}": args[key] for key in ("quantisation", "server", "context_window") if args.get(key) is not None},
         "requested_model": requested_model or header.get("model"),
         "reported_model": header.get("model"),
         "effective_models": effective_models,
@@ -105,6 +118,8 @@ def receipt_from_log(log, report: Mapping[str, Any], *, requested_model: str | N
         },
         "usage": usage,
     }
+    if (spec.metadata or {}).get("evalogy_sealed") is True:
+        receipt["sealed"] = True
     return receipt
 
 

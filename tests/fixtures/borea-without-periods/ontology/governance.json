@@ -1,0 +1,7 @@
+{
+  "documents_source": "handbook",
+  "precedence_rules": {
+    "R1": {"scope": {"property": "client_payment_terms_days"}, "criterion": ["erp", "crm"]},
+    "R2": {"scope": {"property": "engagement_day_rate_eur"}, "criterion": "most_recent"}
+  }
+}

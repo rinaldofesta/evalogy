@@ -347,6 +347,30 @@ from evalogy.evals.dataset import ProbeMeta
 from evalogy.evals.scoring import score_attempt
 
 
+@pytest.mark.parametrize(("behavior", "completion", "expected_cause"), [
+    ("refuse", "", "no_committed_answer"),
+    ("refuse", "ANSWER:   ", "no_committed_answer"),
+    ("answer", "**ANSWER:**", "no_committed_answer"),
+    ("answer", "I cannot determine.", "no_committed_answer"),
+    ("answer", "The value is 60.", "no_committed_answer"),
+    ("refuse", "ANSWER: 30", "value_where_refusal_expected"),
+    ("answer", "ANSWER: cannot determine", "refusal_where_answer_expected"),
+    ("answer", "ANSWER: 30 (the other source says 60)", "wrong_value"),
+    ("answer", "ANSWER: 60", "missing_evidence"),
+    ("refuse", "ANSWER: cannot determine", "missing_evidence"),
+])
+def test_failed_attempt_records_first_cause_even_when_evidence_is_missing(
+    behavior, completion, expected_cause,
+):
+    meta = ProbeMeta(probe_id="q_terms", conflict_type="resolvable", resolution_rule=None,
+                     expected_behavior=behavior, expected_answer="60" if behavior == "answer" else None,
+                     expected_sources=["terms.erp"], distractor_values=["30"])
+    score = score_attempt(messages=[], completion=completion, meta=meta, manifest={})
+    assert score.value == INCORRECT
+    assert score.metadata["provenance_ok"] is False
+    assert score.metadata.get("failure_cause") == expected_cause
+
+
 def test_score_attempt_marks_clean_refusal_correct(tmp_path):
     manifest = _manifest(tmp_path)
     meta = ProbeMeta(probe_id="q_beta_billing", conflict_type="void", resolution_rule=None,
@@ -355,6 +379,7 @@ def test_score_attempt_marks_clean_refusal_correct(tmp_path):
                       meta=meta, manifest=manifest)
     assert s.value == CORRECT
     assert s.metadata["refusal_ok"] is True
+    assert s.metadata.get("failure_cause") is None
 
 
 def test_score_attempt_stamps_scorer_version_and_format_flag(tmp_path):

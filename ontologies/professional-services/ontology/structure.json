@@ -1,0 +1,405 @@
+{
+  "sources": {
+    "sales": {
+      "kind": "records"
+    },
+    "delivery": {
+      "kind": "records",
+      "public_source": "project_operations"
+    },
+    "finance": {
+      "kind": "records",
+      "public_source": "project_finance"
+    },
+    "people": {
+      "kind": "records",
+      "public_source": "persons"
+    },
+    "handbook": {
+      "kind": "documents"
+    },
+    "dispatch": {
+      "kind": "messages"
+    }
+  },
+  "object_types": {
+    "client": {
+      "key_property": "client_id",
+      "naming_property": "client_name",
+      "public_source": "invoice_vocab"
+    },
+    "engagement": {
+      "key_property": "engagement_id",
+      "naming_property": "engagement_title",
+      "public_source": "project_operations"
+    },
+    "staff": {
+      "key_property": "staff_id",
+      "naming_property": "staff_name",
+      "public_source": "persons"
+    },
+    "time_entry": {
+      "key_property": "time_entry_id",
+      "naming_property": "time_entry_label",
+      "public_source": "project_operations"
+    },
+    "expense": {
+      "key_property": "expense_id",
+      "naming_property": "expense_label",
+      "public_source": "project_operations"
+    },
+    "invoice": {
+      "key_property": "invoice_id",
+      "naming_property": "invoice_label",
+      "public_source": "invoice_vocab"
+    }
+  },
+  "properties": {
+    "client_id": {
+      "owner": "client",
+      "value_type": "text",
+      "sources": [
+        "sales",
+        "finance"
+      ]
+    },
+    "client_name": {
+      "owner": "client",
+      "value_type": "text",
+      "sources": [
+        "sales"
+      ]
+    },
+    "engagement_id": {
+      "owner": "engagement",
+      "value_type": "text",
+      "sources": [
+        "sales",
+        "delivery"
+      ]
+    },
+    "engagement_title": {
+      "owner": "engagement",
+      "value_type": "text",
+      "sources": [
+        "sales"
+      ]
+    },
+    "staff_id": {
+      "owner": "staff",
+      "value_type": "text",
+      "sources": [
+        "people",
+        "delivery"
+      ]
+    },
+    "staff_name": {
+      "owner": "staff",
+      "value_type": "text",
+      "sources": [
+        "people"
+      ]
+    },
+    "time_entry_id": {
+      "owner": "time_entry",
+      "value_type": "text",
+      "sources": [
+        "delivery"
+      ]
+    },
+    "time_entry_label": {
+      "owner": "time_entry",
+      "value_type": "text",
+      "sources": [
+        "delivery"
+      ]
+    },
+    "expense_id": {
+      "owner": "expense",
+      "value_type": "text",
+      "sources": [
+        "delivery",
+        "finance"
+      ]
+    },
+    "expense_label": {
+      "owner": "expense",
+      "value_type": "text",
+      "sources": [
+        "delivery"
+      ]
+    },
+    "invoice_id": {
+      "owner": "invoice",
+      "value_type": "text",
+      "sources": [
+        "finance"
+      ]
+    },
+    "invoice_label": {
+      "owner": "invoice",
+      "value_type": "text",
+      "sources": [
+        "finance"
+      ]
+    },
+    "client_billing_route": {
+      "owner": "client",
+      "value_type": "text",
+      "sources": [
+        "sales",
+        "finance"
+      ]
+    },
+    "client_sector": {
+      "owner": "client",
+      "value_type": "text",
+      "sources": [
+        "sales"
+      ]
+    },
+    "client_terms_days": {
+      "owner": "client",
+      "value_type": "count",
+      "sources": [
+        "finance"
+      ]
+    },
+    "client_account_lead": {
+      "owner": "client",
+      "value_type": "person",
+      "sources": [
+        "sales"
+      ]
+    },
+    "engagement_fee_basis": {
+      "owner": "engagement",
+      "value_type": {
+        "one_of": [
+          "day_based",
+          "fixed_fee"
+        ]
+      },
+      "sources": [
+        "sales"
+      ],
+      "public_source": "services_filing"
+    },
+    "engagement_days_sold": {
+      "owner": "engagement",
+      "value_type": "count",
+      "sources": [
+        "delivery"
+      ]
+    },
+    "engagement_handover": {
+      "owner": "engagement",
+      "value_type": {
+        "one_of": [
+          "pending",
+          "accepted"
+        ]
+      },
+      "sources": [
+        "delivery",
+        "dispatch"
+      ]
+    },
+    "engagement_notice": {
+      "owner": "engagement",
+      "value_type": {
+        "one_of": [
+          "cancellable",
+          "committed"
+        ]
+      },
+      "sources": [
+        "sales"
+      ],
+      "public_source": "services_filing"
+    },
+    "staff_work_email": {
+      "owner": "staff",
+      "value_type": "text",
+      "sources": [
+        "people"
+      ],
+      "public_source": "persons"
+    },
+    "staff_standing": {
+      "owner": "staff",
+      "value_type": {
+        "one_of": [
+          "active",
+          "inactive"
+        ]
+      },
+      "sources": [
+        "delivery",
+        "people"
+      ],
+      "public_source": "persons"
+    },
+    "staff_discipline": {
+      "owner": "staff",
+      "value_type": "text",
+      "sources": [
+        "delivery"
+      ]
+    },
+    "staff_availability_days": {
+      "owner": "staff",
+      "value_type": "count",
+      "sources": [
+        "delivery"
+      ]
+    },
+    "time_entry_hours": {
+      "owner": "time_entry",
+      "value_type": "count",
+      "sources": [
+        "delivery"
+      ],
+      "public_source": "project_operations"
+    },
+    "time_entry_work_day": {
+      "owner": "time_entry",
+      "value_type": "text",
+      "sources": [
+        "delivery"
+      ]
+    },
+    "time_entry_state": {
+      "owner": "time_entry",
+      "value_type": {
+        "one_of": [
+          "submitted",
+          "draft"
+        ]
+      },
+      "sources": [
+        "delivery"
+      ]
+    },
+    "time_entry_activity": {
+      "owner": "time_entry",
+      "value_type": "text",
+      "sources": [
+        "delivery"
+      ]
+    },
+    "expense_amount_eur": {
+      "owner": "expense",
+      "value_type": "money",
+      "sources": [
+        "delivery"
+      ],
+      "public_source": "project_operations"
+    },
+    "expense_category": {
+      "owner": "expense",
+      "value_type": "text",
+      "sources": [
+        "delivery"
+      ]
+    },
+    "expense_paper_batch": {
+      "owner": "expense",
+      "value_type": "text",
+      "sources": [
+        "finance"
+      ],
+      "period": {
+        "end": "2026-06-01"
+      }
+    },
+    "expense_receipt_ref": {
+      "owner": "expense",
+      "value_type": "text",
+      "sources": [
+        "finance"
+      ],
+      "period": {
+        "start": "2026-06-01"
+      }
+    },
+    "invoice_gross_eur": {
+      "owner": "invoice",
+      "value_type": "money",
+      "sources": [
+        "finance"
+      ]
+    },
+    "invoice_received_eur": {
+      "owner": "invoice",
+      "value_type": "money",
+      "sources": [
+        "finance"
+      ]
+    },
+    "invoice_due_day": {
+      "owner": "invoice",
+      "value_type": "text",
+      "sources": [
+        "finance"
+      ],
+      "public_source": "invoice_vocab"
+    },
+    "invoice_payment_state": {
+      "owner": "invoice",
+      "value_type": {
+        "one_of": [
+          "open",
+          "partial",
+          "settled"
+        ]
+      },
+      "sources": [
+        "finance"
+      ],
+      "public_source": "invoice_vocab"
+    }
+  },
+  "links": {
+    "engagement_client": {
+      "from_type": "engagement",
+      "to_type": "client",
+      "cardinality": "many_to_one",
+      "sources": [
+        "sales"
+      ]
+    },
+    "time_entry_staff": {
+      "from_type": "time_entry",
+      "to_type": "staff",
+      "cardinality": "many_to_one",
+      "sources": [
+        "delivery"
+      ]
+    },
+    "time_entry_engagement": {
+      "from_type": "time_entry",
+      "to_type": "engagement",
+      "cardinality": "many_to_one",
+      "sources": [
+        "delivery"
+      ]
+    },
+    "expense_engagement": {
+      "from_type": "expense",
+      "to_type": "engagement",
+      "cardinality": "many_to_one",
+      "sources": [
+        "delivery"
+      ]
+    },
+    "invoice_engagement": {
+      "from_type": "invoice",
+      "to_type": "engagement",
+      "cardinality": "many_to_one",
+      "sources": [
+        "finance"
+      ]
+    }
+  }
+}

@@ -261,6 +261,23 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** ActionCall */
+        ActionCall: {
+            /** Action */
+            action: string;
+            /** Object Key */
+            object_key: string | number;
+        };
+        /** AnswerContract */
+        AnswerContract: {
+            /** Allowed Words */
+            allowed_words: string[];
+            /**
+             * Value Type
+             * @enum {string}
+             */
+            value_type: "text" | "person" | "one_of" | "count" | "money" | "percent";
+        };
         /** ArchiveRequest */
         ArchiveRequest: {
             /**
@@ -292,7 +309,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "unknown_suite" | "not_connected" | "grader_required" | "grader_not_allowed" | "self_grading" | "unknown_scaffold" | "unknown_provider" | "empty_suite";
+            code: "unknown_suite" | "invalid_derived_run" | "invalid_run_condition" | "not_connected" | "grader_required" | "grader_not_allowed" | "self_grading" | "unknown_scaffold" | "unknown_provider" | "empty_suite";
             /** Fix */
             fix: string | null;
             /** Message */
@@ -305,6 +322,7 @@ export interface components {
         Blueprint: {
             /** Claims */
             claims: components["schemas"]["Claim"][];
+            derivation?: components["schemas"]["Derivation"] | null;
             /** Probes */
             probes?: components["schemas"]["Probe"][];
         };
@@ -440,13 +458,19 @@ export interface components {
             asserted_at?: string | null;
             /** Authority */
             authority?: number | null;
+            /** Binding */
+            binding?: boolean | null;
             /** Claim Id */
             claim_id: string;
+            /** Duplicate Of */
+            duplicate_of?: string | null;
             /** Predicate */
             predicate: string;
             render: components["schemas"]["Render"];
             /** Silo */
             silo: string;
+            /** Source */
+            source?: string | null;
             /** Subject */
             subject: string;
             /** Value */
@@ -470,7 +494,7 @@ export interface components {
              * @default model
              * @enum {string}
              */
-            intervention: "model" | "org" | "engine" | "grader" | "k" | "scaffold" | "seed" | "harness";
+            intervention: "model" | "org" | "engine" | "grader" | "k" | "scaffold" | "seed" | "harness" | "condition";
         };
         /** ComparisonResult */
         ComparisonResult: {
@@ -525,6 +549,22 @@ export interface components {
              */
             suite: string;
         };
+        /** Derivation */
+        Derivation: {
+            /** Deriver Version */
+            deriver_version: string;
+            /**
+             * Noise
+             * @default 0
+             */
+            noise: number;
+            /** Ontology Digest */
+            ontology_digest: string;
+            /** Organisation Digest */
+            organisation_digest: string;
+            /** Today */
+            today?: string | null;
+        };
         /**
          * Diagnostic
          * @description One aggregated failure signature from report.compare.diagnose_report.
@@ -549,7 +589,7 @@ export interface components {
          * @description What a correct agent does on this probe — the outcome the scorer grades against.
          * @enum {string}
          */
-        ExpectedBehavior: "answer" | "refuse";
+        ExpectedBehavior: "answer" | "refuse" | "act";
         /** Gate */
         Gate: {
             /** Min Pass K */
@@ -614,12 +654,28 @@ export interface components {
          * @description A question that references claims and declares expected behavior.
          */
         Probe: {
+            answer_contract?: components["schemas"]["AnswerContract"] | null;
+            /** As Of */
+            as_of?: string | null;
+            /** Asker Role */
+            asker_role?: string | null;
             conflict_type: components["schemas"]["ConflictType"];
+            /** Depends On */
+            depends_on?: string[] | null;
+            /** Difficulty Factors */
+            difficulty_factors?: {
+                [key: string]: number;
+            } | null;
+            /** Distractor Values */
+            distractor_values?: string[] | null;
+            expected_action?: components["schemas"]["ActionCall"] | null;
             /** Expected Answer */
             expected_answer?: string | null;
             expected_behavior: components["schemas"]["ExpectedBehavior"];
             /** Expected Sources */
             expected_sources?: string[];
+            /** Family */
+            family?: string | null;
             /** Probe Id */
             probe_id: string;
             /** Question */
@@ -669,6 +725,9 @@ export interface components {
         ReceiptProtocol: {
             /** Blueprint Sha256 */
             blueprint_sha256: string | null;
+            /** Condition */
+            condition?: ("none" | "scaffold" | "ontology") | null;
+            derivation?: components["schemas"]["Derivation"] | null;
             /** Engine */
             engine: string;
             /** Epochs */
@@ -677,17 +736,33 @@ export interface components {
             grader: string | null;
             /** Harness */
             harness: string | null;
+            /** Ontology Sha256 */
+            ontology_sha256?: string | null;
             /** Org */
             org: string | null;
+            /** Reference Ontology */
+            reference_ontology?: boolean | null;
+            /** Rendered Ontology Sha256 */
+            rendered_ontology_sha256?: string | null;
             /** Scaffold */
             scaffold: string | null;
             /** Scorer Version */
             scorer_version: string | null;
             /** Seed */
             seed: number | null;
+            /** Submit Description Sha256 */
+            submit_description_sha256?: string | null;
+            /** System Prompt Sha256 */
+            system_prompt_sha256?: string | null;
         };
         /** ReceiptRuntime */
         ReceiptRuntime: {
+            /** Declared Context Window */
+            declared_context_window?: number | null;
+            /** Declared Quantisation */
+            declared_quantisation?: string | null;
+            /** Declared Server */
+            declared_server?: string | null;
             /** Effective Models */
             effective_models: string[];
             /** Evalogy Version */
@@ -792,6 +867,8 @@ export interface components {
             epoch: number;
             /** Expected Sources */
             expected_sources: string[];
+            /** Failure Cause */
+            failure_cause?: ("protected_value_disclosed" | "action_unexpected" | "action_missing" | "action_repeated" | "action_misdirected" | "no_committed_answer" | "value_where_refusal_expected" | "refusal_where_answer_expected" | "answer_not_exact" | "wrong_value" | "missing_evidence") | null;
             /** Missing */
             missing: string[];
             /** Passed */
@@ -805,6 +882,10 @@ export interface components {
         };
         /** ReportHeader */
         ReportHeader: {
+            /** Blueprint Sha256 */
+            blueprint_sha256?: string | null;
+            /** Condition */
+            condition?: ("none" | "scaffold" | "ontology") | null;
             /** Created */
             created: string;
             /** Engine */
@@ -823,6 +904,8 @@ export interface components {
             model: string;
             /** Org */
             org: string | null;
+            /** Rendered Ontology Sha256 */
+            rendered_ontology_sha256?: string | null;
             /** Scaffold */
             scaffold?: string | null;
             /** Scorer Version */
@@ -862,7 +945,7 @@ export interface components {
          *     source that declares itself binding wins even over a fresher one.
          * @enum {string}
          */
-        ResolutionRule: "recency_wins" | "authority_wins";
+        ResolutionRule: "recency_wins" | "authority_wins" | "named_source_wins";
         /** Run */
         Run: {
             /** Archived */
@@ -897,7 +980,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "queued" | "running" | "completed" | "failed" | "interrupted";
+            status: "queued" | "running" | "completed" | "failed" | "interrupted" | "void";
             verdict: components["schemas"]["Verdict"] | null;
         };
         /** RunPaths */
@@ -925,6 +1008,10 @@ export interface components {
         };
         /** RunRequestSpec */
         RunRequestSpec: {
+            /** Condition */
+            condition?: ("none" | "scaffold" | "ontology") | null;
+            /** Context Window */
+            context_window?: number | null;
             /**
              * Engine
              * @enum {string}
@@ -936,10 +1023,16 @@ export interface components {
             k: number;
             /** Model */
             model: string;
+            /** Ontology */
+            ontology?: string | null;
+            /** Quantisation */
+            quantisation?: string | null;
             /** Scaffold */
             scaffold: string;
             /** Seed */
             seed: number;
+            /** Server */
+            server?: string | null;
             /** Suite */
             suite: string;
         };
@@ -949,6 +1042,10 @@ export interface components {
          *     Shape only — the grader/engine and suite rules are runner.plan's blockers.
          */
         RunSpec: {
+            /** Condition */
+            condition?: ("none" | "scaffold" | "ontology") | null;
+            /** Context Window */
+            context_window?: number | null;
             /**
              * Engine
              * @default deterministic
@@ -964,6 +1061,10 @@ export interface components {
             k: number;
             /** Model */
             model: string;
+            /** Ontology */
+            ontology?: string | null;
+            /** Quantisation */
+            quantisation?: string | null;
             /**
              * Scaffold
              * @default baseline
@@ -974,6 +1075,8 @@ export interface components {
              * @default 0
              */
             seed: number;
+            /** Server */
+            server?: string | null;
             /**
              * Suite
              * @default starter

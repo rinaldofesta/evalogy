@@ -369,6 +369,39 @@ def test_scorecard_single_render_is_byte_identical_to_golden():
     assert "Harness" not in golden          # no annotation when the run is a lone model
 
 
+def test_failure_cause_survives_report_round_trip():
+    from inspect_ai.log import EvalSample
+
+    from evalogy.contract import Report
+    from evalogy.evals.dataset import ProbeMeta
+    from evalogy.evals.scoring import score_attempt
+    from evalogy.report.render import render_markdown
+    from evalogy.report.serialize import report_to_dict
+
+    meta = ProbeMeta(probe_id="q_terms", conflict_type="none", resolution_rule=None,
+                     expected_behavior="answer", expected_answer="60", expected_sources=[])
+    score = score_attempt(messages=[], completion="ANSWER: 30", meta=meta, manifest={})
+    sample = EvalSample(id=meta.probe_id, epoch=1, input="Payment terms?", target="60",
+                        metadata=meta.model_dump(), scores={"deterministic_reliability_scorer": score})
+    report = report_to_dict(_eval_log([sample], judge="deterministic", epochs=1, grader=None))
+    assert report["probes"][0]["failures"][0]["failure_cause"] == "wrong_value"
+    stored = Report.model_validate(report).model_dump_json()
+    restored = Report.model_validate_json(stored).model_dump()
+    appendix = render_markdown(restored).split("## Diagnostic appendix")[1]
+    assert "wrong value" in appendix
+
+
+def test_stored_report_without_causes_renders_as_before():
+    from pathlib import Path
+
+    from evalogy.contract import Report
+    from evalogy.report.render import render_markdown
+
+    example = Path(__file__).resolve().parents[1] / "src/evalogy/data/examples/first-contact"
+    report = Report.model_validate_json((example / "report.json").read_bytes())
+    assert render_markdown(report.model_dump()) == (example / "report.md").read_text()
+
+
 def test_scorecard_discloses_harness_when_not_single():
     # An ensemble scorecard must say so — the same disclosure rule as the leaderboard.
     from evalogy.report.render import render_markdown

@@ -22,6 +22,15 @@ beforeEach(() => {
 });
 
 describe("Report", () => {
+  it("shows the void run diagnostic without a verdict or report details", async () => {
+    vi.mocked(api.getRun).mockResolvedValue(runFixture({ status: "void", error: "Void run: output truncated", report: null, verdict: null }));
+    view();
+    expect(await screen.findByText("Void run: output truncated")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Run again" })).toBeInTheDocument();
+    expect(screen.queryByText("Details")).not.toBeInTheDocument();
+    expect(screen.queryByText("Not reliable.")).not.toBeInTheDocument();
+  });
+
   it("renders the server sentence, mosaic and three-word gap legend", async () => {
     view();
     expect(await screen.findByRole("heading", { name: "Not reliable." })).toBeInTheDocument();

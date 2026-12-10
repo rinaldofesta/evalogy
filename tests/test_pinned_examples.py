@@ -137,3 +137,20 @@ def test_bundled_example_folders_are_reproducible():
     for example_dir in sorted(path for path in EXAMPLES.iterdir() if path.is_dir()):
         for name, expected in module.derive_example(example_dir).items():
             assert (example_dir / name).read_bytes() == expected
+
+
+@pytest.mark.parametrize(("name", "digest"), [
+    ("toy", "1886c4590e2e2583d7c05950ec3bd6599d9a938fd7e188d69b09f80ea685b524"),
+    ("meridian", "cca6ee4a6cd67f3e4bc6639ac43b00db44703253631bfa3c80dc460c02a04e16"),
+    ("examples/suites/starter.json", "1886c4590e2e2583d7c05950ec3bd6599d9a938fd7e188d69b09f80ea685b524"),
+    ("examples/suites/meridian.json", "cca6ee4a6cd67f3e4bc6639ac43b00db44703253631bfa3c80dc460c02a04e16"),
+    ("examples/suites/my-company.json", "db29a4f84d80a3c46f3b588de16ee71a91beec9e9f5fadd650be3ca300123acc"),
+    ("src/evalogy/data/templates/suite.json", "db29a4f84d80a3c46f3b588de16ee71a91beec9e9f5fadd650be3ca300123acc"),
+])
+def test_existing_suite_dump_bytes(name, digest):
+    from evalogy.models import Blueprint
+    from evalogy.orgs import get_blueprint
+
+    blueprint = (Blueprint.model_validate_json((ROOT / name).read_bytes()) if name.endswith(".json")
+                 else get_blueprint(name))
+    assert hashlib.sha256(blueprint.model_dump_json(by_alias=True).encode()).hexdigest() == digest

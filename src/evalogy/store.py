@@ -31,12 +31,14 @@ from pathlib import Path
 
 import psutil
 
-from evalogy.api.receipts import receipt_from_log
+from evalogy.api.receipts import file_sha256, receipt_from_log
 from evalogy.api.scrub import scrub_error
 from evalogy.catalog import suite_name_for_org
+from evalogy.contract import RunRequestSpec
 from evalogy.errors import EvalogyError, SpecError
 from evalogy.report.render import render_markdown
 from evalogy.report.serialize import report_to_dict
+from evalogy.sealing import SealedSuiteError, private_write, sealed_identity, sealed_log
 
 try:
     from importlib.resources.abc import Traversable
@@ -123,15 +125,25 @@ class RunRecord:
     dir: Traversable | Path
     data: dict
 
+    @property
+    def sealed(self) -> bool:
+        return self.data.get("sealed") is True
+
     def report(self) -> dict | None:
+        if self.sealed:
+            return None
         path = self.dir.joinpath("report.json")
         return _read_json(path) if path.is_file() else None
 
     def receipt(self) -> dict | None:
+        if self.sealed:
+            return None
         path = self.dir.joinpath("receipt.json")
         return _read_json(path) if path.is_file() else None
 
     def markdown(self) -> str | None:
+        if self.sealed:
+            return None
         path = self.dir.joinpath("report.md")
         return path.read_text(encoding="utf-8") if path.is_file() else None
 
@@ -183,6 +195,8 @@ class RunStore:
             data = _read_json(directory.joinpath("run.json"))
         except (OSError, ValueError) as exc:
             raise _CorruptRun(str(exc)) from exc
+        if data.get("sealed") and type(data.get("schema_version")) is not int:
+            raise _CorruptRun("sealed run has invalid schema version")
         _check_schema(data)
         if "id" not in data:
             raise _CorruptRun("run.json has no id")
@@ -198,7 +212,25 @@ class RunStore:
         _write_atomic(directory / "run.json", _json_bytes(data))
 
     @staticmethod
-    def _record(directory: Traversable | Path, data: dict) -> RunRecord:
+    def _sealed(directory: Traversable | Path, data: dict) -> bool:
+        if "sealed" in data:
+            return data["sealed"] is True
+        receipt = directory.joinpath("receipt.json")
+        if receipt.is_file():
+            try:
+                saved = _read_json(receipt)
+                return saved.get("sealed") is True or sealed_identity(saved.get("protocol"))
+            except (OSError, ValueError):
+                pass
+        return False
+
+    @classmethod
+    def _record(cls, directory: Traversable | Path, data: dict) -> RunRecord:
+        if cls._sealed(directory, data):
+            counts = data.get("counts", {})
+            data = {**{key: data[key] for key in ("id", "status", "source", "archived")}, "sealed": True,
+                    "counts": {key: counts[key] for key in ("probes", "passed_probes", "attempts", "passed_attempts")
+                               if isinstance(counts, dict) and type(counts.get(key)) is int and counts[key] >= 0}}
         return RunRecord(id=str(data["id"]), dir=directory, data=data)
 
     # ----- transactions -----
@@ -228,6 +260,7 @@ class RunStore:
             raise SpecError(f"unknown run: {ref}")
         with self._locked(directory):
             data = self._read_state_or_spec_error(directory, ref)
+            data["sealed"] = self._sealed(directory, data)
             if mutate(data, directory):
                 self._write_state(directory, data)
         return self._record(directory, data)
@@ -253,39 +286,41 @@ class RunStore:
             "error": None,
         }
 
-    def _create_dir(self, run_id: str) -> Path | None:
+    def _create_dir(self, run_id: str, *, sealed: bool) -> Path | None:
         """Claim ``runs/<run_id>``; None when it already exists."""
         self._ensure_runs()
         directory = self.runs / run_id
         try:
-            directory.mkdir(exist_ok=False)
+            directory.mkdir(mode=0o700 if sealed else 0o777)
         except FileExistsError:
             return None
         return directory
 
-    def _create_with_id(self, run_id: str, request: dict, source: str) -> RunRecord:
+    def _create_with_id(self, run_id: str, request: dict, source: str, *, sealed: bool = False) -> RunRecord:
         if source not in _VALID_SOURCES:
             raise SpecError(f"invalid run source: {source!r}")
         if not self._valid_ref(run_id):
             raise SpecError(f"invalid run id: {run_id}")
         if run_id in RESERVED_IDS or self._bundled_dir(run_id) is not None:
             raise SpecError(f"run id is reserved by a bundled example: {run_id}")
-        directory = self._create_dir(run_id)
+        directory = self._create_dir(run_id, sealed=sealed)
         if directory is None:
             raise SpecError(f"run already exists: {run_id}")
         data = self._initial_data(run_id, request, source)
+        data["sealed"] = sealed
         self._write_state(directory, data)
         return self._record(directory, data)
 
-    def create(self, request: dict, *, source: str = "run") -> RunRecord:
+    def create(self, request: dict, *, source: str = "run", sealed: bool = False) -> RunRecord:
         if source not in _VALID_SOURCES:
             raise SpecError(f"invalid run source: {source!r}")
         for _ in range(_CREATE_ATTEMPTS):
             run_id = self._new_id()
-            directory = self._create_dir(run_id)
+            directory = self._create_dir(run_id, sealed=sealed)
             if directory is None:
                 continue
             data = self._initial_data(run_id, request, source)
+            data["sealed"] = sealed
             self._write_state(directory, data)
             return self._record(directory, data)
         raise EvalogyError(f"could not allocate a run id after {_CREATE_ATTEMPTS} attempts")
@@ -317,28 +352,48 @@ class RunStore:
         markdown: str,
         log_path: Path | None,
     ) -> RunRecord:
+        return self._finish(run_id, receipt, log_path, [], report, markdown)
+
+    def _finish(self, run_id: str, receipt: dict, log_path: Path | None, diagnostics: list[dict],
+                report: dict | None, markdown: str) -> RunRecord:
         def mutate(data: dict, directory: Path) -> bool:
-            # Artifacts first, state last: a reader that sees "completed" finds them.
-            # If any artifact write fails, none survive — a failed run has no report.
-            artifacts = [
-                ("report.json", _json_bytes(report)),
-                ("receipt.json", _json_bytes(receipt)),
-                ("report.md", markdown.encode()),
-            ]
+            sealed = data.get("sealed") or receipt.get("sealed") or sealed_identity(receipt.get("protocol"))
+            if sealed and not data.get("sealed"):
+                directory.chmod(0o700)
+                data["sealed"] = True
+                self._write_state(directory, data)
+            summary = b"Organisation is sealed.\n" if sealed else markdown.encode()
+            artifacts = [("receipt.json", _json_bytes(receipt)), ("report.md", summary)]
+            if report is not None:
+                stored = report
+                if sealed:
+                    stored = {**report, "probes": [
+                        {**probe, "failures": [{"epoch": failure["epoch"]} for failure in probe["failures"]]}
+                        for probe in report["probes"]
+                    ]}
+                artifacts.append(("report.json", _json_bytes(stored)))
             if log_path is not None:
                 artifacts.append(("log.eval", Path(log_path).read_bytes()))
             try:
                 for name, payload in artifacts:
                     _write_atomic(directory / name, payload)
+                if report is None:
+                    (directory / "report.json").unlink(missing_ok=True)
             except BaseException:
                 for name, _ in artifacts:
                     (directory / name).unlink(missing_ok=True)
                 raise
+            if sealed:
+                probes = (report or {}).get("probes", [])
+                data.update(sealed=True, counts={"probes": len(probes), "passed_probes": sum(p["pass_k"] for p in probes),
+                            "attempts": sum(p["epochs_total"] for p in probes),
+                            "passed_attempts": sum(p["epochs_passed"] for p in probes)})
             data.update({
-                "status": "completed",
+                "status": "void" if diagnostics else "completed",
+                **({"diagnostics": diagnostics} if diagnostics and not sealed else {}),
                 "finished_at": _now(),
                 "owner": None,
-                "error": None,
+                "error": ("Sealed run is void." if sealed else markdown.splitlines()[0]) if diagnostics else None,
             })
             return True
 
@@ -350,7 +405,7 @@ class RunStore:
                 "status": "failed",
                 "finished_at": _now(),
                 "owner": None,
-                "error": error,
+                "error": "Sealed run failed." if data["sealed"] else error,
             })
             return True
 
@@ -377,6 +432,22 @@ class RunStore:
         if directory is None:
             raise SpecError(f"unknown run: {ref}")
         return self._record(directory, self._read_state_or_spec_error(directory, ref))
+
+    @classmethod
+    def sealed_log_owner(cls, path: Path) -> RunRecord | None:
+        directory = path.resolve().parent
+        if directory.parent.name == "runs" and (directory / "run.json").is_file():
+            record = cls(directory.parent.parent).get(directory.name)
+            if record.sealed:
+                return record
+        return None
+
+    def analysis_input(self, record: RunRecord) -> RunRecord:
+        """Comparisons read private evidence and publish only their aggregate results."""
+        if not record.sealed:
+            return record
+        data = self._read_state_or_spec_error(record.dir, record.id)
+        return RunRecord(record.id, record.dir, {k: v for k, v in data.items() if k != "sealed"})
 
     def _list_root(self, root: Traversable | Path, *, bundled: bool) -> list[RunRecord]:
         if not root.is_dir():
@@ -419,65 +490,76 @@ class RunStore:
 
     def import_log(
         self,
-        path: Path,
+        path: Path | bytes,
         *,
         source: str = "import",
         id: str | None = None,
+        allow_sealed: bool = True,
     ) -> RunRecord:
-        # Snapshot the source once: the stored log, the report and the receipt's digest
-        # all describe the same bytes even if the source file changes underneath us.
-        payload = Path(path).read_bytes()
-        digest = hashlib.sha256(payload).hexdigest()
-        with tempfile.TemporaryDirectory() as scratch:
-            snapshot = Path(scratch) / "log.eval"
-            snapshot.write_bytes(payload)
-            from evalogy.report.log_adapter import read_log  # inspect_ai loads only on import
+        from evalogy.report.log_adapter import read_log, sealed_log_counts
 
-            log = read_log(snapshot)
-            # Computed once: the report's location field is the only thing that differs
-            # between "the log as read from the scratch snapshot" and "the log as stored",
-            # so it is cheaper to patch that one field below than to re-derive the whole
-            # report (probes, categories, axes) a second time over the same samples.
-            report = report_to_dict(log)
-            header = report["header"]
+        sealed = not isinstance(path, bytes) and self.sealed_log_owner(Path(path)) is not None
+        try:
+            payload = path if isinstance(path, bytes) else Path(path).read_bytes()
+            digest = hashlib.sha256(payload).hexdigest()
+            self._ensure_runs()
+            with tempfile.TemporaryDirectory(dir=self.home) as scratch:
+                snapshot = Path(scratch) / "log.eval"
+                private_write(snapshot, payload)
+                header_sealed = sealed_log_counts(snapshot) is not None
+                if sealed and not header_sealed:
+                    raise SpecError("Sealed run log is missing its suite identity.")
+                sealed = header_sealed
+                if sealed and not allow_sealed:
+                    raise SealedSuiteError("Organisation is sealed.")
+                log = read_log(snapshot)
+                return self.save_log(log, snapshot, digest=digest, source=source, id=id)
+        except SealedSuiteError:
+            raise
+        except Exception:
+            if sealed:
+                raise SpecError("Cannot import sealed organisation log.") from None
+            raise
+
+    def save_log(self, log, path: Path, *, record: RunRecord | None = None, digest: str | None = None,
+                 source: str = "import", id: str | None = None) -> RunRecord:
+        from evalogy.report.log_adapter import length_diagnostics, log_header
+
+        diagnostics = length_diagnostics(log)
+        report = None if diagnostics else report_to_dict(log)
+        header = vars(log_header(log)).copy() if report is None else report["header"]
+        if record is None:
             request = {
                 "suite": suite_name_for_org(header.get("org")),
                 "model": header["model"],
                 "engine": header["engine"],
                 "grader": header.get("grader"),
                 "k": header["k"],
-                "scaffold": header.get("scaffold") or "baseline",
-                "seed": header.get("seed") if header.get("seed") is not None else 0,
+                "scaffold": header["scaffold"],
+                "seed": header["seed"],
+                **{key: value for key, value in (log.eval.task_args or {}).items()
+                   if key in ("ontology", "quantisation", "server", "context_window") and value is not None},
             }
-            record = (
-                self._create_with_id(id, request, source)
-                if id is not None
-                else self.create(request, source=source)
-            )
-            try:
-                # The report and receipt name the stored copy, not the scratch snapshot.
-                header["location"] = str(Path(record.dir) / "log.eval")
-                log = log.model_copy(update={"location": header["location"]})
-                # The same receipt the bundled examples carry: timing, usage and git
-                # revision come from the log, so an imported log and a bundled one are
-                # comparable.
-                receipt = receipt_from_log(log, report, artifact_sha256=digest)
-                return self.mark_completed(
-                    record.id,
-                    report=report,
-                    receipt=receipt,
-                    markdown=render_markdown(report),
-                    log_path=snapshot,
-                )
-            except Exception as exc:
-                # The run directory already exists (queued). Leave it discoverable and
-                # marked failed rather than an orphaned "queued" run with no error that
-                # reconcile() never touches (it only ever acts on "running" runs).
-                # Scrubbed like every other persisted error: this is the durability
-                # boundary, and defense in depth means it must not trust every caller
-                # (or code path added later) to have scrubbed the message already.
-                self.mark_failed(record.id, scrub_error(f"{type(exc).__name__}: {exc}"))
-                raise
+            if header.get("condition") is not None:
+                request["condition"] = header["condition"]
+            request = RunRequestSpec.model_validate(request).model_dump()
+            sealed = sealed_log(log.eval.metadata)
+            record = (self._create_with_id(id, request, source, sealed=sealed) if id is not None
+                      else self.create(request, source=source, sealed=sealed))
+            header["location"] = str(Path(record.dir) / "log.eval")
+            log = log.model_copy(update={"location": header["location"]})
+        try:
+            receipt = receipt_from_log(log, {"header": header}, artifact_sha256=digest or file_sha256(path))
+            if report is None:
+                markdown = "Void run: " + ", ".join(d["signature"] for d in diagnostics) + "\n"
+                if header.get("condition"):
+                    markdown += f"\n**Condition:** {header['condition']}\n"
+                return self._finish(record.id, receipt, path, diagnostics, None, markdown)
+            return self.mark_completed(record.id, report=report, receipt=receipt, log_path=path,
+                                       markdown=render_markdown(report, protocol=receipt["protocol"]))
+        except Exception as exc:
+            self.mark_failed(record.id, scrub_error(f"{type(exc).__name__}: {exc}"))
+            raise
 
     @staticmethod
     def _owner_is_dead(owner: dict | None, hostname: str) -> bool | None:

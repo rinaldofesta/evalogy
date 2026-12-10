@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from inspect_ai.dataset import MemoryDataset, Sample
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-from evalogy.models import Blueprint
+from evalogy.models import ActionCall, AnswerContract, Blueprint, Probe
 
 
 class ProbeMeta(BaseModel, frozen=True):
@@ -20,16 +20,17 @@ class ProbeMeta(BaseModel, frozen=True):
     expected_behavior: str
     expected_answer: str | None
     expected_sources: list[str]
-    # values competing with the expected answer (default keeps old logs readable)
     distractor_values: list[str] = []
+    family: str | None = Field(None, exclude_if=lambda value: value is None)
+    derived: bool = Field(False, exclude_if=lambda value: not value)
+    expected_action: ActionCall | None = Field(None, exclude_if=lambda value: value is None)
+    answer_contract: AnswerContract | None = Field(None, exclude_if=lambda value: value is None)
 
 
-def _distractor_values(blueprint: Blueprint, probe) -> list[str]:
-    """Competing values for an answer-probe, derived mechanically from the blueprint:
-    among the probe's referenced claims, a (subject, predicate) group holding more
-    than one distinct value IS the conflict the agent must resolve — every value not
-    part of the expected answer is a distractor the committed answer must not end on.
-    Cross-silo references that merely support the answer (no conflict) yield none."""
+def _distractor_values(blueprint: Blueprint, probe: Probe) -> list[str]:
+    """Use explicit competing values when present, otherwise infer them from claims sharing a subject and predicate."""
+    if probe.distractor_values is not None:
+        return probe.distractor_values
     if probe.expected_behavior.value != "answer" or not probe.expected_answer:
         return []
     claims = {c.claim_id: c for c in blueprint.claims}
@@ -58,6 +59,10 @@ def blueprint_to_dataset(blueprint: Blueprint) -> MemoryDataset:
             expected_answer=probe.expected_answer,
             expected_sources=list(probe.expected_sources),
             distractor_values=_distractor_values(blueprint, probe),
+            family=probe.family if blueprint.derivation else None,
+            derived=blueprint.derivation is not None,
+            expected_action=probe.expected_action,
+            answer_contract=probe.answer_contract,
         )
         samples.append(
             Sample(

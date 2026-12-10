@@ -3,7 +3,7 @@
     "path": "src/evalogy/data/examples/first-contact/log.eval",
     "sha256": "38bd2551b847a36c337c3dd635a1fe711b72742b71af8752485e7f4e259038b3"
   },
-  "execution_hash": "c5e96ca7f20151f5ffb6b5a6954c03d3033ee889cb8450c26434c8d49d7d0275",
+  "execution_hash": "53835407e907a4f4985a9b1e572357477bf6d747e6c95794589e3ea95bb37f63",
   "protocol": {
     "blueprint_sha256": null,
     "engine": "llm",
@@ -21,7 +21,7 @@
       "anthropic/claude-sonnet-4-6",
       "openai/gpt-4o"
     ],
-    "evalogy_version": "0.3.0",
+    "evalogy_version": "0.4.0",
     "git_dirty": true,
     "git_revision": "ef30645",
     "inspect_ai_version": "0.3.232",

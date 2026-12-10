@@ -10,7 +10,6 @@ from evalogy.api import blueprint_store
 from evalogy.catalog import DEFAULTS, build_catalog, published_models, resolve_suite
 from evalogy.contract import Catalog
 from evalogy.errors import SpecError
-from evalogy.evals.scoring import SCORER_VERSIONS
 from evalogy.orgs import get_blueprint
 
 
@@ -109,7 +108,9 @@ def test_scorers_defaults_and_contract_round_trip(tmp_path, monkeypatch):
     payload = build_catalog(env={}, suites_dir=tmp_path)
 
     assert payload["scorers"] == [
-        {"engine": engine, "version": version} for engine, version in SCORER_VERSIONS.items()
+        {"engine": "deterministic", "version": "det-4"},
+        {"engine": "llm", "version": "llm-2"},
+        {"engine": "deterministic", "version": "det-derived-3"},
     ]
     assert payload["defaults"] == DEFAULTS.model_dump()
     assert Catalog.model_validate(payload).model_dump() == payload

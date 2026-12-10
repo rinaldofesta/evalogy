@@ -12,7 +12,7 @@ class ArchiveRequest(BaseModel):
 
 
 ComparisonIntervention = Literal[
-    "model", "org", "engine", "grader", "k", "scaffold", "seed", "harness",
+    "model", "org", "engine", "grader", "k", "scaffold", "seed", "harness", "condition",
 ]
 
 

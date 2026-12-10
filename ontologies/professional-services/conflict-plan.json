@@ -1,0 +1,30 @@
+{
+  "conflicts": {
+    "C2": {
+      "client_billing_route": {
+        "sales": "accounts@c2.invalid",
+        "finance": "ledger@c2.invalid"
+      }
+    },
+    "E2": {
+      "engagement_handover": {
+        "delivery": "accepted",
+        "dispatch": "pending"
+      }
+    },
+    "S1": {
+      "staff_standing": {
+        "people": {
+          "binding": "active"
+        },
+        "delivery": "inactive"
+      }
+    },
+    "S2": {
+      "staff_standing": {
+        "people": "active",
+        "delivery": "inactive"
+      }
+    }
+  }
+}

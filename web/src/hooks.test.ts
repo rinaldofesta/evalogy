@@ -27,6 +27,23 @@ describe("shared catalog", () => {
 });
 
 describe("useRunStatus", () => {
+  it("stops fallback polling once a run is void", async () => {
+    vi.useFakeTimers();
+    try {
+      const source = new FakeSource();
+      vi.mocked(api.watchRun).mockReturnValue(source as unknown as EventSource);
+      vi.mocked(api.getRun).mockResolvedValue(runFixture({ status: "void", report: null, verdict: null }));
+      const { result } = renderHook(() => useRunStatus("run-1"));
+      act(() => source.onerror?.());
+      await act(() => vi.advanceTimersByTimeAsync(2000));
+      expect(result.current.terminal).toBe(true);
+      await act(() => vi.advanceTimersByTimeAsync(4000));
+      expect(api.getRun).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("refetches the full Run when the stream becomes terminal", async () => {
     const source = new FakeSource();
     const completed = runFixture();

@@ -6,9 +6,17 @@ completed operationally; it never means that the agent is reliable.
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import AliasChoices, BaseModel, Field
+
+from evalogy.models import Derivation
+from evalogy.report.models import FailureCause
+
+Condition = Literal["none", "scaffold", "ontology"]
+OptionalText = Annotated[str | None, Field(exclude_if=lambda value: value is None)]
+OptionalCondition = Annotated[Condition | None, Field(exclude_if=lambda value: value is None)]
+ContextWindow = Annotated[int | None, Field(gt=0, exclude_if=lambda value: value is None)]
 
 
 class ReportHeader(BaseModel):
@@ -24,6 +32,9 @@ class ReportHeader(BaseModel):
     scaffold: str | None = None  # prompt arm (ADR-0009); null on payloads serialized before it
     seed: int | None = None      # factory org instance (ADR-0008, 0 = authored); null on older payloads
     harness: str | None = None   # how model calls were dispatched (ADR-0011, "single"=lone model); null on older payloads
+    condition: OptionalCondition = None
+    blueprint_sha256: OptionalText = None
+    rendered_ontology_sha256: OptionalText = None
 
 
 class ReportOverall(BaseModel):
@@ -61,6 +72,7 @@ class ReportFailure(BaseModel):
     expected_sources: list[str]
     missing: list[str]
     answer_format_ok: bool | None = None  # det-2+ only; null on older logs
+    failure_cause: FailureCause | None = Field(None, exclude_if=lambda value: value is None)
 
 
 class ReportProbe(BaseModel):
@@ -82,7 +94,21 @@ class Report(BaseModel):
     probes: list[ReportProbe]
 
 
-class ReceiptProtocol(BaseModel):
+class SuiteIdentity(BaseModel):
+    blueprint_sha256: str | None = None
+    derivation: Derivation | None = Field(None, exclude_if=lambda value: value is None)
+
+
+class ConditionProtocol(BaseModel):
+    condition: OptionalCondition = None
+    system_prompt_sha256: OptionalText = None
+    submit_description_sha256: OptionalText = None
+    rendered_ontology_sha256: OptionalText = None
+    ontology_sha256: OptionalText = None
+    reference_ontology: bool | None = Field(None, exclude_if=lambda value: value is None)
+
+
+class ReceiptProtocol(ConditionProtocol):
     org: str | None
     blueprint_sha256: str | None
     scaffold: str | None
@@ -92,9 +118,13 @@ class ReceiptProtocol(BaseModel):
     grader: str | None
     epochs: int
     scorer_version: str | None
+    derivation: Derivation | None = Field(None, exclude_if=lambda value: value is None)
 
 
 class ReceiptRuntime(BaseModel):
+    declared_quantisation: OptionalText = None
+    declared_server: OptionalText = None
+    declared_context_window: ContextWindow = None
     requested_model: str
     reported_model: str
     effective_models: list[str]
@@ -142,11 +172,16 @@ class Diagnostic(BaseModel):
     count: int
 
 
-RunStatus = Literal["queued", "running", "completed", "failed", "interrupted"]
+RunStatus = Literal["queued", "running", "completed", "failed", "interrupted", "void"]
 Engine = Literal["deterministic", "llm"]
 
 
 class RunRequestSpec(BaseModel):
+    condition: OptionalCondition = None
+    ontology: OptionalText = None
+    quantisation: OptionalText = None
+    server: OptionalText = None
+    context_window: ContextWindow = None
     suite: str
     model: str
     engine: Engine
@@ -223,6 +258,8 @@ class RunSpec(RunRequestSpec):
 class Blocker(BaseModel):
     code: Literal[
         "unknown_suite",
+        "invalid_derived_run",
+        "invalid_run_condition",
         "not_connected",
         "grader_required",
         "grader_not_allowed",

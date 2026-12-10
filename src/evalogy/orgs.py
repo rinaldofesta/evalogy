@@ -14,6 +14,27 @@ from evalogy import paths
 from evalogy.examples import ORGS
 from evalogy.factory.generate import generate_variant
 from evalogy.models import SAFE_NAME, Blueprint
+from evalogy.sealing import check_suite_read
+
+
+class DerivedRunError(ValueError):
+    """The requested run is incompatible with a derived suite."""
+
+
+def validate_derived_run(blueprint: Blueprint, *, seed: int = 0, scaffold: str = "baseline",
+                         judge: str = "deterministic") -> None:
+    if blueprint.derivation is None:
+        return
+    if seed:
+        raise DerivedRunError("use seed 0: the organisation's seed was fixed at generation")
+    if scaffold != "baseline":
+        raise DerivedRunError(f"scaffold {scaffold!r} is unavailable for derived suites; use baseline")
+    if any(claim.silo == "docs" for claim in blueprint.claims):
+        raise DerivedRunError("the docs silo prompt states a precedence policy and cannot run in a derived suite")
+    if judge != "deterministic":
+        raise DerivedRunError("derived suites require the deterministic scorer")
+    if any(p.expected_behavior == "answer" and p.answer_contract is None for p in blueprint.probes):
+        raise DerivedRunError("missing answer contract: derive the suite again before running it")
 
 
 def _store_dir() -> Path:
@@ -35,9 +56,7 @@ def get_blueprint(name: str, seed: int = 0, *, store_dir: Path | None = None) ->
     silently falling back to the process-wide EVALOGY_BLUEPRINT_DIR/EVALOGY_HOME —
     the two can disagree, and this is the only lookup path that would otherwise ignore
     an explicitly injected store."""
-    if seed != 0:
-        if name != "meridian":
-            raise ValueError(f"seed addressing is only supported for 'meridian', not {name!r}")
+    if seed != 0 and name == "meridian":
         return generate_variant(seed)
     if not SAFE_NAME.fullmatch(name or ""):
         raise ValueError(f"invalid org name {name!r}")
@@ -46,7 +65,14 @@ def get_blueprint(name: str, seed: int = 0, *, store_dir: Path | None = None) ->
     if base not in path.parents:                     # defense in depth: stay inside the store
         raise ValueError(f"invalid org name {name!r}")
     if path.exists():
-        return Blueprint.model_validate_json(path.read_text())
+        content = path.read_bytes()
+        check_suite_read(content)
+        blueprint = Blueprint.model_validate_json(content)
+        if not seed:
+            return blueprint
+        validate_derived_run(blueprint, seed=seed)
+    if seed:
+        raise ValueError(f"seed addressing is only supported for 'meridian', not {name!r}")
     builder = ORGS.get(name)
     if builder is not None:
         return builder()

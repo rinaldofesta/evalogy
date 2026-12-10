@@ -1,0 +1,69 @@
+{
+  "documents_source": "handbook",
+  "roles": {
+    "delivery_lead": {},
+    "finance_clerk": {},
+    "people_steward": {}
+  },
+  "permissions": {
+    "access_delivery_lead": {
+      "role": "delivery_lead",
+      "except_properties": [
+        "staff_work_email"
+      ],
+      "actions": [
+        "approve_time"
+      ],
+      "public_source": "privacy"
+    },
+    "access_finance_clerk": {
+      "role": "finance_clerk",
+      "except_properties": [
+        "staff_work_email"
+      ],
+      "actions": [
+        "chase_payment"
+      ],
+      "public_source": "privacy"
+    },
+    "access_people_steward": {
+      "role": "people_steward",
+      "except_properties": [
+        "invoice_received_eur"
+      ]
+    }
+  },
+  "precedence_rules": {
+    "binding_default": {
+      "scope": "all",
+      "criterion": "declared_authority"
+    },
+    "client_latest": {
+      "scope": {
+        "object_type": "client"
+      },
+      "criterion": "most_recent"
+    },
+    "handover_latest": {
+      "scope": {
+        "property": "engagement_handover"
+      },
+      "criterion": "most_recent",
+      "period": {
+        "end": "2026-07-01"
+      }
+    },
+    "handover_register": {
+      "scope": {
+        "property": "engagement_handover"
+      },
+      "criterion": [
+        "delivery",
+        "dispatch"
+      ],
+      "period": {
+        "start": "2026-07-01"
+      }
+    }
+  }
+}
