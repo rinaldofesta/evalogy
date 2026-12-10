@@ -199,6 +199,43 @@ def test_length_voids_execution_import_and_comparisons(stored_run, reason, tmp_p
         assert "void" in reduce_cli(result["id"], "--remove", "R1", "--control-draws", 1, "--control-seed", 1).stdout
 
 
+@pytest.mark.parametrize("limit", ["time", "working"])
+def test_a_clock_limit_voids_the_run_instead_of_failing_the_attempt(stored_run, limit, tmp_path, monkeypatch):
+    # A stalled connection that runs out the clock says nothing about the model.
+    from inspect_ai.log import EvalSampleLimit
+
+    run, log, _ = stored_run()
+    sample = log.samples[0]
+    sample.limit = EvalSampleLimit(type=limit, limit=600)
+    def evaluate(**kwargs):
+        log.location = str(Path(kwargs["log_dir"]) / "stalled.eval")
+        write_eval_log(log, log.location)
+        return log
+    monkeypatch.setattr("evalogy.runner._default_eval", evaluate)
+    stalled = cli("run", "--suite", "borea", "--model", "ollama/test", "--json")
+    payload = json.loads(stalled.stdout)
+    imported = RunStore(tmp_path / "home").import_log(Path(payload["paths"]["log"]))
+    for result in (payload, run_result_payload(imported)):
+        assert result["status"] == "void" and result["verdict"] is None
+        assert any(str(sample.id) in d["signature"] and f"{limit} limit" in d["signature"] for d in result["diagnostics"])
+
+
+def test_an_attempt_that_errored_is_reported_as_such(stored_run, tmp_path, monkeypatch):
+    from inspect_ai.log import EvalError
+
+    run, log, _ = stored_run()
+    log.samples[0].error = EvalError(message="BadRequestError: tools are not supported here",
+                                     traceback="", traceback_ansi="")
+    def evaluate(**kwargs):
+        log.location = str(Path(kwargs["log_dir"]) / "errored.eval")
+        write_eval_log(log, log.location)
+        return log
+    monkeypatch.setattr("evalogy.runner._default_eval", evaluate)
+    payload = json.loads(cli("run", "--suite", "borea", "--model", "ollama/test", "--json").stdout)
+    assert payload["status"] == "failed"
+    assert "attempt did not finish" in payload["error"] and "tools are not supported here" in payload["error"]
+
+
 def test_condition_interventions_and_pooling(stored_run):
     run, _, _ = stored_run()
     ref = run.report()

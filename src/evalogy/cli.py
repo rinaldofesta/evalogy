@@ -1427,7 +1427,7 @@ def report(
     context = Context()
     log_path = Path(ref)
     if ref.endswith(".eval") and log_path.is_file():
-        from evalogy.report.log_adapter import length_diagnostics, read_log, sealed_log_counts
+        from evalogy.report.log_adapter import read_log, sealed_log_counts, void_diagnostics
 
         if (counts := sealed_log_counts(log_path)) is not None:
             return _sealed_output({"counts": counts}, json_output)
@@ -1435,7 +1435,7 @@ def report(
         log = read_log(log_path)
         if sealed_log(log.eval.metadata):
             return _sealed_output({"counts": {"attempts": len(log.samples or [])}}, json_output)
-        if diagnostics := length_diagnostics(log):
+        if diagnostics := void_diagnostics(log):
             if json_output:
                 _print_json({"ok": False, "status": "void", "diagnostics": diagnostics, "report": None, "verdict": None})
             else:
