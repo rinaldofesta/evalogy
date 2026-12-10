@@ -247,6 +247,42 @@
         "title": "Body_import_run_api_runs_import_post",
         "type": "object"
       },
+      "BreakdownRow": {
+        "properties": {
+          "failure_causes": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Failure Causes",
+            "type": "object"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "mean_rate": {
+            "title": "Mean Rate",
+            "type": "number"
+          },
+          "pass_k_rate": {
+            "title": "Pass K Rate",
+            "type": "number"
+          },
+          "questions": {
+            "title": "Questions",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "questions",
+          "pass_k_rate",
+          "mean_rate",
+          "failure_causes"
+        ],
+        "title": "BreakdownRow",
+        "type": "object"
+      },
       "Catalog": {
         "properties": {
           "defaults": {
@@ -713,6 +749,16 @@
           "overall": {
             "$ref": "#/components/schemas/PairCounts"
           },
+          "questions": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuestionPairCounts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "unexpected_dimensions": {
             "items": {
               "type": "string"
@@ -893,6 +939,100 @@
         "title": "ExpectedBehavior",
         "type": "string"
       },
+      "FamilyExample": {
+        "properties": {
+          "elements": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Elements",
+            "type": "array"
+          },
+          "expected_answer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Answer"
+          },
+          "expected_behavior": {
+            "title": "Expected Behavior",
+            "type": "string"
+          },
+          "family": {
+            "title": "Family",
+            "type": "string"
+          },
+          "layer": {
+            "title": "Layer",
+            "type": "string"
+          },
+          "probe_id": {
+            "title": "Probe Id",
+            "type": "string"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          }
+        },
+        "required": [
+          "probe_id",
+          "question",
+          "family",
+          "layer",
+          "expected_behavior",
+          "expected_answer",
+          "elements"
+        ],
+        "title": "FamilyExample",
+        "type": "object"
+      },
+      "FamilyRow": {
+        "properties": {
+          "failure_causes": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Failure Causes",
+            "type": "object"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "layer": {
+            "title": "Layer",
+            "type": "string"
+          },
+          "mean_rate": {
+            "title": "Mean Rate",
+            "type": "number"
+          },
+          "pass_k_rate": {
+            "title": "Pass K Rate",
+            "type": "number"
+          },
+          "questions": {
+            "title": "Questions",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "questions",
+          "pass_k_rate",
+          "mean_rate",
+          "failure_causes",
+          "layer"
+        ],
+        "title": "FamilyRow",
+        "type": "object"
+      },
       "Gate": {
         "properties": {
           "min_pass_k": {
@@ -922,6 +1062,149 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "LaunchRequest": {
+        "properties": {
+          "condition": {
+            "anyOf": [
+              {
+                "enum": [
+                  "none",
+                  "scaffold",
+                  "ontology"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Condition"
+          },
+          "conditions": {
+            "items": {
+              "enum": [
+                "none",
+                "scaffold",
+                "ontology"
+              ],
+              "type": "string"
+            },
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Conditions",
+            "type": "array"
+          },
+          "context_window": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context Window"
+          },
+          "engine": {
+            "default": "deterministic",
+            "enum": [
+              "deterministic",
+              "llm"
+            ],
+            "title": "Engine",
+            "type": "string"
+          },
+          "grader": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grader"
+          },
+          "k": {
+            "default": 3,
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "title": "K",
+            "type": "integer"
+          },
+          "launch": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Launch"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "ontology": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ontology"
+          },
+          "quantisation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantisation"
+          },
+          "scaffold": {
+            "default": "baseline",
+            "title": "Scaffold",
+            "type": "string"
+          },
+          "seed": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Seed",
+            "type": "integer"
+          },
+          "server": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Server"
+          },
+          "suite": {
+            "default": "starter",
+            "title": "Suite",
+            "type": "string"
+          }
+        },
+        "required": [
+          "model",
+          "conditions"
+        ],
+        "title": "LaunchRequest",
         "type": "object"
       },
       "ManifestEntry": {
@@ -955,6 +1238,258 @@
           "locator"
         ],
         "title": "ManifestEntry",
+        "type": "object"
+      },
+      "OntologyElement": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "tested": {
+            "title": "Tested",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "summary",
+          "tested"
+        ],
+        "title": "OntologyElement",
+        "type": "object"
+      },
+      "OntologyGroup": {
+        "properties": {
+          "elements": {
+            "items": {
+              "$ref": "#/components/schemas/OntologyElement"
+            },
+            "title": "Elements",
+            "type": "array"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "elements"
+        ],
+        "title": "OntologyGroup",
+        "type": "object"
+      },
+      "OntologyLayer": {
+        "properties": {
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/OntologyGroup"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "layer": {
+            "enum": [
+              "structure",
+              "behaviour",
+              "governance"
+            ],
+            "title": "Layer",
+            "type": "string"
+          }
+        },
+        "required": [
+          "layer",
+          "groups"
+        ],
+        "title": "OntologyLayer",
+        "type": "object"
+      },
+      "OrganisationDetail": {
+        "properties": {
+          "examples": {
+            "items": {
+              "$ref": "#/components/schemas/FamilyExample"
+            },
+            "title": "Examples",
+            "type": "array"
+          },
+          "families": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Families",
+            "type": "object"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "layers": {
+            "items": {
+              "$ref": "#/components/schemas/OntologyLayer"
+            },
+            "title": "Layers",
+            "type": "array"
+          },
+          "levels": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Levels",
+            "type": "object"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "ontology_sha256": {
+            "title": "Ontology Sha256",
+            "type": "string"
+          },
+          "organisation_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organisation Sha256"
+          },
+          "questions": {
+            "title": "Questions",
+            "type": "integer"
+          },
+          "sector": {
+            "title": "Sector",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "ready",
+              "missing",
+              "stale"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "today": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Today"
+          }
+        },
+        "required": [
+          "name",
+          "label",
+          "sector",
+          "state",
+          "questions",
+          "families",
+          "levels",
+          "ontology_sha256",
+          "organisation_sha256",
+          "today",
+          "layers",
+          "examples"
+        ],
+        "title": "OrganisationDetail",
+        "type": "object"
+      },
+      "OrganisationSummary": {
+        "properties": {
+          "families": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Families",
+            "type": "object"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "levels": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Levels",
+            "type": "object"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "ontology_sha256": {
+            "title": "Ontology Sha256",
+            "type": "string"
+          },
+          "organisation_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organisation Sha256"
+          },
+          "questions": {
+            "title": "Questions",
+            "type": "integer"
+          },
+          "sector": {
+            "title": "Sector",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "ready",
+              "missing",
+              "stale"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "today": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Today"
+          }
+        },
+        "required": [
+          "name",
+          "label",
+          "sector",
+          "state",
+          "questions",
+          "families",
+          "levels",
+          "ontology_sha256",
+          "organisation_sha256",
+          "today"
+        ],
+        "title": "OrganisationSummary",
         "type": "object"
       },
       "PairCounts": {
@@ -1352,6 +1887,119 @@
           }
         },
         "title": "ProviderUpdate",
+        "type": "object"
+      },
+      "QuestionOrigin": {
+        "properties": {
+          "elements": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Elements",
+            "type": "array"
+          },
+          "family": {
+            "title": "Family",
+            "type": "string"
+          },
+          "layer": {
+            "title": "Layer",
+            "type": "string"
+          },
+          "level": {
+            "title": "Level",
+            "type": "integer"
+          },
+          "probe_id": {
+            "title": "Probe Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "probe_id",
+          "family",
+          "layer",
+          "level",
+          "elements"
+        ],
+        "title": "QuestionOrigin",
+        "type": "object"
+      },
+      "QuestionPairCounts": {
+        "description": "Strict pass^k per question, paired by question; difference and interval are B minus A.",
+        "properties": {
+          "a_wins": {
+            "title": "A Wins",
+            "type": "integer"
+          },
+          "b_wins": {
+            "title": "B Wins",
+            "type": "integer"
+          },
+          "both_fail": {
+            "title": "Both Fail",
+            "type": "integer"
+          },
+          "both_pass": {
+            "title": "Both Pass",
+            "type": "integer"
+          },
+          "ci_high": {
+            "title": "Ci High",
+            "type": "number"
+          },
+          "ci_low": {
+            "title": "Ci Low",
+            "type": "number"
+          },
+          "difference": {
+            "title": "Difference",
+            "type": "number"
+          },
+          "discordant": {
+            "title": "Discordant",
+            "type": "integer"
+          },
+          "dropped": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Dropped",
+            "type": "array"
+          },
+          "matched": {
+            "title": "Matched",
+            "type": "integer"
+          },
+          "p_value": {
+            "title": "P Value",
+            "type": "number"
+          },
+          "pass_k_a": {
+            "title": "Pass K A",
+            "type": "number"
+          },
+          "pass_k_b": {
+            "title": "Pass K B",
+            "type": "number"
+          }
+        },
+        "required": [
+          "matched",
+          "a_wins",
+          "b_wins",
+          "both_pass",
+          "both_fail",
+          "discordant",
+          "p_value",
+          "dropped",
+          "pass_k_a",
+          "pass_k_b",
+          "difference",
+          "ci_low",
+          "ci_high"
+        ],
+        "title": "QuestionPairCounts",
         "type": "object"
       },
       "ReceiptArtifact": {
@@ -2397,6 +3045,38 @@
         "title": "Run",
         "type": "object"
       },
+      "RunBreakdown": {
+        "properties": {
+          "families": {
+            "items": {
+              "$ref": "#/components/schemas/FamilyRow"
+            },
+            "title": "Families",
+            "type": "array"
+          },
+          "levels": {
+            "items": {
+              "$ref": "#/components/schemas/BreakdownRow"
+            },
+            "title": "Levels",
+            "type": "array"
+          },
+          "probes": {
+            "items": {
+              "$ref": "#/components/schemas/QuestionOrigin"
+            },
+            "title": "Probes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "families",
+          "levels",
+          "probes"
+        ],
+        "title": "RunBreakdown",
+        "type": "object"
+      },
       "RunPaths": {
         "properties": {
           "dir": {
@@ -2537,6 +3217,17 @@
             "title": "K",
             "type": "integer"
           },
+          "launch": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Launch"
+          },
           "model": {
             "title": "Model",
             "type": "string"
@@ -2656,6 +3347,17 @@
             "minimum": 1.0,
             "title": "K",
             "type": "integer"
+          },
+          "launch": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Launch"
           },
           "model": {
             "title": "Model",
@@ -3183,6 +3885,149 @@
         "summary": "Create Comparison"
       }
     },
+    "/api/launches": {
+      "post": {
+        "description": "One run per condition, same model, seed, k and suite, executed one after another.",
+        "operationId": "start_launch_api_launches_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LaunchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Run"
+                  },
+                  "title": "Response Start Launch Api Launches Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start Launch"
+      }
+    },
+    "/api/organisations": {
+      "get": {
+        "operationId": "list_organisations_api_organisations_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/OrganisationSummary"
+                  },
+                  "title": "Response List Organisations Api Organisations Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Organisations"
+      }
+    },
+    "/api/organisations/{name}": {
+      "get": {
+        "operationId": "organisation_api_organisations__name__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganisationDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Organisation"
+      }
+    },
+    "/api/organisations/{name}/prepare": {
+      "post": {
+        "operationId": "prepare_organisation_api_organisations__name__prepare_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganisationSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Prepare Organisation"
+      }
+    },
     "/api/providers": {
       "get": {
         "operationId": "list_providers_api_providers_get",
@@ -3539,6 +4384,45 @@
           }
         },
         "summary": "Archive Run"
+      }
+    },
+    "/api/runs/{run_id}/breakdown": {
+      "get": {
+        "operationId": "run_breakdown_api_runs__run_id__breakdown_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunBreakdown"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run Breakdown"
       }
     },
     "/api/runs/{run_id}/events": {

@@ -9,7 +9,7 @@ p-values otherwise.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from math import comb
+from math import comb, sqrt
 
 
 def exact_mcnemar_p(b: int, c: int) -> float:
@@ -46,3 +46,15 @@ def mcnemar_counts(arm_a: Mapping[str, bool],
     c = sum(1 for k in shared if arm_b[k] and not arm_a[k])
     dropped = tuple(sorted((arm_a.keys() | arm_b.keys()) - shared))
     return b, c, dropped
+
+
+def paired_difference_ci(a_only: int, b_only: int, n: int, z: float = 1.959964) -> tuple[float, float]:
+    """95% interval for the paired difference in pass rates, B minus A.
+
+    Agresti-Min: add one half to each of the four cells before the Wald interval, which
+    keeps the interval sensible when few questions are discordant. Clamped to [-1, 1].
+    """
+    a, b, total = a_only + 0.5, b_only + 0.5, n + 2
+    centre = (b - a) / total
+    half = z * sqrt(max(0.0, (a + b) - (b - a) ** 2 / total)) / total
+    return max(-1.0, centre - half), min(1.0, centre + half)

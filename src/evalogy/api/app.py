@@ -28,6 +28,7 @@ from evalogy.api import (
     routes_blueprints,
     routes_catalog,
     routes_comparisons,
+    routes_organisations,
     routes_providers,
     routes_runs,
 )
@@ -119,6 +120,7 @@ def create_app(home: Path | None = None, folder_eval_runner=None,
     app.include_router(routes_runs.router)
     app.include_router(routes_providers.router)
     app.include_router(routes_comparisons.router)
+    app.include_router(routes_organisations.router)
 
     _mount_learn(app)
     _mount_spa(app)

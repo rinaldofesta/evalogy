@@ -113,6 +113,77 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/launches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Launch
+         * @description One run per condition, same model, seed, k and suite, executed one after another.
+         */
+        post: operations["start_launch_api_launches_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/organisations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Organisations */
+        get: operations["list_organisations_api_organisations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/organisations/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Organisation */
+        get: operations["organisation_api_organisations__name__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/organisations/{name}/prepare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Prepare Organisation */
+        post: operations["prepare_organisation_api_organisations__name__prepare_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/providers": {
         parameters: {
             query?: never;
@@ -257,6 +328,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/runs/{run_id}/breakdown": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Run Breakdown */
+        get: operations["run_breakdown_api_runs__run_id__breakdown_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/runs/{run_id}/events": {
         parameters: {
             query?: never;
@@ -370,6 +458,21 @@ export interface components {
         Body_import_run_api_runs_import_post: {
             /** File */
             file: string;
+        };
+        /** BreakdownRow */
+        BreakdownRow: {
+            /** Failure Causes */
+            failure_causes: {
+                [key: string]: number;
+            };
+            /** Key */
+            key: string;
+            /** Mean Rate */
+            mean_rate: number;
+            /** Pass K Rate */
+            pass_k_rate: number;
+            /** Questions */
+            questions: number;
         };
         /** Catalog */
         Catalog: {
@@ -543,6 +646,7 @@ export interface components {
             /** Intervention */
             intervention: string;
             overall: components["schemas"]["PairCounts"];
+            questions?: components["schemas"]["QuestionPairCounts"] | null;
             /** Unexpected Dimensions */
             unexpected_dimensions: string[];
         };
@@ -632,6 +736,40 @@ export interface components {
          * @enum {string}
          */
         ExpectedBehavior: "answer" | "refuse" | "act";
+        /** FamilyExample */
+        FamilyExample: {
+            /** Elements */
+            elements: string[];
+            /** Expected Answer */
+            expected_answer: string | null;
+            /** Expected Behavior */
+            expected_behavior: string;
+            /** Family */
+            family: string;
+            /** Layer */
+            layer: string;
+            /** Probe Id */
+            probe_id: string;
+            /** Question */
+            question: string;
+        };
+        /** FamilyRow */
+        FamilyRow: {
+            /** Failure Causes */
+            failure_causes: {
+                [key: string]: number;
+            };
+            /** Key */
+            key: string;
+            /** Layer */
+            layer: string;
+            /** Mean Rate */
+            mean_rate: number;
+            /** Pass K Rate */
+            pass_k_rate: number;
+            /** Questions */
+            questions: number;
+        };
         /** Gate */
         Gate: {
             /** Min Pass K */
@@ -643,6 +781,53 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** LaunchRequest */
+        LaunchRequest: {
+            /** Condition */
+            condition?: ("none" | "scaffold" | "ontology") | null;
+            /** Conditions */
+            conditions: ("none" | "scaffold" | "ontology")[];
+            /** Context Window */
+            context_window?: number | null;
+            /**
+             * Engine
+             * @default deterministic
+             * @enum {string}
+             */
+            engine: "deterministic" | "llm";
+            /** Grader */
+            grader?: string | null;
+            /**
+             * K
+             * @default 3
+             */
+            k: number;
+            /** Launch */
+            launch?: string | null;
+            /** Model */
+            model: string;
+            /** Ontology */
+            ontology?: string | null;
+            /** Quantisation */
+            quantisation?: string | null;
+            /**
+             * Scaffold
+             * @default baseline
+             */
+            scaffold: string;
+            /**
+             * Seed
+             * @default 0
+             */
+            seed: number;
+            /** Server */
+            server?: string | null;
+            /**
+             * Suite
+             * @default starter
+             */
+            suite: string;
         };
         /** ManifestEntry */
         ManifestEntry: {
@@ -656,6 +841,96 @@ export interface components {
             silo: string;
             /** Subject */
             subject: string;
+        };
+        /** OntologyElement */
+        OntologyElement: {
+            /** Id */
+            id: string;
+            /** Summary */
+            summary: string;
+            /** Tested */
+            tested: boolean;
+        };
+        /** OntologyGroup */
+        OntologyGroup: {
+            /** Elements */
+            elements: components["schemas"]["OntologyElement"][];
+            /** Kind */
+            kind: string;
+        };
+        /** OntologyLayer */
+        OntologyLayer: {
+            /** Groups */
+            groups: components["schemas"]["OntologyGroup"][];
+            /**
+             * Layer
+             * @enum {string}
+             */
+            layer: "structure" | "behaviour" | "governance";
+        };
+        /** OrganisationDetail */
+        OrganisationDetail: {
+            /** Examples */
+            examples: components["schemas"]["FamilyExample"][];
+            /** Families */
+            families: {
+                [key: string]: number;
+            };
+            /** Label */
+            label: string;
+            /** Layers */
+            layers: components["schemas"]["OntologyLayer"][];
+            /** Levels */
+            levels: {
+                [key: string]: number;
+            };
+            /** Name */
+            name: string;
+            /** Ontology Sha256 */
+            ontology_sha256: string;
+            /** Organisation Sha256 */
+            organisation_sha256: string | null;
+            /** Questions */
+            questions: number;
+            /** Sector */
+            sector: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "ready" | "missing" | "stale";
+            /** Today */
+            today: string | null;
+        };
+        /** OrganisationSummary */
+        OrganisationSummary: {
+            /** Families */
+            families: {
+                [key: string]: number;
+            };
+            /** Label */
+            label: string;
+            /** Levels */
+            levels: {
+                [key: string]: number;
+            };
+            /** Name */
+            name: string;
+            /** Ontology Sha256 */
+            ontology_sha256: string;
+            /** Organisation Sha256 */
+            organisation_sha256: string | null;
+            /** Questions */
+            questions: number;
+            /** Sector */
+            sector: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "ready" | "missing" | "stale";
+            /** Today */
+            today: string | null;
         };
         /** PairCounts */
         PairCounts: {
@@ -764,6 +1039,51 @@ export interface components {
             api_key?: string | null;
             /** Base Url */
             base_url?: string | null;
+        };
+        /** QuestionOrigin */
+        QuestionOrigin: {
+            /** Elements */
+            elements: string[];
+            /** Family */
+            family: string;
+            /** Layer */
+            layer: string;
+            /** Level */
+            level: number;
+            /** Probe Id */
+            probe_id: string;
+        };
+        /**
+         * QuestionPairCounts
+         * @description Strict pass^k per question, paired by question; difference and interval are B minus A.
+         */
+        QuestionPairCounts: {
+            /** A Wins */
+            a_wins: number;
+            /** B Wins */
+            b_wins: number;
+            /** Both Fail */
+            both_fail: number;
+            /** Both Pass */
+            both_pass: number;
+            /** Ci High */
+            ci_high: number;
+            /** Ci Low */
+            ci_low: number;
+            /** Difference */
+            difference: number;
+            /** Discordant */
+            discordant: number;
+            /** Dropped */
+            dropped: string[];
+            /** Matched */
+            matched: number;
+            /** P Value */
+            p_value: number;
+            /** Pass K A */
+            pass_k_a: number;
+            /** Pass K B */
+            pass_k_b: number;
         };
         /** ReceiptArtifact */
         ReceiptArtifact: {
@@ -1034,6 +1354,15 @@ export interface components {
             status: "queued" | "running" | "completed" | "failed" | "interrupted" | "void";
             verdict: components["schemas"]["Verdict"] | null;
         };
+        /** RunBreakdown */
+        RunBreakdown: {
+            /** Families */
+            families: components["schemas"]["FamilyRow"][];
+            /** Levels */
+            levels: components["schemas"]["BreakdownRow"][];
+            /** Probes */
+            probes: components["schemas"]["QuestionOrigin"][];
+        };
         /** RunPaths */
         RunPaths: {
             /** Dir */
@@ -1072,6 +1401,8 @@ export interface components {
             grader: string | null;
             /** K */
             k: number;
+            /** Launch */
+            launch?: string | null;
             /** Model */
             model: string;
             /** Ontology */
@@ -1110,6 +1441,8 @@ export interface components {
              * @default 3
              */
             k: number;
+            /** Launch */
+            launch?: string | null;
             /** Model */
             model: string;
             /** Ontology */
@@ -1468,6 +1801,121 @@ export interface operations {
             };
         };
     };
+    start_launch_api_launches_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LaunchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Run"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_organisations_api_organisations_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganisationSummary"][];
+                };
+            };
+        };
+    };
+    organisation_api_organisations__name__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganisationDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    prepare_organisation_api_organisations__name__prepare_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganisationSummary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_providers_api_providers_get: {
         parameters: {
             query?: never;
@@ -1737,6 +2185,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Run"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_breakdown_api_runs__run_id__breakdown_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunBreakdown"];
                 };
             };
             /** @description Validation Error */

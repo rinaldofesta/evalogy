@@ -178,6 +178,7 @@ Engine = Literal["deterministic", "llm"]
 
 class RunRequestSpec(BaseModel):
     condition: OptionalCondition = None
+    launch: OptionalText = None  # runs started together for one model, one per condition
     ontology: OptionalText = None
     quantisation: OptionalText = None
     server: OptionalText = None

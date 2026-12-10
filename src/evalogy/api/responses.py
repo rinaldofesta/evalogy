@@ -30,6 +30,16 @@ class PairCounts(BaseModel):
     dropped: list[str]
 
 
+class QuestionPairCounts(PairCounts):
+    """Strict pass^k per question, paired by question; difference and interval are B minus A."""
+
+    pass_k_a: float
+    pass_k_b: float
+    difference: float
+    ci_low: float
+    ci_high: float
+
+
 class CategoryPairCounts(PairCounts):
     key: str
 
@@ -45,6 +55,7 @@ class ComparisonResult(BaseModel):
     changed_dimensions: list[str]
     unexpected_dimensions: list[str]
     overall: PairCounts
+    questions: QuestionPairCounts | None = None
     categories: list[CategoryPairCounts]
     diagnostics: ComparisonDiagnostics
 
@@ -127,6 +138,79 @@ class ProviderModels(BaseModel):
     provider: str
     models: list[DiscoveredModel]
     error: str | None
+
+
+# ----- organisations -----
+
+
+class OrganisationSummary(BaseModel):
+    name: str
+    label: str
+    sector: str
+    state: Literal["ready", "missing", "stale"]
+    questions: int
+    families: dict[str, int]
+    levels: dict[str, int]
+    ontology_sha256: str
+    organisation_sha256: str | None
+    today: str | None
+
+
+class OntologyElement(BaseModel):
+    id: str
+    summary: str
+    tested: bool
+
+
+class OntologyGroup(BaseModel):
+    kind: str
+    elements: list[OntologyElement]
+
+
+class OntologyLayer(BaseModel):
+    layer: Literal["structure", "behaviour", "governance"]
+    groups: list[OntologyGroup]
+
+
+class FamilyExample(BaseModel):
+    probe_id: str
+    question: str
+    family: str
+    layer: str
+    expected_behavior: str
+    expected_answer: str | None
+    elements: list[str]
+
+
+class OrganisationDetail(OrganisationSummary):
+    layers: list[OntologyLayer]
+    examples: list[FamilyExample]
+
+
+class BreakdownRow(BaseModel):
+    key: str
+    questions: int
+    pass_k_rate: float
+    mean_rate: float
+    failure_causes: dict[str, int]
+
+
+class FamilyRow(BreakdownRow):
+    layer: str
+
+
+class QuestionOrigin(BaseModel):
+    probe_id: str
+    family: str
+    layer: str
+    level: int
+    elements: list[str]
+
+
+class RunBreakdown(BaseModel):
+    families: list[FamilyRow]
+    levels: list[BreakdownRow]
+    probes: list[QuestionOrigin]
 
 
 def refuse_sealed(counts: dict | None = None) -> None:
