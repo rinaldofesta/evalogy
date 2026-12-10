@@ -39,3 +39,20 @@ Spec: [`../2026-11-20-ontology-derived-suites.md`](../2026-11-20-ontology-derive
 | 32 | [Coverage inventory and strategy baselines](32-coverage-inventory-and-strategy-baselines.md) | 28 | done |
 | 33 | [Seeded organisations leave some values absent](33-seeded-organisations-leave-some-values-absent.md) | 08 | done |
 | 34 | [Value history inside a source](34-value-history-inside-a-source.md) | 11 | done |
+
+## Paper check
+
+Spec: [`../2026-12-10-paper-check.md`](../2026-12-10-paper-check.md). Stage 1 is 35–42, before the preprint of 14 December 2026; stage 2 is 43–44.
+
+| N | Ticket | Blocked by | Status |
+|---|---|---|---|
+| 35 | [Class ablation command](35-class-ablation-command.md) | none | ready-for-agent |
+| 36 | [Paper check: model-free numbers](36-paper-check-model-free-numbers.md) | none | ready-for-agent |
+| 37 | [Class ablation in the paper check](37-class-ablation-in-the-paper-check.md) | 35, 36 | ready-for-agent |
+| 38 | [Worked example in the paper check](38-worked-example-in-the-paper-check.md) | 36 | ready-for-agent |
+| 39 | [Sealing round trip in the paper check](39-sealing-round-trip-in-the-paper-check.md) | 36 | ready-for-agent |
+| 40 | [Meridian attempt table](40-meridian-attempt-table.md) | 36 | ready-for-agent |
+| 41 | [Full mode](41-full-mode.md) | 36 | ready-for-agent |
+| 42 | [Release 0.5.0 with the paper check in CI](42-release-0-5-0-with-the-paper-check-in-ci.md) | 35, 36, 37, 38, 39, 40, 41 | ready-for-agent |
+| 43 | [Figures from the paper check](43-figures-from-the-paper-check.md) | 42 | ready-for-agent (stage 2) |
+| 44 | [Class ablation on stored runs](44-class-ablation-on-stored-runs.md) | 35 | ready-for-agent (stage 2) |
