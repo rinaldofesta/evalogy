@@ -1006,7 +1006,7 @@ def ontology_ablate(
         typer.echo("class\tstrategy\tremoved\tkept\tfailures\tlost\tp\tq")
         for row in payload["rows"]:
             if row["status"] == "not_evaluable":
-                typer.echo(f"{row['class']}\tnot_evaluable\t0\t{row['kept']}")
+                typer.echo(f"{row['class']}\tnot_evaluable\t0\t{row['kept']}\t-\t-\t-\t-")
             for cell in row["cells"]:
                 typer.echo(f"{row['class']}\t{cell['strategy']}\t{row['removed_probes']}\t{row['kept']}\t"
                            f"{cell['failures']}\t{cell['lost']}\t{cell['p']:.4g}\t{cell['q']:.4g}")

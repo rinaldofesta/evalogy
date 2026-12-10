@@ -78,6 +78,18 @@ def test_absent_class_on_borea(tmp_path):
                                "kept": report["population"], "status": "not_evaluable", "cells": []}]
 
 
+def test_worked_example_kept_set(tmp_path):
+    ontology = BOREA / "ontology"
+    inputs = build_inputs(ontology, tmp_path, "--clean-instances", BOREA / "clean-instances.json",
+                          "--conflict-plan", BOREA / "conflict-plan.json")
+    rules = set(json.loads((ontology / "governance.json").read_bytes())["precedence_rules"])
+    probes = json.loads(inputs[1].read_bytes())["probes"]
+    kept = [p for p in probes if not any(d.partition("@")[0] in rules for d in p["depends_on"])]
+    row = success("ontology", "ablate", *inputs, "--class", "rules")["rows"][0]
+    assert 0 < len(kept) < len(probes)
+    assert (row["removed_probes"], row["kept"]) == (len(probes) - len(kept), len(kept))
+
+
 def assert_spec_error(*args):
     result = cli("ontology", "ablate", *args, "--json")
     assert result.exit_code == 3, result.output
