@@ -79,6 +79,12 @@ def run_result_payload(
     return payload.model_dump()
 
 
+# Inspect's default runs every question of a 22-question suite at once; with OpenAI-SDK
+# providers (OpenAI, OpenRouter) every connection then timed out for the whole first
+# attempt. Eight at once completed on the same suite and model.
+MAX_SAMPLES = 8
+
+
 def _default_eval(**kwargs):
     """Run Inspect with the task function, then re-read its persisted log."""
     import inspect_ai
@@ -144,6 +150,7 @@ def execute(
                     },
                     log_dir=str(run_dir),
                     display="none",
+                    max_samples=MAX_SAMPLES,
                     **({"log_realtime": False} if record.sealed else {}),
                     model_roles=(
                         {"grader": request["grader"]} if request["grader"] else None

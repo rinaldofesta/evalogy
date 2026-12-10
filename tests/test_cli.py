@@ -668,3 +668,15 @@ def test_unexpected_exception_is_redacted_without_a_traceback(monkeypatch):
     assert result.exit_code == 4
     assert result.stderr.startswith("error: RuntimeError: boom")
     assert "Traceback" not in result.stdout + result.stderr
+
+
+def test_a_run_asks_inspect_for_at_most_eight_questions_at_once(monkeypatch):
+    seen = {}
+    writer = _writing_eval(True)
+
+    def recording(**kwargs):
+        seen.update(kwargs)
+        return writer(**kwargs)
+    monkeypatch.setattr("evalogy.runner._default_eval", recording)
+    assert RUNNER.invoke(app, ["run", "--model", "ollama/test", "--k", "1"]).exit_code == 0
+    assert seen["max_samples"] == 8

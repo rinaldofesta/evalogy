@@ -4,7 +4,7 @@ import json
 import re
 
 import pytest
-from inspect_ai.model import ModelOutput
+from inspect_ai.model import ModelOutput, ModelUsage
 from tests.helpers.builder import build_command, call, submission
 from tests.helpers.ontology import invoke, read, success
 
@@ -192,8 +192,9 @@ def test_build_checks_raw_before_model(comparison_case, tmp_path, monkeypatch, a
 
 def test_build_cannot_continue_without_metering(comparison_case, tmp_path, monkeypatch):
     _, org, _, _ = comparison_case
-    result = build_command(monkeypatch, tmp_path, org, lambda *_: ModelOutput.for_tool_call(
-        "mockllm", "read", {"identifier": "missing"}))
+    unmetered = ModelOutput.for_tool_call("mockllm", "read", {"identifier": "missing"})
+    unmetered.usage = ModelUsage(input_tokens=0, output_tokens=0, total_tokens=0)
+    result = build_command(monkeypatch, tmp_path, org, lambda *_: unmetered)
     assert result["status"] == "transport_error" and "token usage" in result["reason"]
     assert result["attempts"] == 1 and result["usage"]["billed_cost"] is None
 

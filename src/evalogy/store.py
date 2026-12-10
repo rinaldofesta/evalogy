@@ -523,9 +523,9 @@ class RunStore:
 
     def save_log(self, log, path: Path, *, record: RunRecord | None = None, digest: str | None = None,
                  source: str = "import", id: str | None = None) -> RunRecord:
-        from evalogy.report.log_adapter import length_diagnostics, log_header
+        from evalogy.report.log_adapter import log_header, void_diagnostics
 
-        diagnostics = length_diagnostics(log)
+        diagnostics = void_diagnostics(log)
         report = None if diagnostics else report_to_dict(log)
         header = vars(log_header(log)).copy() if report is None else report["header"]
         if record is None:
