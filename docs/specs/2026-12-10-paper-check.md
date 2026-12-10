@@ -82,7 +82,7 @@ flowchart TD
 29. As a reader, I want the panel's analysis scripts to read the committed table, so that they run outside the author's machine.
 30. As a reader, I want the worked example's comparison builds (all-renamed, and one rule changed) committed with the script that generates them, so that I can rerun the 32/32, 30/32 and 34/35 results.
 31. As a reader, I want Table VI checked by applying the restriction directly, so that no fabricated run is needed.
-32. As a reader, I want the sealed protocol round trip checked (commit, sealed generation, verification, unsealing), and a tampered copy to fail on the integrity check, so that the sealing claim is tested and not only described.
+32. As a reader, I want the sealed protocol round trip checked (commit, sealed generation, verification, unsealing), and a tampered copy to fail verification, so that the sealing claim is tested and not only described.
 33. As a reader, I want decimals compared at the precision the paper prints them, so that the check tests the paper's text and not a hidden tolerance.
 34. As a reader, I want a printed inequality checked against the unrounded value, so that "p ≤ 1.1 × 10⁻¹²" fails when the true value is 1.149 × 10⁻¹².
 35. As an author, I want the full mode to read a plain-text export of the manuscript and confirm that every expected printed form appears at each listed location, so that a stale number in the abstract or a caption fails the check.
@@ -138,7 +138,7 @@ flowchart TD
 
 **Sealing**
 
-- The check runs commit, sealed generation, commitment verification and unsealing, and requires success. It then alters one byte of the organisation and requires the verification to fail on integrity. No fixed digest is compared, because the nonce is random.
+- The check runs commit, sealed generation, commitment verification and unsealing, and requires success. It then alters one byte of a raw record of the organisation and requires the verification to exit 3. The sealed command reports no reason by design, so the exit code is the only signal. No fixed digest is compared, because the nonce is random.
 
 **Tooling**
 
@@ -180,9 +180,24 @@ flowchart TD
 
 ## Further Notes
 
+Ablation of the validation ontology with the instrument's restriction, computed on 2026-12-10 at commit 1edabb8 (299 probes; six strategies with failures; the exact test and BH as specified above). The paper check will pin these values:
+
+| Class | m | Kept |
+|---|---|---|
+| functions | 13 | 286 |
+| rules | 6 | 293 |
+| periods | 10 | 289 |
+| actions | 22 | 277 |
+| permissions | 41 | 258 |
+| governance + actions | 51 | 248 |
+
+- 36 evaluable cells; 23 significant at BH q < 0.05; 10 with zero lost detections; 3 non-significant with losses: rules × never_refuse (x = 1, q = 0.856), periods × never_refuse (x = 4, q = 0.066), periods × read_all_apply_none (x = 4, q = 0.079).
+- The hand-computable example: rules × most_recent, N = 299, K = 47, m = 6, x = 4, p = P(X ≥ 4) = 0.006399, q = 0.010.
+- Without governance and actions, four strategies (most_recent, never_refuse, always_refuse_conflict, read_all_apply_none) still fail 4 retired-property probes each; always_act, ignore_permissions and rule_follower fail none.
+
 Paper edits that follow from this spec, made as suggestions in the shared document:
 
-- Abstract, Section 10.3 and Fig. 7 with the instrument's ablation: rules m = 6, periods m = 10, governance + actions m = 51. One sentence on why the documents source stays: it carries property retirements, which is why four strategies still differ on four retired-property probes.
+- Abstract, Section 10.3 and Fig. 7 with the instrument's ablation above, in place of 25 significant cells, eleven zero-loss cells, rules m = 5, periods m = 8 and governance + actions m = 58. One sentence on why the documents source stays: it carries property retirements, which is why four strategies still differ on four retired-property probes.
 - Section 10.5: "4,000 random instances" stays true once the test is raised.
 - Section 9 and the Introduction: the Meridian baseline prompt stated the resolution rule; saturation holds "with a prompt that states the resolution rule but no refusal procedure".
 - Threats to validity: the Fisher tests are not conservative relative to the paired analysis with a perfect reference.
