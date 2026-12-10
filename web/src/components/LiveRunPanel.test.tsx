@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runFixture } from "@/test/fixtures";
@@ -20,17 +20,17 @@ describe("LiveRunPanel", () => {
     act(() => source.onmessage?.({ data: JSON.stringify({ status: run.status, error: run.error }) }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Void run: output truncated");
     expect(screen.getByText("void")).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /Open run detail/ })).not.toBeInTheDocument();
   });
 
-  it("fills atomically and shows the compact server outcome", async () => {
+  it("shows status and the fixed run size while running, then hands the finished run to its owner", async () => {
     const source = new FakeSource();
+    const onTerminal = vi.fn();
     vi.mocked(api.watchRun).mockReturnValue(source as unknown as EventSource);
     vi.mocked(api.getRun).mockResolvedValue(runFixture());
-    render(<MemoryRouter><LiveRunPanel jobId="run-1" questions={2} repeats={3} model="anthropic/test" suite="starter" /></MemoryRouter>);
+    render(<MemoryRouter><LiveRunPanel jobId="run-1" questions={2} repeats={3} model="anthropic/test" suite="starter" onTerminal={onTerminal} /></MemoryRouter>);
     expect(screen.getByText("running…")).toBeInTheDocument();
+    expect(screen.getByText(/2 questions × 3 attempts = 6 answers/)).toBeInTheDocument();
     act(() => source.onmessage?.({ data: JSON.stringify({ status: "completed", error: null }) }));
-    expect(await screen.findByText(/Right every time/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open run detail →" })).toHaveAttribute("href", "/reports/run-1");
+    await waitFor(() => expect(onTerminal).toHaveBeenCalledWith(expect.objectContaining({ id: "run-1", status: "completed" })));
   });
 });

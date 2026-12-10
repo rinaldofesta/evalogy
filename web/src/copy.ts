@@ -8,7 +8,7 @@ export const NAV_COPY = {
   label: "primary navigation",
   run: "Run",
   reports: "Reports",
-  connect: "Connect a model",
+  connect: "Providers",
   howItWorks: "How it works",
   themeTitle: (theme: "system" | "light" | "dark") => `theme: ${theme} — switch appearance`,
   apiConnected: "API connected",

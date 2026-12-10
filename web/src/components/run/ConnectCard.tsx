@@ -1,8 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { api } from "@/api";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { CONNECT_COPY } from "@/copy";
@@ -43,14 +41,15 @@ export function ConnectCard({ provider, onConnected }: ConnectCardProps) {
   }
 
   return (
-    <Card className="gap-3 border border-line bg-panel p-4">
-      <div className="flex items-center justify-between gap-3">
-        <strong>{provider.label}</strong>
-        <Badge variant="outline" className={provider.connected ? "border-verdict-reliable/50 text-verdict-reliable" : "text-faint"}>
+    <div className="grid gap-x-8 gap-y-2 py-4 md:grid-cols-[220px_1fr]">
+      <div>
+        <p className="text-[14px] font-medium">{provider.label}</p>
+        <p className={provider.connected ? "mt-0.5 flex items-center gap-1.5 text-[12px] text-verdict-reliable" : "mt-0.5 flex items-center gap-1.5 text-[12px] text-faint"}>
+          <span aria-hidden="true" className={provider.connected ? "size-1.5 rounded-full bg-verdict-reliable" : "size-1.5 rounded-full border border-faint"} />
           {noKeyNeeded ? CONNECT_COPY.noKeyNeeded : provider.connected ? CONNECT_COPY.connected : isUrl ? CONNECT_COPY.url : CONNECT_COPY.pasteKey}
-        </Badge>
+        </p>
       </div>
-      {hint && <p className="text-xs text-faint">{hint}</p>}
+      <div>
       <form className="flex flex-col gap-2 sm:flex-row" onSubmit={save}>
         <div className="grid flex-1 gap-1.5">
           <Label htmlFor={`connect-${provider.id}`} className="sr-only">
@@ -64,13 +63,16 @@ export function ConnectCard({ provider, onConnected }: ConnectCardProps) {
             placeholder={isUrl ? urlPlaceholder : CONNECT_COPY.keyPlaceholder}
             value={value}
             onChange={(event) => setValue(event.target.value)}
+            className="h-8 bg-panel font-mono text-[13px]"
           />
         </div>
         <Button type="submit" disabled={saving || !value.trim()}>
           {saving ? CONNECT_COPY.saving : CONNECT_COPY.save}
         </Button>
       </form>
-      {error && <p className="text-xs text-verdict-unreliable">{error}</p>}
-    </Card>
+      {hint && <p className="mt-1.5 text-[12px] text-faint">{hint}</p>}
+      {error && <p className="mt-1.5 text-[12px] text-verdict-unreliable">{error}</p>}
+      </div>
+    </div>
   );
 }

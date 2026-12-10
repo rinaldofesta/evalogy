@@ -1,15 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
-import { tilesFrom, VerdictMosaic } from "@/components/VerdictMosaic";
-import { SectionLabel } from "@/components/viz/SectionLabel";
-import { StatTile } from "@/components/viz/StatTile";
+import { useEffect, useState } from "react";
 import { StatusBadge } from "@/components/viz/StatusBadge";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { LIVE_COPY } from "@/copy";
 import { useRunStatus } from "@/hooks";
-import { elapsed, pct, shortModel } from "@/lib/format";
+import { elapsed, shortModel } from "@/lib/format";
 import type { Run } from "@/types";
 
 interface LiveRunPanelProps {
@@ -21,8 +13,7 @@ interface LiveRunPanelProps {
   onTerminal?: (run: Run) => void;
 }
 
-/** /new's right column after launch. Honest by construction: while running it shows
- * only what the server actually reports — status, elapsed, and fixed dimensions. */
+/** A run in flight. The server reports only status and errors, so this shows only those, the fixed size, and the time spent. */
 export function LiveRunPanel({ jobId, questions, repeats, model, suite, onTerminal }: LiveRunPanelProps) {
   const watch = useRunStatus(jobId);
   const run = watch.run;
@@ -40,50 +31,24 @@ export function LiveRunPanel({ jobId, questions, repeats, model, suite, onTermin
     if (watch.terminal && run) onTerminal?.(run);
   }, [onTerminal, run, watch.terminal]);
 
-  const tiles = useMemo(() => (run?.report ? tilesFrom(run.report) : undefined), [run?.report]);
-  // Once the report loads, its own dimensions are the honest source of truth — questions/repeats
-  // are only a pre-launch estimate, and the wizard on the left stays editable after launch, so
-  // they can drift from what the running job actually used.
-  const mosaicQuestions = run?.report?.probes.length ?? questions;
-  const mosaicRepeats = run?.report?.probes[0]?.epochs_total ?? run?.report?.header.k ?? repeats;
+  const error = watch.error ?? run?.error;
 
   return (
-    <Card className="space-y-4 p-4">
-      <SectionLabel>
-        {status === "completed"
-          ? LIVE_COPY.doneTitle(shortModel(model))
-          : LIVE_COPY.liveTitle(shortModel(model), suite)}
-      </SectionLabel>
-
+    <div className="border-t border-line pt-6">
       <div className="flex items-center gap-3">
         <StatusBadge status={status} />
         {(status === "queued" || status === "running") && (
-          <span className="font-mono text-xs text-muted-foreground">{elapsed(startedAt)}</span>
+          <span className="font-mono text-[12px] text-muted-foreground">{elapsed(startedAt)}</span>
         )}
       </div>
-
-      {mosaicQuestions > 0 && (
-        <VerdictMosaic questions={mosaicQuestions} repeats={mosaicRepeats} tiles={tiles} />
+      <p className="mt-3 text-[22px] font-semibold tracking-tight">{shortModel(model)} on {suite}</p>
+      <p className="mt-1 text-[13px] text-muted-foreground">
+        {questions > 0 ? `${questions} questions × ${repeats} attempts = ${questions * repeats} answers.` : `${repeats} attempts per question.`}
+        {" "}The report opens here when the run finishes.
+      </p>
+      {(status === "failed" || status === "interrupted" || status === "void") && error && (
+        <p role="alert" className="mt-4 font-mono text-[12px] break-words text-verdict-unreliable">{error}</p>
       )}
-
-      {status === "completed" && run?.report && (
-        <>
-          {run.verdict?.sentence && <p className="text-[13px] font-medium">{run.verdict.sentence}</p>}
-          <div className="grid grid-cols-2 gap-2">
-            <StatTile label={LIVE_COPY.reliability} value={pct(run.report.overall.pass_k_rate)} sub={LIVE_COPY.reliabilitySub(run.report.header.k)} />
-            <StatTile label={LIVE_COPY.average} value={pct(run.report.overall.mean_rate)} sub={LIVE_COPY.averageSub} />
-          </div>
-          <Button variant="outline" size="sm" nativeButton={false} render={<Link role="link" to={`/reports/${jobId}`} />}>
-            {LIVE_COPY.openDetail}
-          </Button>
-        </>
-      )}
-
-      {(status === "failed" || status === "interrupted" || status === "void") && (watch.error || run?.error) && (
-        <Alert variant="destructive">
-          <AlertDescription className="break-words font-mono text-xs">{watch.error ?? run?.error}</AlertDescription>
-        </Alert>
-      )}
-    </Card>
+    </div>
   );
 }

@@ -26,7 +26,7 @@ export function ModelSelect({ models, providers, value, onChange }: ModelSelectP
   }), [models, providers]);
 
   return (
-    <span className="inline-grid gap-2">
+    <span className="grid gap-2">
       <select
         aria-label={RUN_COPY.modelLabel}
         className={SELECT_CLASS}
@@ -37,7 +37,7 @@ export function ModelSelect({ models, providers, value, onChange }: ModelSelectP
           <optgroup key={provider.id} label={provider.label}>
             {rows.map((model) => (
               <option key={model.id} value={model.id}>
-                {model.label}{model.connected ? " · ●" : ""}
+                {model.label}{model.connected ? "" : " (not connected)"}
               </option>
             ))}
           </optgroup>
@@ -50,7 +50,7 @@ export function ModelSelect({ models, providers, value, onChange }: ModelSelectP
       {!known && (
         <Input
           aria-label={RUN_COPY.customModel}
-          className="min-w-64 bg-raised font-mono"
+          className="h-9 bg-panel font-mono text-[13px]"
           placeholder={RUN_COPY.customModelPlaceholder}
           value={value}
           onChange={(event) => onChange(event.target.value)}

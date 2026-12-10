@@ -31,31 +31,49 @@ describe("Report", () => {
     expect(screen.queryByText("Not reliable.")).not.toBeInTheDocument();
   });
 
-  it("renders the server sentence, mosaic and three-word gap legend", async () => {
+  it("leads with the verdict, pass^k with its interval, and the server sentence", async () => {
     view();
-    expect(await screen.findByRole("heading", { name: "Not reliable." })).toBeInTheDocument();
-    expect(screen.getByText("Right every time on 1 of 2 questions.")).toBeInTheDocument();
-    const mosaic = screen.getByRole("img", { name: "Answer grid: 2 questions by 3 repeats" });
-    expect(mosaic.querySelectorAll("span")).toHaveLength(6);
-    expect(screen.getByText(/right every time 50%/)).toBeInTheDocument();
-    expect(screen.getByText(/only sometimes/)).toBeInTheDocument();
-    expect(screen.getByText("never")).toBeInTheDocument();
+    expect(await screen.findByText("Inconsistent")).toBeInTheDocument();
+    expect(screen.getByText("Not reliable. Right every time on 1 of 2 questions.")).toBeInTheDocument();
+    expect(screen.getByText("pass^3")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /^50%, 95% interval 9–91%$/ })).toBeInTheDocument();
   });
 
-  it("keeps Details closed by default and opens it for #details", async () => {
-    const first = view();
-    const details = (await screen.findByText("Details")).closest("details")!;
-    expect(details).not.toHaveAttribute("open");
-    first.unmount();
-    view("/reports/run-1#details");
-    expect((await screen.findByText("Details")).closest("details")).toHaveAttribute("open");
+  it("draws pass^1 to pass^k from per-question attempt counts", async () => {
+    view();
+    // p1 passed 1 of 3, p2 passed 3 of 3: pass^1 = (1/3 + 1) / 2, pass^2 = (0 + 1) / 2, pass^3 = 1/2.
+    expect(await screen.findByRole("img", { name: "pass^1 67%, pass^2 50%, pass^3 50%" })).toBeInTheDocument();
+  });
+
+  it("lists mixed questions first and filters them with counted chips kept in the URL", async () => {
+    view();
+    await screen.findByText("Inconsistent");
+    const rows = screen.getAllByRole("row").filter((row) => row.getAttribute("tabindex") === "0");
+    expect(rows.map((row) => row.textContent)).toEqual([expect.stringContaining("p1"), expect.stringContaining("p2")]);
+    await userEvent.click(screen.getByRole("button", { name: "Never 0" }));
+    expect(screen.getByText("No questions in this group.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Sometimes 1" }));
+    expect(screen.getByText("p1")).toBeInTheDocument();
+    expect(screen.queryByText("p2")).not.toBeInTheDocument();
+  });
+
+  it("opens a question from the URL, shows the failed attempt's evidence, and steps with j and Escape", async () => {
+    view("/reports/run-1?q=p1");
+    const panel = await screen.findByRole("dialog", { name: "question p1" });
+    expect(panel).toHaveTextContent("Attempt 2 failed: committed to an answer when it should have refused");
+    expect(panel).toHaveTextContent("The first value.");
+    expect(panel).toHaveTextContent("wiki");
+    await userEvent.keyboard("j");
+    expect(await screen.findByRole("dialog", { name: "question p2" })).toHaveTextContent("Attempt 1 passed.");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
   it("saves HTML and copies the exact three-line summary", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
     view();
-    await userEvent.click(await screen.findByRole("button", { name: "Save report" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Save HTML" }));
     expect(downloadReport).toHaveBeenCalledWith(expect.objectContaining({ id: "run-1" }), "html");
     await userEvent.click(screen.getByRole("button", { name: "Copy summary" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
@@ -65,14 +83,15 @@ describe("Report", () => {
   it("hides Archive for bundled reports", async () => {
     vi.mocked(api.getRun).mockResolvedValue(runFixture({ source: "bundled" }));
     view();
-    await screen.findByText("Not reliable.");
+    await screen.findByText("Inconsistent");
     expect(screen.queryByRole("button", { name: "Archive" })).not.toBeInTheDocument();
   });
 
   it("shows the live panel for a queued run", async () => {
     vi.mocked(api.getRun).mockResolvedValue(runFixture({ status: "queued", report: null, verdict: null, receipt: null }));
     view();
-    expect(await screen.findByText(/live —/)).toBeInTheDocument();
+    expect(await screen.findByText("claude-sonnet-4 on starter")).toBeInTheDocument();
+    expect(screen.getByText(/2 questions × 3 attempts = 6 answers/)).toBeInTheDocument();
     expect(screen.getByText("running…")).toBeInTheDocument();
   });
 });
