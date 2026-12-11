@@ -96,6 +96,17 @@ describe("Report", () => {
     expect(writeText.mock.calls[0][0].split("\n")).toHaveLength(3);
   });
 
+  it("names each candidate's condition in the Compare picker, so two runs of one model are told apart", async () => {
+    vi.mocked(api.listRuns).mockResolvedValue([
+      runFixture({ id: "run-2", request: { ...runFixture().request, condition: "none" } }),
+      runFixture({ id: "run-3", request: { ...runFixture().request, condition: "ontology" } }),
+    ]);
+    view();
+    await userEvent.click(await screen.findByRole("button", { name: "Compare…" }));
+    expect(await screen.findByText("starter · No help · k=3")).toBeInTheDocument();
+    expect(screen.getByText("starter · Ontology given to the agent · k=3")).toBeInTheDocument();
+  });
+
   it("hides Archive for bundled reports", async () => {
     vi.mocked(api.getRun).mockResolvedValue(runFixture({ source: "bundled" }));
     view();

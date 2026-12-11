@@ -6,7 +6,7 @@ import { useAsync } from "@/hooks";
 import { pValue, shortModel } from "@/lib/format";
 import { attemptsOf } from "@/lib/outcomes";
 import { cn } from "@/lib/utils";
-import { conditionLabel } from "@/components/organisation/families";
+import { conditionLabel, runDetail } from "@/components/organisation/families";
 import type { ComparisonIntervention, ComparisonResult, Probe, Run } from "@/types";
 
 const ALPHA = 0.05;
@@ -73,10 +73,18 @@ export function verdictSentence(comparison: ComparisonResult, a: string, b: stri
   return { text: `${better} passes more attempts: ${wins} of the ${counts.discordant} paired attempts where the runs disagree.`, significant: true };
 }
 
-/** The same model run under two conditions compares the condition; anything else compares the model. */
+const REQUEST_INTERVENTIONS = ["model", "condition", "scaffold", "engine", "grader", "k", "seed"] as const;
+
+/**
+ * The first request field that differs is the one compared. A condition counts only when both runs
+ * have one: a run without a condition used a hand-written suite, so its suite differs as well.
+ * With nothing different the model is compared, and the server reports that it did not change.
+ */
 export function interventionOf(a: Run, b: Run): ComparisonIntervention {
-  const sameModel = a.request.model === b.request.model;
-  return sameModel && (a.request.condition ?? null) !== (b.request.condition ?? null) ? "condition" : "model";
+  return REQUEST_INTERVENTIONS.find((field) => {
+    if (field === "condition" && !(a.request.condition && b.request.condition)) return false;
+    return (a.request[field] ?? null) !== (b.request[field] ?? null);
+  }) ?? "model";
 }
 
 type Shift = "better" | "worse" | "swapped";
@@ -148,7 +156,7 @@ export default function Compare() {
           <Link key={run.id} to={`/reports/${run.id}`} className="bg-panel p-5 hover:bg-raised/50">
             <p className="text-[12px] text-faint">{role}</p>
             <p className="mt-1 text-[17px] font-semibold tracking-tight">{name}</p>
-            <p className="text-[12px] text-muted-foreground">{byCondition && `${shortModel(run.request.model)} · `}{run.request.suite} · k={run.request.k}</p>
+            <p className="text-[12px] text-muted-foreground">{byCondition ? `${shortModel(run.request.model)} · ${run.request.suite} · k=${run.request.k}` : runDetail(run.request)}</p>
             <div className="mt-4 flex items-end justify-between gap-4">
               <VerdictMark verdict={run.verdict!.label} />
               <div className="text-right">

@@ -17,7 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A run is void when more than 1% of its attempts are stopped by the clock or the output length. A void run is shown as not a result and is never compared.
 - The random-removal control matches by family and level: a random exclusion takes from each (family, level) group as many questions as the removal took, and `control.matching` states the rule used.
 - Reports show dated and undated questions as separate strata within each family and level.
-- Scorer `det-derived-6`: a refusal decided by a role or permission rule needs only that rule as evidence; a refusal decided by the object's state still needs its record. `scripts/rescore_panel.py` re-scores stored runs with the current scorer and lists every changed attempt.
+- Scorer `det-derived-6`, which replaces `det-derived-5` for derived suites: a refusal decided by a role or permission rule needs only that rule as evidence; a refusal decided by the object's state still needs its record. Its effect on the December panel was computed on the panel's own logs before it was adopted, so that re-scoring is post hoc (amendment 3 of `docs/panel-preregistration.md`). `scripts/rescore_panel.py` re-scores stored runs with the current scorer and lists every changed attempt.
+- `research/panel-2026-12/`: the December panel of five models on professional services, with and without the ontology. Preregistered result under `det-derived-5`: no model met the bar for a relevant benefit. Post-hoc re-scoring under `det-derived-6`: three of five did.
+- The Run page lists the models each connected provider offers, read from the provider's own model-listing endpoint, and a How it works page explains the flow, the checks and the verdicts.
 - The report header names the run condition.
 
 ### Changed
@@ -26,6 +28,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Runs retry an attempt that ends in a provider error once, and run at most eight questions at once.
 - The user documentation describes organisations, launches and the launch report; the glossary defines Launch.
 - Provider SDK minimum versions are raised, and Inspect is upgraded to 0.3.297.
+
+### Fixed
+
+- Compare chooses the request field that differs as the compared dimension: two runs that differ only in seed compare the seed, and a run without a condition is never compared as a condition. The Compare picker and the Compare cards name each run's condition.
+- `scripts/rescore_panel.py` gives an attempt stopped by the clock or the output length the same cause as the report does, and checks each run's suite digest from its own log.
 
 
 ## [0.5.0] - 2026-12-10

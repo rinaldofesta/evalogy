@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { api } from "@/api";
 import { LiveRunPanel } from "@/components/LiveRunPanel";
-import { conditionLabel } from "@/components/organisation/families";
+import { conditionLabel, runDetail } from "@/components/organisation/families";
 import { CoverageSection, FamilyBreakdown, LaunchPanel, useLaunch } from "@/components/report/LaunchPanel";
 import { Hero, ReportBody } from "@/components/report/ReportBody";
 import { Button } from "@/components/ui/button";
@@ -34,7 +34,7 @@ function ComparePicker({ current, onPick }: { current: string; onPick: (id: stri
         {choices.map((run) => (
           <li key={run.id}>
             <button onClick={() => onPick(run.id)} className="flex w-full items-baseline justify-between gap-4 py-2 text-left text-[13px] hover:text-foreground">
-              <span><span className="font-medium">{shortModel(run.request.model)}</span> <span className="text-muted-foreground">{run.request.suite} · k={run.request.k}</span></span>
+              <span><span className="font-medium">{shortModel(run.request.model)}</span> <span className="text-muted-foreground">{runDetail(run.request)}</span></span>
               <span className="font-mono text-[12px] text-faint">{fmtTs(run.created_at)}</span>
             </button>
           </li>

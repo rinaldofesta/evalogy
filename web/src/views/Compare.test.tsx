@@ -48,6 +48,40 @@ describe("Compare", () => {
     expect(screen.getByText(/the other failed, p < 0\.0001\./)).toBeInTheDocument();
   });
 
+  it("does not call it a condition comparison when one run has no condition, as a hand-written suite run", async () => {
+    vi.mocked(api.getRun).mockImplementation(async (id) => runFixture({
+      id: id === "b" ? "b" : "run-1",
+      request: { ...runFixture().request, condition: id === "b" ? "ontology" : null },
+    }));
+    vi.mocked(api.compareRuns).mockResolvedValue(withOverall({ p_value: 0.25 }));
+    view();
+    await screen.findByText(/No reliable difference/);
+    expect(api.compareRuns).toHaveBeenCalledWith("run-1", "b", "model");
+    expect(screen.queryByText("No condition")).not.toBeInTheDocument();
+  });
+
+  it("compares the seed when two runs of one model differ only in seed", async () => {
+    vi.mocked(api.getRun).mockImplementation(async (id) => runFixture({
+      id: id === "b" ? "b" : "run-1",
+      request: { ...runFixture().request, seed: id === "b" ? 1 : 0 },
+    }));
+    vi.mocked(api.compareRuns).mockResolvedValue(withOverall({ p_value: 0.25 }));
+    view();
+    await screen.findByText(/No reliable difference/);
+    expect(api.compareRuns).toHaveBeenCalledWith("run-1", "b", "seed");
+  });
+
+  it("shows each run's condition when different models are compared", async () => {
+    vi.mocked(api.getRun).mockImplementation(async (id) => (id === "b"
+      ? { ...better, request: { ...better.request, condition: "ontology" } }
+      : runFixture({ request: { ...runFixture().request, condition: "ontology" } })));
+    vi.mocked(api.compareRuns).mockResolvedValue(withOverall({ p_value: 0.25 }));
+    view();
+    await screen.findByText(/No reliable difference/);
+    expect(api.compareRuns).toHaveBeenCalledWith("run-1", "b", "model");
+    expect(screen.getAllByText("starter · Ontology given to the agent · k=3")).toHaveLength(2);
+  });
+
   it("names the better run only when the paired test is significant", async () => {
     vi.mocked(api.compareRuns).mockResolvedValue(withOverall({ a_wins: 0, b_wins: 9, discordant: 9, p_value: 0.004 }));
     view();

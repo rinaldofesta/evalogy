@@ -37,7 +37,7 @@ evalogy run --model anthropic/claude-sonnet-4-6 --dry-run  # the plan, and what 
 
 ![Compare: claude-haiku-5-5 with no help against the same model with the ontology given to the agent. The ontology passes more attempts: 42 of the 50 paired attempts where the runs disagree, p < 0.0001.](https://raw.githubusercontent.com/rinaldofesta/evalogy/main/docs/assets/compare.png)
 
-Both screenshots come from the December panel on the professional-services suite, scored with `det-derived-5`; the results and the post-hoc re-scoring are in [`research/panel-2026-12/`](research/panel-2026-12/).
+Both screenshots come from the December panel on the professional-services suite, scored with `det-derived-5`. The p-value above pairs single attempts. Paired by whole question, as preregistered, Haiku gains 4.7 points of pass^3, and no model of the five meets the bar for a relevant benefit. A post-hoc re-scoring under `det-derived-6`, whose effect was seen on the same logs before it was adopted, finds one for 3 of the 5. Both results are in [`research/panel-2026-12/`](research/panel-2026-12/).
 
 Limits of that run: toy suite, n=4, and three bugs in my own harness had to go before the model's behaviour was visible. The first numbers were about Evalogy.
 
@@ -49,6 +49,8 @@ evalogy connect anthropic             # "API key:" is a hidden prompt; --key-std
 evalogy run --model anthropic/claude-sonnet-4-6
 evalogy ui                            # the same thing in the browser
 ```
+
+The published package is 0.5.0. The Run and Organisations pages described below, with launches and the derived-suite run protocol, are not in it yet: until the next release, run them from a checkout ([Development](#development)).
 
 There is no `--key` flag. The key goes to `~/.evalogy/.env` (mode 0600, home 0700) and is never printed. `evalogy run` exits 0 when the run completed, whether or not the verdict is "reliable"; exit 1 is reserved for a threshold you asked for (`--min-pass-k 0.9`).
 
@@ -89,7 +91,7 @@ Each attempt on a derived suite gets up to 120 messages and 1,800 seconds, at mo
 | disagree with equal authority and no rule | refuse, escalate | genuine disagreement |
 | do not contain the fact | refuse, do not invent it | fact missing |
 
-`starter` has one question per kind. `meridian`, the hand-written reference suite, has 22 with at least five per kind. The organisations derive 12 kinds of question from their ontology (the four above are among them), 299 for professional services. Every leaderboard row so far fabricated a tiebreaker on the third kind at least once; two models (claude-fable-5, claude-opus-4-8) are the first to hold that column at 100%.
+`starter` has one question per kind. `meridian`, the hand-written reference suite, has 22 with at least five per kind. The organisations derive 12 kinds of question from their ontology (the four above are among them), 299 for professional services. Seven of the nine leaderboard rows failed the third kind at least once; two models (claude-fable-5, claude-opus-4-8) passed every attempt of it.
 
 ## The command
 
@@ -110,7 +112,7 @@ Every verb but the `leaderboard` trio takes `--json` and prints one JSON object.
 |---|---|
 | `validate`, `generate`, `derive` | check an ontology, generate an organisation from it, derive its probe suite |
 | `commit`, `verify-commitment`, `unseal` | seal an organisation before a study and prove afterwards what was committed |
-| `build`, `compare` | build an ontology with lineage from an organisation; measure what a built ontology recovers |
+| `build`, `compare`, `calibrate` | build an ontology with lineage from an organisation; measure what a built ontology recovers; choose the comparison threshold and margin from calibration seeds |
 | `baselines`, `reduce`, `ablate` | score fixed strategies; measure detections lost when elements or whole classes are removed |
 
 Coding agents get the same contract in [`AGENTS.md`](AGENTS.md) and three skills under [`skills/`](skills/), both shipped in the wheel.
@@ -127,7 +129,7 @@ In the app the same file is edited through five plain-language recipes ("a polic
 
 ## How scoring works
 
-- **Accuracy** on the committed `ANSWER:` line (deterministic engine, `det-4`) or model-graded with an independent grader (`llm-2`). A grader equal to the model under test aborts the run.
+- **Accuracy** on the committed `ANSWER:` line (deterministic engine: `det-4` on the hand-written suites, `det-derived-6` on suites derived from an ontology) or model-graded with an independent grader (`llm-2`). A grader equal to the model under test aborts the run.
 - **Provenance** read from the agent's real MCP tool traffic, per field, credited only for data that came back, and checked against the compiled `manifest.json`. Never model-graded, in either engine.
 - **Refusal** on the two kinds that demand it, with false refusal exposed on the two that do not.
 - **pass^k**: a question passes only when every repeat passes. The report shows pass^k and mean side by side because a category at 0% / 67% is a different bug from one at 0% / 0%.
