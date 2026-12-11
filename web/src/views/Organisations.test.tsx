@@ -11,7 +11,7 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 const detail: OrganisationDetail = {
   name: "professional-services", label: "Professional services", sector: "professional services", state: "ready",
-  questions: 91, families: { lookup_no_link: 68, permission_denied: 23 }, levels: { "0": 91 },
+  questions: 92, families: { lookup_no_link: 68, permission_denied: 23, conflict_unresolved: 1 }, levels: { "0": 91 },
   ontology_sha256: "abcdef0123456789", organisation_sha256: "0123456789ab", today: "2026-01-01",
   layers: [
     { layer: "structure", groups: [{ kind: "properties", elements: [
@@ -38,6 +38,8 @@ describe("Organisations", () => {
     expect(screen.getByText(/1 elements of the ontology appear in no question/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Evaluate a model on it/ })).toHaveAttribute("href", "/?suite=professional-services");
     expect(api.prepareOrganisation).not.toHaveBeenCalled();
+    expect(screen.getByText("1 question")).toBeInTheDocument();
+    expect(screen.getByText("68 questions")).toBeInTheDocument();
   });
 
   it("prepares an organisation that was never used before describing it", async () => {

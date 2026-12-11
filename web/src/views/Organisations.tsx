@@ -92,7 +92,7 @@ function Detail({ detail }: { detail: OrganisationDetail }) {
                       <li key={family} className="rounded-md border border-line bg-panel px-4 py-3">
                         <p className="flex items-baseline justify-between gap-4 text-[13px]">
                           <span className="font-medium">{familyLabel(family)}</span>
-                          <span className="font-mono text-[12px] text-muted-foreground">{n} questions</span>
+                          <span className="font-mono text-[12px] text-muted-foreground">{n} {n === 1 ? "question" : "questions"}</span>
                         </p>
                         <p className="text-[12px] text-muted-foreground">Tests that the agent can {FAMILIES[family]?.tests}.</p>
                         {example && (
