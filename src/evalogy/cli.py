@@ -801,8 +801,10 @@ def ontology_compare(
     reference: Path = typer.Argument(..., metavar="REFERENCE"),
     organisation: Path = typer.Argument(..., metavar="ORGANISATION"),
     built: Path = typer.Argument(..., metavar="BUILT"),
-    threshold: str = typer.Option(..., "--threshold"),
-    margin: str = typer.Option(..., "--margin"),
+    threshold: str | None = typer.Option(None, "--threshold"),
+    margin: str | None = typer.Option(None, "--margin"),
+    calibration: Path | None = typer.Option(None, "--calibration", metavar="FILE",
+                                            help="Take threshold and margin from an `ontology calibrate` file."),
     out: Path | None = typer.Option(None, "--out"),
     json_output: bool = typer.Option(False, "--json"),
 ) -> None:
@@ -811,13 +813,24 @@ def ontology_compare(
 
     from evalogy.ontology import load_ontology
     from evalogy.ontology.built import load_built
+    from evalogy.ontology.calibration import load_calibration
     from evalogy.ontology.comparison import compare_ontologies
     from evalogy.ontology.organisation import verify_organisation
 
     sealed = _protect(organisation_is_sealed(organisation) or sealed_ontology(built) or sealed_ontology(reference))
+    if calibration is not None and (threshold is not None or margin is not None):
+        raise SpecError("--calibration excludes --threshold and --margin")
+    if calibration is None and (threshold is None or margin is None):
+        raise SpecError("supply --threshold and --margin, or --calibration")
     try:
-        t, m = Fraction(threshold), Fraction(margin)
         ontology = load_ontology(reference)
+        if calibration is not None:
+            values = load_calibration(calibration)
+            if values.reference_digest != ontology.digest():
+                raise ValueError("the calibration file was made for a different reference ontology")
+            threshold, margin = values.tau, values.mu
+        assert threshold is not None and margin is not None
+        t, m = Fraction(threshold), Fraction(margin)
         org = verify_organisation(ontology, organisation)
         report = compare_ontologies(ontology, org, load_built(built), threshold=t, margin=m)
         if sealed:
@@ -838,6 +851,43 @@ def ontology_compare(
         _print_json(report.model_dump())
     else:
         typer.echo(report.render())
+
+
+@ontology_app.command("calibrate")
+@_guard
+def ontology_calibrate(
+    reference: Path = typer.Argument(..., metavar="REFERENCE"),
+    seeds: str = typer.Option(..., "--seeds", metavar="LIST", help="Calibration seeds, e.g. 101,102 or 100-103."),
+    fractions: str = typer.Option("0.1,0.25,0.5", "--fractions", metavar="LIST",
+                                  help="Fractions of each element's evidence units to remove."),
+    exclude_seeds: str | None = typer.Option(None, "--exclude-seeds", metavar="LIST",
+                                             help="Study seeds that no calibration seed may share."),
+    out: Path = typer.Option(..., "--out"),
+    json_output: bool = typer.Option(False, "--json"),
+) -> None:
+    """Calibrate the comparison threshold and margin on organisations generated from other seeds."""
+    from fractions import Fraction
+
+    from evalogy.ontology import load_ontology
+    from evalogy.ontology.calibration import calibrate, parse_seeds
+
+    if sealed_ontology(reference):
+        raise SpecError("calibration needs an open reference ontology")
+    try:
+        result = calibrate(load_ontology(reference), reference, parse_seeds(seeds),
+                           tuple(Fraction(f) for f in fractions.split(",")),
+                           frozenset(parse_seeds(exclude_seeds)) if exclude_seeds else frozenset())
+        with out.open("x", encoding="utf-8") as stream:
+            stream.write(result.canonical())
+    except FileExistsError:
+        raise SpecError("calibration output must be a new file") from None
+    except (ValueError, ZeroDivisionError, OSError) as exc:
+        raise SpecError(scrub_error(str(exc))) from None
+    if json_output:
+        _print_json(result.model_dump())
+    else:
+        typer.echo(f"threshold {result.tau}, margin {result.mu}, balanced accuracy {result.balanced_accuracy_value:.4f}"
+                   + ("" if result.mu_attained else " (no margin removes every split and merge)"))
 
 
 @ontology_app.command("derive")
