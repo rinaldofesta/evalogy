@@ -22,6 +22,8 @@ FailureCause = Literal[
     "answer_not_exact",
     "wrong_value",
     "missing_evidence",
+    "stopped_by_clock",
+    "stopped_by_length",
 ]
 
 

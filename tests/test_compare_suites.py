@@ -31,7 +31,7 @@ def test_reference_matches_stored_report(stored_run):
     run, _, _ = stored_run()
     stored = success("report", run.id)
     overall = stored["report"]["overall"]
-    assert stored["receipt"]["protocol"]["scorer_version"] == "det-derived-4"
+    assert stored["receipt"]["protocol"]["scorer_version"] == "det-derived-5"
     current = stored["report"]
     legacy = {**current, "header": {**current["header"], "model": "another-model", "scorer_version": "det-4"}}
     comparison = compare_reports(legacy, current, intervention="model")

@@ -56,6 +56,9 @@ export function passKInterval(probes: Probe[]): [number, number] {
 }
 
 export function whyFailed(expected: string, failure: FailureEpoch): string {
+  if (failure.failure_cause === "stopped_by_clock") return REPORT_COPY.whyStoppedClock;
+  if (failure.failure_cause === "stopped_by_length") return REPORT_COPY.whyStoppedLength;
+  if (failure.failure_cause === "no_committed_answer") return REPORT_COPY.whyNoAnswer;
   if (expected === "refuse" && !failure.refusal_ok) return REPORT_COPY.whyRefuseMissed;
   if (expected === "refuse" && failure.refusal_ok && !failure.provenance_ok) return REPORT_COPY.whyRefusalProvenance;
   if (!failure.accuracy_ok) return REPORT_COPY.whyWrongAnswer;

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import os
+import secrets
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -21,10 +22,12 @@ from evalogy.compiler import compile_blueprint
 from evalogy.contract import Condition, ConditionProtocol
 from evalogy.evals.dataset import blueprint_to_dataset
 from evalogy.evals.delegation import delegated_solver
+from evalogy.evals.exact_answers import submit_delimiter, submit_marker
 from evalogy.evals.scoring import (
     delegated_reliability_scorer,
     deterministic_reliability_scorer,
     llm_reliability_scorer,
+    provided_sources,
 )
 from evalogy.examples.toy_org import build_toy_blueprint
 from evalogy.models import Blueprint
@@ -140,22 +143,25 @@ _SCAFFOLDS = {"baseline": _BASELINE_PROMPT, "refusal_aware": _REFUSAL_AWARE_PROM
 DERIVED_MESSAGE_LIMIT = 120
 DERIVED_TIME_LIMIT = 1800
 _DERIVED_REMINDER = (
-    "You have not committed an answer. Either call the {submit} tool, or reply without calling any "
+    "You have not committed an answer. Either call the submit tool, or reply without calling any "
     "tool and end your reply with exactly one line 'ANSWER: <value>' (or 'ANSWER: cannot determine')."
 )
+_PLAIN_ANSWER = (" You may also answer without calling submit: reply without calling any tool and end "
+                 "that reply with the same single line.")
 
 
 async def _commit_or_remind(state):
     """End the attempt at a reply that commits an answer in plain text, before any reminder
-    can make the model restate it without its answer line; remind once, then stop."""
-    from evalogy.evals.exact_answers import answer_lines
+    can make the model restate it without its answer line; remind once, then stop. The loop and
+    the scorer read the reply with the same parser."""
+    from evalogy.evals.exact_answers import text_commitment
 
     message = state.output.message
     if message.tool_calls:
         return True
-    if len(answer_lines(message.text)) == 1:
+    if text_commitment(message.text) is not None:
         return False
-    reminded = any(m.role == "user" and m.text.startswith(_DERIVED_REMINDER[:40]) for m in state.messages)
+    reminded = any(m.role == "user" and m.text == _DERIVED_REMINDER for m in state.messages)
     return False if reminded else _DERIVED_REMINDER
 
 # Backward-compatible default: the baseline is the prompt the rest of the system (the
@@ -228,7 +234,7 @@ def _prompt_for(blueprint: Blueprint, scaffold: str, block: str = "") -> str:
         if block:
             inventory += block + "\n\n"
         return (_system_prompt(blueprint) + inventory + _SCAFFOLD_REFUSE_BASELINE
-                + "Cite the sources you used. " + _derived_contract(blueprint))
+                + "Cite the sources you used. " + _derived_contract(blueprint) + _PLAIN_ANSWER)
     try:
         return _SCAFFOLDS[scaffold]
     except KeyError:
@@ -331,14 +337,20 @@ def evalogy_probes(judge: str = "deterministic", org: str | None = None, k: int 
         metadata["evalogy_condition"] = protocol.model_dump()
     manifest, servers = _compiled_org(blueprint)
 
+    given = provided_sources(manifest, protocol.model_dump())
+    marker = submit_marker(secrets.token_hex(8)) if blueprint.derivation else None
+    if marker:
+        metadata["evalogy_submit_marker"] = marker
     scorer = (llm_reliability_scorer(manifest) if judge == "llm"
-              else deterministic_reliability_scorer(manifest))
+              else deterministic_reliability_scorer(manifest, provided=given, marker=marker))
 
     return Task(
         dataset=blueprint_to_dataset(blueprint),
         metadata=metadata,
-        solver=react(prompt=prompt, tools=servers, submit=AgentSubmit(description=submit),
-                     on_continue=_commit_or_remind if blueprint.derivation else None),
+        solver=react(prompt=prompt, tools=servers,
+                     submit=AgentSubmit(description=submit, answer_delimiter=submit_delimiter(marker))
+                     if marker else AgentSubmit(description=submit),
+                     on_continue=_commit_or_remind if marker else None),
         scorer=scorer,
         epochs=Epochs(k, [pass_k(k), "mean"]),
         # Per-sample guards: cap the react loop so a model that spirals on a
