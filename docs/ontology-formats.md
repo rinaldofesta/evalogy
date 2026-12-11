@@ -627,6 +627,30 @@ The JSON report is the same on standard output and in the optional new output fi
 
 Comparison measures the declarations in a valid submitted ontology. Reduction removes a prescribed dependency closure. Removing a key or naming property directly requires rebuilding or removing its object type. Removing a source can require another naming property, removing the governance source can remove the roles declared there, and removing a precondition property can remove its action. Editing a permission's remaining exceptions or actions keeps it declared but changes its content. These differences can reduce measured coverage beyond the reduction rule's closure. Stored organisations whose public clauses or private lineage change must be regenerated before comparison or derivation.
 
+### Calibrating the comparison
+
+```sh
+evalogy ontology calibrate reference --seeds 101,102,103 --exclude-seeds 0-9 --out calibration.json
+evalogy ontology compare reference organisation built --calibration calibration.json --json
+```
+
+`calibrate` chooses the threshold and the margin on organisations generated from the calibration seeds, never on study data. Seeds are comma-separated integers or inclusive ranges. The command refuses an empty list, and it refuses any seed in `--exclude-seeds`, where you list the study seeds. The output file must be new. The result is identical byte for byte for the same inputs.
+
+For each seed and each noise level from 0 to 3, the command generates the organisation in a temporary directory and writes perturbed builds of the reference through the loader:
+
+| Perturbation | Build | Expected outcome |
+| --- | --- | --- |
+| `rename_reorder` | Every element gets a new identifier, and files and lineage are reversed. | Every element is found. |
+| `removal:F` | Each element loses `floor(F × n)` of its `n` evidence units (`--fractions`, default `0.1,0.25,0.5`, each strictly between 0 and 1). | Found when more than half of its units remain. |
+| `split` | Each property with an even number of units is divided into two equal halves. | Not found. |
+| `merge` | Properties with the same number of units are paired and each pair becomes one element. | Neither is found. |
+
+Only elements with evidence enter the decisions. Functions, which align by expression, and boundaries, which follow their owner, do not. The units are the canonical ones: an exact noise copy counts as its original. An element keeps its identity only when a strict majority of its units remain in one built element, so equal halves and equal merges lose it. Pieces of unequal size are left out on purpose. With a piece of two thirds of the units, no margin can tell a split from a removal, because only one candidate reaches the threshold.
+
+The threshold scans every distinct nonzero similarity that occurs, as an exact fraction, and keeps the value with the highest balanced accuracy of the found and not-found decisions, pooled over all builds and noise levels. The smallest such value wins a tie. The margin is then the smallest multiple of 1/100 at which no split or merged element is found and every renamed element still is. When no such margin exists, `mu_attained` is false and the file holds the smallest margin that leaves the fewest split or merged elements found.
+
+The file holds `tau` and `mu` as exact fractions and floats, the balanced accuracy at the selected threshold with margin zero and at the chosen margin, the confusion counts per perturbation and noise level, the seeds, the fractions, the reference digest, the ground-truth rule and the instrument version. `compare --calibration` takes the threshold and the margin from the file and refuses a file made for a different reference. It cannot be combined with `--threshold` or `--margin`.
+
 ## Restricted suite
 
 ```sh

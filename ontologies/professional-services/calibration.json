@@ -1,0 +1,189 @@
+{
+  "balanced_accuracy": "1",
+  "balanced_accuracy_at_mu": "1",
+  "balanced_accuracy_at_mu_value": 1.0,
+  "balanced_accuracy_value": 1.0,
+  "confusion": {
+    "merge": {
+      "0": {
+        "fn": 0,
+        "fp": 0,
+        "tn": 68,
+        "tp": 0
+      },
+      "1": {
+        "fn": 0,
+        "fp": 0,
+        "tn": 68,
+        "tp": 0
+      },
+      "2": {
+        "fn": 0,
+        "fp": 0,
+        "tn": 68,
+        "tp": 0
+      },
+      "3": {
+        "fn": 0,
+        "fp": 0,
+        "tn": 66,
+        "tp": 0
+      }
+    },
+    "removal:1/10": {
+      "0": {
+        "fn": 0,
+        "fp": 0,
+        "tn": 0,
+        "tp": 195
+      },
+      "1": {
+        "fn": 0,
+        "fp": 0,
+        "tn": 0,
+        "tp": 195
+      },
+      "2": {
+        "fn": 0,
+        "fp": 0,
+        "tn": 0,
+        "tp": 195
+      },
+      "3": {
+        "fn": 0,
+        "fp": 0,
+        "tn": 0,
+        "tp": 195
+      }
+    },
+    "removal:1/2": {
+      "0": {
+        "fn": 0,
+        "fp": 0,
+        "tn": 75,
+        "tp": 120
+      },
+      "1": {
+        "fn": 0,
+        "fp": 0,
+        "tn": 75,
+        "tp": 120
+      },
+      "2": {
+        "fn": 0,
+        "fp": 0,
+        "tn": 96,
+        "tp": 99
+      },
+      "3": {
+        "fn": 0,
+        "fp": 0,
+        "tn": 100,
+        "tp": 95
+      }
+    },
+    "removal:1/4": {
+      "0": {
+        "fn": 0,
+        "fp": 0,
+        "tn": 0,
+        "tp": 195
+      },
+      "1": {
+        "fn": 0,
+        "fp": 0,
+        "tn": 0,
+        "tp": 195
+      },
+      "2": {
+        "fn": 0,
+        "fp": 0,
+        "tn": 0,
+        "tp": 195
+      },
+      "3": {
+        "fn": 0,
+        "fp": 0,
+        "tn": 0,
+        "tp": 195
+      }
+    },
+    "rename_reorder": {
+      "0": {
+        "fn": 0,
+        "fp": 0,
+        "tn": 0,
+        "tp": 195
+      },
+      "1": {
+        "fn": 0,
+        "fp": 0,
+        "tn": 0,
+        "tp": 195
+      },
+      "2": {
+        "fn": 0,
+        "fp": 0,
+        "tn": 0,
+        "tp": 195
+      },
+      "3": {
+        "fn": 0,
+        "fp": 0,
+        "tn": 0,
+        "tp": 195
+      }
+    },
+    "split": {
+      "0": {
+        "fn": 0,
+        "fp": 0,
+        "tn": 40,
+        "tp": 0
+      },
+      "1": {
+        "fn": 0,
+        "fp": 0,
+        "tn": 40,
+        "tp": 0
+      },
+      "2": {
+        "fn": 0,
+        "fp": 0,
+        "tn": 57,
+        "tp": 0
+      },
+      "3": {
+        "fn": 0,
+        "fp": 0,
+        "tn": 59,
+        "tp": 0
+      }
+    }
+  },
+  "decisions": 3586,
+  "evalogy_version": "0.5.0",
+  "fractions": [
+    "1/10",
+    "1/4",
+    "1/2"
+  ],
+  "ground_truth": "An element keeps its identity when more than half of its evidence units remain in one built element. Renaming and reordering keep every unit. A split halves an element with an even number of units; a merge joins two elements with the same number of units. Neither leaves a majority, so no split or merged element may be found.",
+  "mu": "0",
+  "mu_attained": true,
+  "mu_value": 0.0,
+  "noise_levels": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "reference_digest": "9cba2aa634d4d82bb59d650fd3a9a99bdc728e97a3ca577682cc628b4660a6b7",
+  "seeds": [
+    101,
+    102,
+    103
+  ],
+  "tau": "8/15",
+  "tau_value": 0.5333333333333333
+}
