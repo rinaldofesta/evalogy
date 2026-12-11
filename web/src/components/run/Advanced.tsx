@@ -16,17 +16,17 @@ interface AdvancedProps {
 export function Advanced({ spec, models, scaffolds, initialOpen, onChange }: AdvancedProps) {
   const selfGrading = spec.engine === "llm" && spec.grader === spec.model;
   const missingGrader = spec.engine === "llm" && !spec.grader;
-  const selectClass = "h-8 rounded-lg border border-line bg-raised px-2.5 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/40";
+  const selectClass = "h-8 rounded-md border border-line bg-panel px-2.5 text-[13px] outline-none focus:border-ring focus:ring-2 focus:ring-ring/25";
 
   return (
-    <Collapsible className="mt-6" defaultOpen={initialOpen}>
-      <CollapsibleTrigger className="group flex items-center gap-1.5 text-sm text-faint outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary">
+    <Collapsible className="mt-5" defaultOpen={initialOpen}>
+      <CollapsibleTrigger className="group flex items-center gap-1 text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
         <ChevronRight className="size-4 transition-transform group-data-[state=open]:rotate-90" />
         {RUN_COPY.advanced}
       </CollapsibleTrigger>
-      <CollapsibleContent className="mt-4 grid max-w-xl gap-4 rounded-xl border border-line bg-panel p-4">
+      <CollapsibleContent className="mt-4 grid gap-5 border-l border-line pl-5 sm:grid-cols-2">
         <fieldset className="grid gap-2">
-          <legend className="text-sm font-medium">{RUN_COPY.engine}</legend>
+          <legend className="mb-1 text-[12px] text-faint">{RUN_COPY.engine}</legend>
           <div className="flex flex-wrap gap-4">
             {(["deterministic", "llm"] as const).map((engine) => (
               <Label key={engine} className="flex items-center gap-2 font-normal">
@@ -61,7 +61,7 @@ export function Advanced({ spec, models, scaffolds, initialOpen, onChange }: Adv
         </div>
         <div className="grid gap-1.5">
           <Label htmlFor="seed">{RUN_COPY.seed}</Label>
-          <Input id="seed" type="number" min={0} className="w-28 bg-raised" value={spec.seed}
+          <Input id="seed" type="number" min={0} className="h-8 w-28 bg-panel" value={spec.seed}
             onChange={(event) => onChange({ seed: Math.max(0, Number(event.target.value) || 0) })} />
         </div>
       </CollapsibleContent>

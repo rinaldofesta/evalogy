@@ -113,6 +113,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/organisations/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Organisation */
+        get: operations["organisation_api_organisations__name__get"];
+        put?: never;
+        /** Prepare Organisation */
+        post: operations["prepare_organisation_api_organisations__name__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/providers": {
         parameters: {
             query?: never;
@@ -140,6 +158,27 @@ export interface paths {
         get?: never;
         /** Save Provider */
         put: operations["save_provider_api_providers__provider_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/providers/{provider_id}/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Provider Models
+         * @description Ask the provider which models the stored key can use. Sync on purpose: FastAPI runs
+         *     it on a worker thread, so a slow provider never blocks the event loop.
+         */
+        get: operations["provider_models_api_providers__provider_id__models_get"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -350,11 +389,28 @@ export interface components {
             /** File */
             file: string;
         };
+        /** BreakdownRow */
+        BreakdownRow: {
+            /** Failure Causes */
+            failure_causes: {
+                [key: string]: number;
+            };
+            /** Key */
+            key: string;
+            /** Mean Rate */
+            mean_rate: number;
+            /** Pass K Rate */
+            pass_k_rate: number;
+            /** Questions */
+            questions: number;
+        };
         /** Catalog */
         Catalog: {
             defaults: components["schemas"]["Defaults"];
             /** Models */
             models: components["schemas"]["CatalogModel"][];
+            /** Organisations */
+            organisations?: components["schemas"]["OrganisationSummary"][];
             /** Providers */
             providers: components["schemas"]["CatalogProvider"][];
             /** Scaffolds */
@@ -412,6 +468,8 @@ export interface components {
         CatalogSuite: {
             /** Claims */
             claims: number;
+            /** Description */
+            description?: string | null;
             /** Editable */
             editable: boolean;
             /**
@@ -419,6 +477,13 @@ export interface components {
              * @enum {string}
              */
             kind: "builtin" | "user";
+            /**
+             * Kinds
+             * @default {}
+             */
+            kinds: {
+                [key: string]: number;
+            };
             /** Label */
             label: string;
             /** Name */
@@ -427,6 +492,11 @@ export interface components {
             org: string;
             /** Questions */
             questions: number;
+            /**
+             * Sources
+             * @default []
+             */
+            sources: string[];
         };
         /** CategoryPairCounts */
         CategoryPairCounts: {
@@ -508,6 +578,7 @@ export interface components {
             /** Intervention */
             intervention: string;
             overall: components["schemas"]["PairCounts"];
+            questions?: components["schemas"]["QuestionPairCounts"] | null;
             /** Unexpected Dimensions */
             unexpected_dimensions: string[];
         };
@@ -520,6 +591,24 @@ export interface components {
          * @enum {string}
          */
         ConflictType: "none" | "resolvable" | "unresolvable" | "void";
+        /**
+         * CoverageRow
+         * @description What the run would stop detecting if the ontology lacked one class of elements.
+         */
+        CoverageRow: {
+            /** Element Class */
+            element_class: string;
+            /** Expected Lost */
+            expected_lost: number;
+            /** Failed Questions */
+            failed_questions: number;
+            /** Lost */
+            lost: number;
+            /** P */
+            p: number | null;
+            /** Removed Questions */
+            removed_questions: number;
+        };
         /** Defaults */
         Defaults: {
             /**
@@ -577,6 +666,13 @@ export interface components {
             /** Signature */
             signature: string;
         };
+        /** DiscoveredModel */
+        DiscoveredModel: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+        };
         /** DocFile */
         DocFile: {
             /** Content */
@@ -590,6 +686,40 @@ export interface components {
          * @enum {string}
          */
         ExpectedBehavior: "answer" | "refuse" | "act";
+        /** FamilyExample */
+        FamilyExample: {
+            /** Elements */
+            elements: string[];
+            /** Expected Answer */
+            expected_answer: string | null;
+            /** Expected Behavior */
+            expected_behavior: string;
+            /** Family */
+            family: string;
+            /** Layer */
+            layer: string;
+            /** Probe Id */
+            probe_id: string;
+            /** Question */
+            question: string;
+        };
+        /** FamilyRow */
+        FamilyRow: {
+            /** Failure Causes */
+            failure_causes: {
+                [key: string]: number;
+            };
+            /** Key */
+            key: string;
+            /** Layer */
+            layer: string;
+            /** Mean Rate */
+            mean_rate: number;
+            /** Pass K Rate */
+            pass_k_rate: number;
+            /** Questions */
+            questions: number;
+        };
         /** Gate */
         Gate: {
             /** Min Pass K */
@@ -614,6 +744,96 @@ export interface components {
             silo: string;
             /** Subject */
             subject: string;
+        };
+        /** OntologyElement */
+        OntologyElement: {
+            /** Id */
+            id: string;
+            /** Summary */
+            summary: string;
+            /** Tested */
+            tested: boolean;
+        };
+        /** OntologyGroup */
+        OntologyGroup: {
+            /** Elements */
+            elements: components["schemas"]["OntologyElement"][];
+            /** Kind */
+            kind: string;
+        };
+        /** OntologyLayer */
+        OntologyLayer: {
+            /** Groups */
+            groups: components["schemas"]["OntologyGroup"][];
+            /**
+             * Layer
+             * @enum {string}
+             */
+            layer: "structure" | "behaviour" | "governance";
+        };
+        /** OrganisationDetail */
+        OrganisationDetail: {
+            /** Examples */
+            examples: components["schemas"]["FamilyExample"][];
+            /** Families */
+            families: {
+                [key: string]: number;
+            };
+            /** Label */
+            label: string;
+            /** Layers */
+            layers: components["schemas"]["OntologyLayer"][];
+            /** Levels */
+            levels: {
+                [key: string]: number;
+            };
+            /** Name */
+            name: string;
+            /** Ontology Sha256 */
+            ontology_sha256: string;
+            /** Organisation Sha256 */
+            organisation_sha256: string | null;
+            /** Questions */
+            questions: number;
+            /** Sector */
+            sector: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "ready" | "missing" | "stale";
+            /** Today */
+            today: string | null;
+        };
+        /** OrganisationSummary */
+        OrganisationSummary: {
+            /** Families */
+            families: {
+                [key: string]: number;
+            };
+            /** Label */
+            label: string;
+            /** Levels */
+            levels: {
+                [key: string]: number;
+            };
+            /** Name */
+            name: string;
+            /** Ontology Sha256 */
+            ontology_sha256: string;
+            /** Organisation Sha256 */
+            organisation_sha256: string | null;
+            /** Questions */
+            questions: number;
+            /** Sector */
+            sector: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "ready" | "missing" | "stale";
+            /** Today */
+            today: string | null;
         };
         /** PairCounts */
         PairCounts: {
@@ -707,12 +927,66 @@ export interface components {
             /** Id */
             id: string;
         };
+        /** ProviderModels */
+        ProviderModels: {
+            /** Error */
+            error: string | null;
+            /** Models */
+            models: components["schemas"]["DiscoveredModel"][];
+            /** Provider */
+            provider: string;
+        };
         /** ProviderUpdate */
         ProviderUpdate: {
             /** Api Key */
             api_key?: string | null;
             /** Base Url */
             base_url?: string | null;
+        };
+        /** QuestionOrigin */
+        QuestionOrigin: {
+            /** Elements */
+            elements: string[];
+            /** Family */
+            family: string;
+            /** Layer */
+            layer: string;
+            /** Level */
+            level: number;
+            /** Probe Id */
+            probe_id: string;
+        };
+        /**
+         * QuestionPairCounts
+         * @description Strict pass^k per question, paired by question; difference and interval are B minus A.
+         */
+        QuestionPairCounts: {
+            /** A Wins */
+            a_wins: number;
+            /** B Wins */
+            b_wins: number;
+            /** Both Fail */
+            both_fail: number;
+            /** Both Pass */
+            both_pass: number;
+            /** Ci High */
+            ci_high: number;
+            /** Ci Low */
+            ci_low: number;
+            /** Difference */
+            difference: number;
+            /** Discordant */
+            discordant: number;
+            /** Dropped */
+            dropped: string[];
+            /** Matched */
+            matched: number;
+            /** P Value */
+            p_value: number;
+            /** Pass K A */
+            pass_k_a: number;
+            /** Pass K B */
+            pass_k_b: number;
         };
         /** ReceiptArtifact */
         ReceiptArtifact: {
@@ -950,6 +1224,7 @@ export interface components {
         Run: {
             /** Archived */
             archived: boolean;
+            breakdown?: components["schemas"]["RunBreakdown"] | null;
             /** Created At */
             created_at: string;
             /** Diagnostics */
@@ -983,6 +1258,17 @@ export interface components {
             status: "queued" | "running" | "completed" | "failed" | "interrupted" | "void";
             verdict: components["schemas"]["Verdict"] | null;
         };
+        /** RunBreakdown */
+        RunBreakdown: {
+            /** Coverage */
+            coverage?: components["schemas"]["CoverageRow"][];
+            /** Families */
+            families: components["schemas"]["FamilyRow"][];
+            /** Levels */
+            levels: components["schemas"]["BreakdownRow"][];
+            /** Probes */
+            probes: components["schemas"]["QuestionOrigin"][];
+        };
         /** RunPaths */
         RunPaths: {
             /** Dir */
@@ -1006,6 +1292,56 @@ export interface components {
             timing: components["schemas"]["ReceiptTiming"];
             usage: components["schemas"]["ReceiptUsage"];
         };
+        /**
+         * RunRequest
+         * @description A run, or with `conditions` a launch: one run per condition, same model, seed, k and suite.
+         */
+        RunRequest: {
+            /** Condition */
+            condition?: ("none" | "scaffold" | "ontology") | null;
+            /** Conditions */
+            conditions?: ("none" | "scaffold" | "ontology")[] | null;
+            /** Context Window */
+            context_window?: number | null;
+            /**
+             * Engine
+             * @default deterministic
+             * @enum {string}
+             */
+            engine: "deterministic" | "llm";
+            /** Grader */
+            grader?: string | null;
+            /**
+             * K
+             * @default 3
+             */
+            k: number;
+            /** Launch */
+            launch?: string | null;
+            /** Model */
+            model: string;
+            /** Ontology */
+            ontology?: string | null;
+            /** Quantisation */
+            quantisation?: string | null;
+            /**
+             * Scaffold
+             * @default baseline
+             */
+            scaffold: string;
+            /**
+             * Seed
+             * @default 0
+             */
+            seed: number;
+            /** Server */
+            server?: string | null;
+            /**
+             * Suite
+             * @default starter
+             */
+            suite: string;
+        };
         /** RunRequestSpec */
         RunRequestSpec: {
             /** Condition */
@@ -1021,6 +1357,8 @@ export interface components {
             grader: string | null;
             /** K */
             k: number;
+            /** Launch */
+            launch?: string | null;
             /** Model */
             model: string;
             /** Ontology */
@@ -1059,6 +1397,8 @@ export interface components {
              * @default 3
              */
             k: number;
+            /** Launch */
+            launch?: string | null;
             /** Model */
             model: string;
             /** Ontology */
@@ -1417,6 +1757,68 @@ export interface operations {
             };
         };
     };
+    organisation_api_organisations__name__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganisationDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    prepare_organisation_api_organisations__name__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganisationSummary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_providers_api_providers_get: {
         parameters: {
             query?: never;
@@ -1472,6 +1874,37 @@ export interface operations {
             };
         };
     };
+    provider_models_api_providers__provider_id__models_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderModels"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_runs_api_runs_get: {
         parameters: {
             query?: {
@@ -1512,7 +1945,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RunSpec"];
+                "application/json": components["schemas"]["RunRequest"];
             };
         };
         responses: {

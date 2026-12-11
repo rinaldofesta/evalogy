@@ -1,11 +1,16 @@
-import { tilesFrom } from "@/components/VerdictMosaic";
-import { gapPoints } from "@/components/viz/GapBar";
-import { whyFailed } from "@/components/viz/VerdictBadge";
+import { attemptsOf, gapPoints, whyFailed } from "@/lib/outcomes";
 import { GAP_COPY, REPORT_COPY, conflictLabel } from "@/copy";
 import type { Report, Run } from "@/types";
 import { downloadText } from "./download";
 import { escapeHtml } from "./escapeHtml";
 import { fmtTs, pct, shortModel } from "./format";
+
+// Row-major by attempt, as the export's grid lays them out: every question's first attempt, then the second.
+const attemptsTiles = (report: Report) => {
+  const rows = report.probes.map(attemptsOf);
+  const k = Math.max(0, ...rows.map((row) => row.length));
+  return Array.from({ length: k }, (_, epoch) => rows.map((row) => row[epoch] ?? "pass")).flat();
+};
 
 export { escapeHtml as esc } from "./escapeHtml";
 const e = (value: unknown) => escapeHtml(String(value ?? "—"));
@@ -59,7 +64,7 @@ export function exportReportHtml(run: Run): string {
   const verdict = run.verdict;
   if (!report || !verdict) throw new Error("This run has no completed report.");
   const gap = gapPoints(verdict.pass_k_rate, verdict.mean_rate);
-  const tiles = tilesFrom(report).map((tile) => tile === "pass" ? '<i class="pass"></i>' : '<i class="fail"></i>').join("");
+  const tiles = attemptsTiles(report).map((tile) => tile === "pass" ? '<i class="pass"></i>' : '<i class="fail"></i>').join("");
   const categories = report.categories.map((category) => `<tr><td>${e(conflictLabel(category.key))}</td><td>${e(pct(category.pass_k_rate))}</td><td>${e(pct(category.mean_rate))}</td></tr>`).join("");
   const axes = [[REPORT_COPY.axisAccuracy, report.axes.accuracy_rate], [REPORT_COPY.axisProvenance, report.axes.provenance_rate], [REPORT_COPY.axisRefusal, report.axes.refusal_rate]]
     .map(([label, value]) => `<div class="card stat"><span class="faint">${e(label)}</span><b>${e(pct(value as number | null))}</b></div>`).join("");

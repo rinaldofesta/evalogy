@@ -69,6 +69,10 @@ The number of distinct difficulty factors that reach their counting threshold on
 What an agent is given beyond the question and the tools: nothing, a refusal scaffold, or an ontology as context. A run has exactly one.
 _Avoid_: arm (kept for a study's design), mode, setting
 
+**Launch**:
+The runs started together for one model on one organisation, one per run condition, with the same seed, number of attempts and suite. The effect of a condition is read inside a launch.
+_Avoid_: experiment, batch, group
+
 **Sealed organisation**:
 A synthetic organisation reserved for the final evaluation of a study. Until the protocol is revealed, operator commands disclose counts and digests. The evaluated agents receive the data required by their tasks.
 _Avoid_: holdout, test set

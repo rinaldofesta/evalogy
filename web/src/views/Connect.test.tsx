@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Catalog, Provider } from "@/types";
 
-vi.mock("@/api", () => ({ api: { catalog: vi.fn(), saveProvider: vi.fn() } }));
+vi.mock("@/api", () => ({ api: { catalog: vi.fn(), saveProvider: vi.fn(), providerModels: vi.fn() } }));
 import { api } from "@/api";
 import Connect from "./Connect";
 
@@ -29,6 +29,7 @@ afterEach(() => {
 
 beforeEach(() => {
   vi.mocked(api.catalog).mockResolvedValue(catalog);
+  vi.mocked(api.providerModels).mockImplementation(async (id) => ({ provider: id, error: null, models: [{ id: `${id}/m`, label: "m" }] }));
 });
 
 describe("Connect", () => {
@@ -50,5 +51,26 @@ describe("Connect", () => {
     expect(api.saveProvider).toHaveBeenCalledWith("openai", { api_key: "secret-value" });
     expect(key).toHaveValue("");
     expect(screen.queryByText("secret-value")).not.toBeInTheDocument();
+  });
+
+  it("shows how many models each connected provider offers", async () => {
+    render(<MemoryRouter><Connect /></MemoryRouter>);
+    expect(await screen.findByText("1 models available")).toBeInTheDocument();
+    expect(api.providerModels).toHaveBeenCalledWith("ollama");
+    expect(api.providerModels).not.toHaveBeenCalledWith("openai");
+  });
+
+  it("asks the provider again after a save, so a fixed server URL replaces an error", async () => {
+    vi.mocked(api.providerModels)
+      .mockResolvedValueOnce({ provider: "ollama", error: "could not reach ollama: ConnectError", models: [] })
+      .mockResolvedValue({ provider: "ollama", error: null, models: [{ id: "ollama/qwen", label: "qwen" }] });
+    vi.mocked(api.saveProvider).mockResolvedValue(details[0]);
+    render(<MemoryRouter><Connect /></MemoryRouter>);
+    expect(await screen.findByText(/could not reach ollama/)).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("base URL — Ollama (local)"), "http://box:11434/v1");
+    const saves = screen.getAllByRole("button", { name: "Save" });
+    await userEvent.click(saves[1]);
+    expect(await screen.findByText("1 models available")).toBeInTheDocument();
+    expect(api.providerModels).toHaveBeenCalledTimes(2);
   });
 });

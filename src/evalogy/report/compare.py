@@ -6,7 +6,7 @@ from collections import Counter
 from collections.abc import Iterable, Mapping
 from typing import Any
 
-from evalogy.report.stats import exact_mcnemar_p
+from evalogy.report.stats import exact_mcnemar_p, paired_difference_ci
 
 _DIMENSIONS = (
     "model", "org", "engine", "grader", "k", "scaffold", "seed", "harness",
@@ -97,6 +97,21 @@ def _compare_outcomes(a: Mapping[str, dict[str, Any]], b: Mapping[str, dict[str,
     }
 
 
+def _compare_questions(report_a: Mapping[str, Any], report_b: Mapping[str, Any]) -> dict[str, Any]:
+    """One strict pass^k outcome per question and run, paired by question identifier."""
+    def strict(report: Mapping[str, Any]) -> dict[str, bool]:
+        return {str(p["probe_id"]): not p.get("failures") for p in report.get("probes", [])}
+
+    a, b = strict(report_a), strict(report_b)
+    counts = _compare_outcomes({k: {"passed": v} for k, v in a.items()}, {k: {"passed": v} for k, v in b.items()})
+    n = counts["matched"]
+    low, high = paired_difference_ci(counts["a_wins"], counts["b_wins"], n)
+    pass_a = (counts["both_pass"] + counts["a_wins"]) / n if n else 0.0
+    pass_b = (counts["both_pass"] + counts["b_wins"]) / n if n else 0.0
+    return {**counts, "pass_k_a": pass_a, "pass_k_b": pass_b,
+            "difference": (counts["b_wins"] - counts["a_wins"]) / n if n else 0.0, "ci_low": low, "ci_high": high}
+
+
 def _protocol_header(report: Mapping[str, Any], receipt: Mapping[str, Any] | None) -> dict:
     header = dict(report["header"])
     protocol = (receipt or {}).get("protocol", {})
@@ -145,6 +160,7 @@ def compare_reports(report_a: Mapping[str, Any], report_b: Mapping[str, Any],
         "changed_dimensions": changed,
         "unexpected_dimensions": unexpected,
         "overall": overall,
+        "questions": _compare_questions(report_a, report_b),
         "categories": categories,
         "diagnostics": {"a": diagnose_report(report_a), "b": diagnose_report(report_b)},
     }

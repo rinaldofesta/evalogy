@@ -84,7 +84,7 @@ artifacts = ["src/evalogy/data/web/**"]
 [tool.hatch.build.targets.sdist]
 include = [
     "src/evalogy", "AGENTS.md", "skills", "tests", "README.md", "LICENSE*", "CITATION.cff",
-    "docs/evalogy-lesson.html",
+    "docs/evalogy-lesson.html", "ontologies",
 ]
 
 [tool.hatch.build.targets.wheel]
@@ -94,6 +94,7 @@ packages = ["src/evalogy"]
 "AGENTS.md" = "evalogy/data/guide/AGENTS.md"
 "skills" = "evalogy/data/guide/skills"
 "docs/evalogy-lesson.html" = "evalogy/data/lesson.html"
+"ontologies" = "evalogy/data/organisations"
 
 [tool.pytest.ini_options]
 pythonpath = ["src", "."]

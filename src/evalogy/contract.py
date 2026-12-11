@@ -178,6 +178,7 @@ Engine = Literal["deterministic", "llm"]
 
 class RunRequestSpec(BaseModel):
     condition: OptionalCondition = None
+    launch: OptionalText = None  # runs started together for one model, one per condition
     ontology: OptionalText = None
     quantisation: OptionalText = None
     server: OptionalText = None
@@ -199,6 +200,10 @@ class CatalogSuite(BaseModel):
     questions: int
     claims: int
     editable: bool
+    description: str | None = None
+    # Questions per kind of conflict, and the sources the facts are spread over.
+    kinds: dict[str, int] = {}
+    sources: list[str] = []
 
 
 class CatalogModel(BaseModel):
@@ -234,6 +239,57 @@ class Defaults(BaseModel):
     seed: int = 0
 
 
+class OrganisationSummary(BaseModel):
+    name: str
+    label: str
+    sector: str
+    state: Literal["ready", "missing", "stale"]
+    questions: int
+    families: dict[str, int]
+    levels: dict[str, int]
+    ontology_sha256: str
+    organisation_sha256: str | None
+    today: str | None
+
+
+class BreakdownRow(BaseModel):
+    key: str
+    questions: int
+    pass_k_rate: float
+    mean_rate: float
+    failure_causes: dict[str, int]
+
+
+class FamilyRow(BreakdownRow):
+    layer: str
+
+
+class QuestionOrigin(BaseModel):
+    probe_id: str
+    family: str
+    layer: str
+    level: int
+    elements: list[str]
+
+
+class CoverageRow(BaseModel):
+    """What the run would stop detecting if the ontology lacked one class of elements."""
+
+    element_class: str
+    removed_questions: int
+    failed_questions: int
+    lost: int
+    expected_lost: float  # the same number of questions removed at random
+    p: float | None  # exact upper tail against random removal; null when nothing is removed
+
+
+class RunBreakdown(BaseModel):
+    families: list[FamilyRow]
+    levels: list[BreakdownRow]
+    probes: list[QuestionOrigin]
+    coverage: list[CoverageRow] = Field(default_factory=list)
+
+
 class Catalog(BaseModel):
     suites: list[CatalogSuite]
     models: list[CatalogModel]
@@ -241,6 +297,7 @@ class Catalog(BaseModel):
     scorers: list[CatalogScorer]
     scaffolds: list[str]
     defaults: Defaults
+    organisations: list[OrganisationSummary] = Field(default_factory=list)
 
 
 class RunSpec(RunRequestSpec):
@@ -322,3 +379,4 @@ class Run(BaseModel):
     diagnostics: list[Diagnostic]
     paths: RunPaths
     error: str | None
+    breakdown: RunBreakdown | None = None  # filled only on a single run on an organisation

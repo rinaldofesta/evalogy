@@ -1,6 +1,6 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runFixture } from "@/test/fixtures";
 
@@ -45,7 +45,30 @@ describe("Reports", () => {
   it("does not offer Archive for bundled examples", async () => {
     vi.mocked(api.listRuns).mockResolvedValue([runFixture({ source: "bundled" })]);
     view();
-    await screen.findByText(/bundled example/);
+    await screen.findByText("example");
     expect(screen.queryByRole("button", { name: "Archive" })).not.toBeInTheDocument();
+  });
+});
+
+function Where() {
+  const location = useLocation();
+  return <p>at {location.pathname}{location.search}</p>;
+}
+
+describe("Reports comparison", () => {
+  it("enables Compare only with two completed reports ticked and opens them as baseline and candidate", async () => {
+    vi.mocked(api.listRuns).mockResolvedValue([
+      runFixture({ id: "a" }),
+      runFixture({ id: "b", request: { ...runFixture().request, model: "openai/gpt" } }),
+      runFixture({ id: "c", status: "failed", report: null, verdict: null }),
+    ]);
+    render(<MemoryRouter initialEntries={["/reports"]}><Routes><Route path="/reports" element={<Reports />} /><Route path="/compare" element={<Where />} /></Routes></MemoryRouter>);
+    const compare = await screen.findByRole("button", { name: "Compare" });
+    expect(compare).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: /select .* c$/ })).toBeDisabled();
+    await userEvent.click(screen.getByRole("checkbox", { name: /select .* a$/ }));
+    await userEvent.click(screen.getByRole("checkbox", { name: /select .* b$/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Compare 2" }));
+    expect(await screen.findByText("at /compare?a=a&b=b")).toBeInTheDocument();
   });
 });

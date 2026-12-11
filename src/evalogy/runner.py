@@ -96,6 +96,19 @@ def _default_eval(**kwargs):
     return read_log(Path(logs[0].location))
 
 
+def _reference_ontology_for(suite: str, blueprint) -> str | None:
+    """An authored organisation's suite runs with its own reference ontology unless told
+    otherwise; the digest check keeps a renamed or edited suite from borrowing it."""
+    from evalogy.ontology import load_ontology
+    from evalogy.organisations import reference_ontology
+
+    try:
+        path = reference_ontology(suite)
+    except SpecError:
+        return None
+    return str(path) if load_ontology(path).digest() == blueprint.derivation.ontology_digest else None
+
+
 def _restore_env(env, name: str, previous) -> None:
     if previous is _MISSING:
         env.pop(name, None)
@@ -220,6 +233,8 @@ def plan(
         derived = blueprint.derivation is not None
         if derived and request.condition is None:
             request = request.model_copy(update={"condition": "none"})
+        if derived and request.condition == "ontology" and request.ontology is None:
+            request = request.model_copy(update={"ontology": _reference_ontology_for(request.suite, blueprint)})
         if request.condition or request.ontology is not None or request.context_window is not None:
             try:
                 prepare_prompt(blueprint, request.scaffold, request.condition or "none",
