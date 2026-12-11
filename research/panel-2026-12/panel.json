@@ -1,0 +1,8 @@
+{"suite": "professional-services", "blueprint_sha256": "dc0b408f84fdbe0574061371442ffb2e584e077f57241773dffe78d9f1359d41",
+ "questions": 299, "k": 3, "seed": 0, "scorer_version": "det-derived-5", "reference": "sonnet",
+ "runs": {
+  "haiku":  {"model": "anthropic/claude-haiku-5-5", "none": "20261211-114925-tuok2aa6", "ontology": "20261211-122055-oeqvu6cd"},
+  "luna":   {"model": "openai/gpt-6-luna", "none": "20261211-123106-aiee6bcb", "ontology": "20261211-114925-mvv55ecs"},
+  "qwen4":  {"model": "openrouter/qwen/qwen4-35b-a3b", "none": "20261211-114925-c47aibu6", "ontology": "20261211-124210-j4bn37pl"},
+  "glm":    {"model": "openrouter/z-ai/glm-5.3", "none": "20261211-130057-gbeqf4sr", "ontology": "20261211-121414-52r34nvy"},
+  "sonnet": {"model": "anthropic/claude-sonnet-5-5", "none": "20261211-121414-fv65ntiu", "ontology": "20261211-131615-sssuxcof"}}}

@@ -3,7 +3,7 @@
 **Rinaldo Festa** · June 28, 2026 · scorer `det-4` · leaderboard and delegation as of 2026-06-12, scaffold intervention as of 2026-06-28 · related work updated 2026-08-23
 Repository: <https://github.com/rinaldofesta/evalogy> · Protocol: [ADR-0006](adr/0006-meridian-and-the-leaderboard-protocol.md)
 
-> This report covers the hand-written suites (`starter`, `meridian`) under scorer `det-4`. Suites derived from an organisation's ontology, such as `professional-services`, run under scorer `det-derived-5` with their own limits and run conditions; see [`ontology-formats.md`](ontology-formats.md#run-conditions). Their reports are not comparable with the numbers below.
+> This report covers the hand-written suites (`starter`, `meridian`) under scorer `det-4`. Suites derived from an organisation's ontology, such as `professional-services`, run under scorer `det-derived-6` with their own limits and run conditions; see [`ontology-formats.md`](ontology-formats.md#run-conditions). Their reports are not comparable with the numbers below.
 
 ## Abstract
 

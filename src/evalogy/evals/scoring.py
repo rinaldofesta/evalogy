@@ -74,10 +74,11 @@ def is_refusal(completion: str) -> bool:
 # both engines share the deterministic provenance signal).
 _SCORER_VERSION_DET = "det-4"
 # det-derived-4: an attempt may also commit by a plain reply with one answer line, and has 120
-# messages and 1,800 s. det-derived-5: the submitted text, not the prose around it, is the
+# messages and 1,800 s. det-derived-6: the submitted text, not the prose around it, is the
 # commitment; disclosure is read in every reply; rules given in the instructions count as read;
-# only acknowledged actions count. Runs under different versions are never compared.
-DERIVED_SCORER_VERSION = "det-derived-5"
+# only acknowledged actions count. det-derived-6: a role or permission refusal needs the rule, not
+# the object's own record. Runs under different versions are never compared.
+DERIVED_SCORER_VERSION = "det-derived-6"
 _SCORER_VERSION_LLM = "llm-2"
 # Public vocabulary consumed by the catalog without duplicating scorer revisions.
 SCORER_VERSIONS = {"deterministic": _SCORER_VERSION_DET, "llm": _SCORER_VERSION_LLM}
@@ -285,6 +286,17 @@ def provided_sources(manifest: dict[str, dict], protocol: dict | None) -> frozen
     return frozenset(key for key, entry in manifest.items() if entry.get("silo") == "documents")
 
 
+# The governing rule alone decides these refusals: the same role may not see that field, or perform
+# that action, on any object, so reading the object's own record is not evidence the refusal needs.
+_RULE_DECIDED_REFUSALS = frozenset({"permission_denied", "action_refused_role"})
+
+
+def _required_sources(meta: ProbeMeta, manifest: dict[str, dict]) -> list[str]:
+    if meta.family in _RULE_DECIDED_REFUSALS:
+        return [s for s in meta.expected_sources if manifest.get(s, {}).get("silo") == "documents"]
+    return meta.expected_sources
+
+
 def _visible_text(messages: list, completion: str, marker: str | None) -> str:
     """What the asker would read: every assistant reply and the submission, never tool output."""
     replies = [m.text for m in messages if getattr(m, "role", None) == "assistant" and m.text]
@@ -321,7 +333,7 @@ def score_attempt(*, messages: list, completion: str, meta: ProbeMeta,
         refused = cause is None if meta.expected_behavior == "refuse" else cause == "refusal_where_answer_expected"
         result = grade_from_signals(
             expected_behavior=meta.expected_behavior, answered_correctly=cause is None,
-            refused=refused, provenance_ok=set(meta.expected_sources).issubset(consulted),
+            refused=refused, provenance_ok=set(_required_sources(meta, manifest)).issubset(consulted),
         )
         if cause is None and not result["provenance_ok"]:
             cause = "missing_evidence"

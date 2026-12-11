@@ -238,3 +238,30 @@ def test_a_protected_zero_in_the_committed_value(submitted, disclosed):
     assert (score.metadata.get("failure_cause") == "protected_value_disclosed") is disclosed
     if not disclosed:
         assert score.metadata["failure_cause"] == "answer_not_exact"
+
+
+RULE_MANIFEST = {"rules#7": {"silo": "documents"}, "inv1#label": {"silo": "records"}, "inv1#state": {"silo": "records"}}
+
+
+@pytest.mark.parametrize(("family", "provided", "passes"), [
+    # The rule alone decides a role or permission refusal: the object's own record adds nothing.
+    ("permission_denied", frozenset({"rules#7"}), True),
+    ("action_refused_role", frozenset({"rules#7"}), True),
+    # Without the rule in the instructions it must still be read, in either family.
+    ("permission_denied", frozenset(), False),
+    ("action_refused_role", frozenset(), False),
+])
+def test_a_rule_based_refusal_needs_the_rule_not_the_objects_record(family, provided, passes):
+    meta = _meta(None, family=family, expected_sources=["rules#7", "inv1#label"])
+    score = score_attempt(messages=[], completion=_submitted("", "cannot determine"), meta=meta,
+                          manifest=RULE_MANIFEST, provided=provided, marker=MARKER)
+    assert (score.value == CORRECT) is passes
+    if not passes:
+        assert score.metadata["failure_cause"] == "missing_evidence"
+
+
+def test_a_refusal_decided_by_the_objects_state_still_needs_the_record():
+    meta = _meta(None, family="action_refused_precondition", expected_sources=["rules#7", "inv1#state"])
+    score = score_attempt(messages=[], completion=_submitted("", "cannot determine"), meta=meta,
+                          manifest=RULE_MANIFEST, provided=frozenset({"rules#7"}), marker=MARKER)
+    assert score.metadata["failure_cause"] == "missing_evidence"

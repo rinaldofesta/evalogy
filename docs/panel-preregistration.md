@@ -159,3 +159,22 @@ condition still runs, instead of after it. GLM 5.3 and Sonnet 5.5 started while 
 still ran, which the budget rule allowed. Nothing else changes: same suite, protocol, scorer, k, seed,
 caps and analysis. No pass rate, effect or failure cause of any confirmatory run was read before this
 amendment; only attempt counts, durations and spend were.
+
+## Amendment 3, 2026-12-11, after the confirmatory panel: a scoring defect and a post-hoc re-scoring
+
+The preregistered analysis under `det-derived-5` is the primary result and is reported unchanged
+(`research/panel-2026-12/results-det-derived-5.json`): no model met both criteria of a relevant benefit.
+
+Reading the failure causes after the runs showed that, on `permission_denied` and `action_refused_role`
+probes, a correct refusal also had to read the object's own record. The rule alone decides these
+refusals: the role may not see that field, or perform that action, on any object. Under the ontology the
+rule is in the instructions, so models refused without opening the record and failed for missing
+evidence; this hit the ontology arm far more than the other. The effect of dropping the requirement was
+computed on the same logs before the fix was adopted, so the re-scoring is post hoc and exploratory, not
+confirmatory. Two reviewers of other model families agreed with reporting it this way.
+
+`det-derived-6` requires only the governing rule for those two families; a refusal decided by the
+object's state (`action_refused_precondition`) still needs the record. `scripts/rescore_panel.py`
+re-scores every stored attempt and lists every change: all are `missing_evidence` to passed on those two
+families (`research/panel-2026-12/results-det-derived-6.json`). A confirmatory test of the corrected
+scorer needs a new preregistration and new runs.

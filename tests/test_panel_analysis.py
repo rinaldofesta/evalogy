@@ -86,13 +86,13 @@ def test_noninferiority_is_judged_at_the_extremes_least_favourable_to_the_claim(
 
 
 def _meta(n: int = 40, **overrides) -> dict:
-    return {"status": "completed", "condition": None, "k": 3, "suite": "ps", "scorer_version": "det-derived-5",
+    return {"status": "completed", "condition": None, "k": 3, "suite": "ps", "scorer_version": "det-derived-6",
             "model": "m", "seed": 0, "blueprint_sha256": "digest", "probe_ids": {f"q{i}" for i in range(n)},
             "reference_ontology": True, "message_limit_share": 0.0, **overrides}
 
 
 def _panel(runs: dict, reference: str = "large", n: int = 40) -> dict:
-    return {"suite": "ps", "k": 3, "seed": 0, "scorer_version": "det-derived-5", "blueprint_sha256": "digest",
+    return {"suite": "ps", "k": 3, "seed": 0, "scorer_version": "det-derived-6", "blueprint_sha256": "digest",
             "probe_ids": [f"q{i}" for i in range(n)], "reference": reference,
             "runs": {name: {"model": name, **ids} for name, ids in runs.items()}}
 

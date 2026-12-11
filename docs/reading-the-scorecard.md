@@ -92,7 +92,7 @@ matches:
   (`deterministic` needs no grader; the LLM engine names its judge, and a guard rejects
   self-grading).
 - **org / k** — which blueprint, and how many repetitions behind `pass^k`.
-- **scorer_version** (e.g. `det-4` for the hand-written suites, `det-derived-5` for suites derived from an organisation) — the exact grading rules. Numbers from different scorer
+- **scorer_version** (e.g. `det-4` for the hand-written suites, `det-derived-6` for suites derived from an organisation) — the exact grading rules. Numbers from different scorer
   versions are different experiments (`null` on logs that predate version stamping).
 - **inspect_ai_version** — the framework version that produced the log, for reproducibility.
 - **scaffold / seed** (ADR-0009 / ADR-0008) — which prompt arm the agent ran
