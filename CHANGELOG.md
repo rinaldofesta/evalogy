@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The Run page starts from an organisation (professional services is preselected). One click starts a launch: one run per condition (No help, Ontology given to the agent, and an optional Refusal procedure control), with the same model, questions and seed.
+- The report of a launch shows the paired question-level effect of each condition against No help (exact McNemar test, 95% Agresti-Min interval), results by kind of question under Structure, Behaviour and Governance and by level, and what the evaluation would miss without a class of ontology elements.
+- A read-only Organisations page shows the three layers of an ontology, the questions per kind and level, one worked example per kind, and the elements no question tests.
+- Run protocol for derived suites under scorer `det-derived-5`: 120 messages and 1,800 seconds per attempt, an answer committed through `submit` or one `ANSWER:` line in a reply without tool calls, disclosure read in every reply, handbook clauses counted as read under the reference ontology, and only acknowledged actions counted.
+- A run is void when more than 1% of its attempts are stopped by the clock or the output length. A void run is shown as not a result and is never compared.
+
+### Changed
+
+- Runs retry an attempt that ends in a provider error once, and run at most eight questions at once.
+- The user documentation describes organisations, launches and the launch report; the glossary defines Launch.
+- Provider SDK minimum versions are raised, and Inspect is upgraded to 0.3.297.
+
+
 ## [0.5.0] - 2026-12-10
 
 ### Added

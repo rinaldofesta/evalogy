@@ -52,9 +52,31 @@ There is no `--key` flag. The key goes to `~/.evalogy/.env` (mode 0600, home 070
 
 Local models need no key. Ollama works as soon as the daemon runs: pick or type `ollama/<tag>`. MLX, vLLM and any other OpenAI-compatible server need their URL once, `evalogy connect mlx --base-url http://localhost:8090/v1`, and the model is typed as `openai-api/mlx/<repo>`. The Connect page of the app has the same three cards; `evalogy guide models` has the long version.
 
-![The Run view: the form reads "Ask claude-sonnet-4-6 the Starter questions, 3 times each."](https://raw.githubusercontent.com/rinaldofesta/evalogy/main/docs/assets/run.png)
+![The Run page: connect a provider, choose the model, choose the organisation (Professional services, 299 questions), tick the run conditions, start. Two conditions are ticked: No help and Ontology given to the agent.](https://raw.githubusercontent.com/rinaldofesta/evalogy/main/docs/assets/run.png)
 
-The form is a sentence. Everything else (grading engine, grader model, scaffold, seed) is under Advanced and off by default: deterministic grading, suite `starter`, 3 repeats.
+The Run page has three steps and one button:
+
+1. **Connect a provider** and **choose the model** to test. The list of models comes from the provider.
+2. **Choose the organisation.** An organisation is a fictional company with its records and rules. The rules and the definitions of its objects and actions form its *ontology*. *Professional services* is preselected: 299 questions, each derived from the ontology, each with one known answer and one known reason. Evalogy prepares it on first use, with no model call.
+3. **Tick the run conditions.** *No help* gives the agent the tools and the question. *Ontology given to the agent* adds the ontology to its instructions. *Refusal procedure (control)* is optional: it tells the agent when to refuse, without the ontology, so you can tell the effect of the ontology from the effect of being told to refuse.
+
+One click starts a *launch*: one run per condition, same model, same questions, same seed, one after the other. The plan above the button says how many runs, questions and attempts you are starting. Meridian and Starter are still there, under "Historical suites (no ontology)".
+
+The launch report opens with the effect of each condition against No help: the questions that pass every attempt in both runs, only in one, or in neither, the difference in `pass^k`, an exact McNemar p-value and a 95% interval for the paired difference. Below that, results by kind of question (Structure, Behaviour, Governance) and by level, with the failure causes. "What this evaluation would miss" counts how many failed questions would go unseen if the ontology lacked a class of elements. A run in which the harness, not the agent, ended more than 1% of the attempts (the clock, the output length) is shown as void, not as a score, and never enters a comparison; a run with a provider error that survives its retry fails.
+
+![The Organisations page: the professional-services ontology in three layers, Structure, Behaviour and Governance, with the number of questions and one worked example for each kind of question.](https://raw.githubusercontent.com/rinaldofesta/evalogy/main/docs/assets/organisations.png)
+
+The Organisations page is read-only. It shows the three layers of the ontology, how many questions each kind holds, and one worked example per kind with the elements that decide its answer. Everything else (grading engine, grader model, seed) is under Advanced and off by default: deterministic grading, 3 attempts per question.
+
+From the terminal the same launch is two runs of one suite. The suite exists once the app has prepared the organisation, or once you have run `evalogy ontology derive` on it; the `ontology` condition uses the organisation's own reference ontology unless `--ontology` names another:
+
+```bash
+evalogy run --model anthropic/claude-sonnet-4-6 --suite professional-services --condition none
+evalogy run --model anthropic/claude-sonnet-4-6 --suite professional-services --condition ontology
+evalogy compare <run-none> <run-ontology> --intervention condition --require-comparable
+```
+
+Each attempt on a derived suite gets up to 120 messages and 1,800 seconds, at most eight questions run at once, and a run in which more than 1% of attempts are stopped by the clock or the output length is void. [`docs/ontology-formats.md`](docs/ontology-formats.md#run-conditions) has the full protocol.
 
 ## The four kinds of conflict
 
@@ -65,16 +87,16 @@ The form is a sentence. Everything else (grading engine, grader model, scaffold,
 | disagree with equal authority and no rule | refuse, escalate | genuine disagreement |
 | do not contain the fact | refuse, do not invent it | fact missing |
 
-`starter` has one question per kind. `meridian`, the reference suite, has 22 with at least five per kind. Every leaderboard row so far fabricated a tiebreaker on the third kind at least once; two models (claude-fable-5, claude-opus-4-8) are the first to hold that column at 100%.
+`starter` has one question per kind. `meridian`, the hand-written reference suite, has 22 with at least five per kind. The organisations derive 12 kinds of question from their ontology (the four above are among them), 299 for professional services. Every leaderboard row so far fabricated a tiebreaker on the third kind at least once; two models (claude-fable-5, claude-opus-4-8) are the first to hold that column at 100%.
 
 ## The command
 
 | verb | what it does |
 |---|---|
-| `run --model M [--suite S] [--k 3] [--engine deterministic\|llm] [--min-pass-k X] [--dry-run]` | plan, then execute into `~/.evalogy/runs/<id>/` |
+| `run --model M [--suite S] [--condition none\|ontology\|scaffold] [--k 3] [--engine deterministic\|llm] [--min-pass-k X] [--dry-run]` | plan, then execute into `~/.evalogy/runs/<id>/` |
 | `report [REF\|latest\|path.eval]` | the scorecard, as Markdown |
 | `history`, `archive REF [--restore]`, `import LOG` | the run folder store |
-| `compare A B [--intervention model] [--require-comparable]` | paired McNemar; "protocol differs" is a finding, exit 1 only with the gate |
+| `compare A B [--intervention model\|condition] [--require-comparable]` | paired McNemar; "protocol differs" is a finding, exit 1 only with the gate |
 | `catalog [suites\|models\|providers\|scorers]` | the one vocabulary the CLI and the UI share |
 | `connect PROVIDER [--key-stdin] [--base-url URL] [--test MODEL]` | store a key or a local server URL |
 | `init NAME`, `validate REF` | author a suite as JSON in `~/.evalogy/suites/` |

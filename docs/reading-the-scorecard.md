@@ -92,7 +92,7 @@ matches:
   (`deterministic` needs no grader; the LLM engine names its judge, and a guard rejects
   self-grading).
 - **org / k** — which blueprint, and how many repetitions behind `pass^k`.
-- **scorer_version** (e.g. `det-4`) — the exact grading rules. Numbers from different scorer
+- **scorer_version** (e.g. `det-4` for the hand-written suites, `det-derived-5` for suites derived from an organisation) — the exact grading rules. Numbers from different scorer
   versions are different experiments (`null` on logs that predate version stamping).
 - **inspect_ai_version** — the framework version that produced the log, for reproducibility.
 - **scaffold / seed** (ADR-0009 / ADR-0008) — which prompt arm the agent ran
@@ -107,6 +107,18 @@ matches:
   `ensemble` run that agree on scorer/org/k/scaffold/seed ran the identical benchmark and
   rank together, with the harness shown as a column (leaderboard) or a header note
   (scorecard), and only when it is not `single`.
+
+- **condition** (derived suites) — what the agent was given besides the tools: `none` (no help), `ontology` (the organisation's ontology in its instructions) or `scaffold` (a fixed refusal procedure, a control). Only runs that differ in this one dimension support a statement about its effect.
+
+## The launch report: with and without the ontology
+
+On an organisation, the app starts a *launch*: one run per condition, with the same model, questions, seed and number of attempts. The report of any run in it opens with the launch panel.
+
+- **Effect against No help.** Each question counts once per run: it passes only if every attempt passed. The panel gives the questions that pass in both runs, in one only, and in neither, the difference in `pass^k`, an exact McNemar p-value over the questions that differ, and a 95% (Agresti-Min) interval for the paired difference. A small difference with a wide interval is not an effect.
+- **Refusal procedure (control).** If you ticked it, it is compared with No help too. It separates the effect of the ontology from the effect of being told when to refuse.
+- **By kind of question.** The 12 kinds are grouped under Structure, Behaviour and Governance, and also split by level, with `pass^k`, mean and failure causes. A model that fails one group everywhere has a different problem from one that fails a level everywhere.
+- **What this evaluation would miss.** For each class of ontology elements (precedence rules, permissions, actions and so on), how many of this run's failed questions would not exist if the ontology lacked that class, next to the number lost by removing as many questions at random. It states what the evaluation can see; it does not say the agent is wrong about those elements.
+- **Void runs.** A run is void when the harness, not the agent, ended more than 1% of its attempts (the clock, the output length). It is shown as "void, not a result", keeps its transcripts for inspection, and never enters the effect or a comparison. Relaunch that condition. A run in which a provider error survived its retry fails instead, with the error shown.
 
 ## How to read a failure block
 

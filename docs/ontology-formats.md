@@ -721,6 +721,8 @@ for disagreements, disclosure and action requests. The default, `none`, gives th
 the original prompt. Only derived suites accept the two additional conditions. The
 older `--scaffold` option selects a prompt for hand-written suites.
 
+On a derived suite each attempt has 120 messages and 1,800 seconds. An attempt commits an answer by calling `submit`, or by a reply without tool calls that holds exactly one `ANSWER:` line; a reply with neither gets one reminder naming both forms, and a second one ends the attempt with no answer. An attempt stopped by the message limit without a committed answer fails. A provider or network error is retried once from scratch. At most eight questions run at once. A run in which more than 1% of attempts were stopped by the clock or the output length is void. Hand-written suites keep 40 messages and 600 seconds.
+
 The conditions use identical questions, tools and submit descriptions. The optional
 block immediately precedes the shared refusal instructions. The ontology template
 uses public field labels and includes element identifiers for cross-references.
