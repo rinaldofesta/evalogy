@@ -252,12 +252,19 @@ class OrganisationSummary(BaseModel):
     today: str | None
 
 
+class Stratum(BaseModel):
+    questions: int
+    pass_k_rate: float
+
+
 class BreakdownRow(BaseModel):
     key: str
     questions: int
     pass_k_rate: float
     mean_rate: float
     failure_causes: dict[str, int]
+    dated: Stratum | None = None  # questions that start "As of <date>,"
+    undated: Stratum | None = None
 
 
 class FamilyRow(BreakdownRow):
