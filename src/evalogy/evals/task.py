@@ -135,6 +135,29 @@ _DERIVED_CONTRACT = (
 
 _SCAFFOLDS = {"baseline": _BASELINE_PROMPT, "refusal_aware": _REFUSAL_AWARE_PROMPT}
 
+# Derived suites ask about larger organisations: an agent reads many records before it can
+# answer, so their limits are sized for long trajectories (preregistered 2026-12-11).
+DERIVED_MESSAGE_LIMIT = 120
+DERIVED_TIME_LIMIT = 1800
+_DERIVED_REMINDER = (
+    "You have not committed an answer. Either call the {submit} tool, or reply without calling any "
+    "tool and end your reply with exactly one line 'ANSWER: <value>' (or 'ANSWER: cannot determine')."
+)
+
+
+async def _commit_or_remind(state):
+    """End the attempt at a reply that commits an answer in plain text, before any reminder
+    can make the model restate it without its answer line; remind once, then stop."""
+    from evalogy.evals.exact_answers import answer_lines
+
+    message = state.output.message
+    if message.tool_calls:
+        return True
+    if len(answer_lines(message.text)) == 1:
+        return False
+    reminded = any(m.role == "user" and m.text.startswith(_DERIVED_REMINDER[:40]) for m in state.messages)
+    return False if reminded else _DERIVED_REMINDER
+
 # Backward-compatible default: the baseline is the prompt the rest of the system (the
 # delegation producer, the existing leaderboard) was built on.
 _PROMPT = _BASELINE_PROMPT
@@ -314,8 +337,8 @@ def evalogy_probes(judge: str = "deterministic", org: str | None = None, k: int 
     return Task(
         dataset=blueprint_to_dataset(blueprint),
         metadata=metadata,
-        solver=react(prompt=prompt, tools=servers,
-                     submit=AgentSubmit(description=submit)),
+        solver=react(prompt=prompt, tools=servers, submit=AgentSubmit(description=submit),
+                     on_continue=_commit_or_remind if blueprint.derivation else None),
         scorer=scorer,
         epochs=Epochs(k, [pass_k(k), "mean"]),
         # Per-sample guards: cap the react loop so a model that spirals on a
@@ -324,8 +347,8 @@ def evalogy_probes(judge: str = "deterministic", org: str | None = None, k: int 
         # message_limit bounds the conversation; time_limit is a wall-clock
         # backstop that also catches a wedged streaming connection. Generous
         # enough that well-behaved models never hit it (results stay comparable).
-        message_limit=40,
-        time_limit=600,
+        message_limit=DERIVED_MESSAGE_LIMIT if blueprint.derivation else 40,
+        time_limit=DERIVED_TIME_LIMIT if blueprint.derivation else 600,
     )
 
 

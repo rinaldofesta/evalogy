@@ -123,16 +123,21 @@ def eval_log_to_records(log: EvalLog, *, verify_suite: Blueprint | None = None) 
 # A clock limit is set by the harness, not the task: a stalled connection runs it out
 # without the model ever answering, so it voids the run instead of failing the attempt.
 _CLOCK_LIMITS = ("time", "working")
+# A few attempts may run out of clock on a slow provider; above this share the run says more
+# about the provider than the model (preregistered 2026-12-11).
+CLOCK_LIMIT_SHARE = 0.01
 
 
 def void_diagnostics(log: EvalLog) -> list[dict]:
+    samples = log.samples or []
+    clock = [
+        {"kind": "clock_limit", "signature": f"{s.id}, attempt {s.epoch}: {s.limit.type} limit", "count": 1}
+        for s in samples if s.limit is not None and s.limit.type in _CLOCK_LIMITS
+    ]
     diagnostics = [
         {"kind": "length_limit", "signature": f"{s.id}, attempt {s.epoch}: {s.output.stop_reason}", "count": 1}
-        for s in log.samples or [] if s.output.choices and s.output.stop_reason in ("max_tokens", "model_length")
-    ] + [
-        {"kind": "clock_limit", "signature": f"{s.id}, attempt {s.epoch}: {s.limit.type} limit", "count": 1}
-        for s in log.samples or [] if s.limit is not None and s.limit.type in _CLOCK_LIMITS
-    ]
+        for s in samples if s.output.choices and s.output.stop_reason in ("max_tokens", "model_length")
+    ] + (clock if len(clock) > CLOCK_LIMIT_SHARE * len(samples) else [])
     if diagnostics and not (log.eval.metadata or {}).get("evalogy_suite"):
         if not any(_AXIS_KEYS.issubset(score.metadata or {}) for s in log.samples or [] for score in (s.scores or {}).values()):
             raise ReportError("not an Evalogy reliability log (no suite identity or axis metadata)")

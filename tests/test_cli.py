@@ -680,3 +680,4 @@ def test_a_run_asks_inspect_for_at_most_eight_questions_at_once(monkeypatch):
     monkeypatch.setattr("evalogy.runner._default_eval", recording)
     assert RUNNER.invoke(app, ["run", "--model", "ollama/test", "--k", "1"]).exit_code == 0
     assert seen["max_samples"] == 8
+    assert seen["retry_on_error"] == 1

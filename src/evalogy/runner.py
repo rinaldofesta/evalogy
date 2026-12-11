@@ -164,6 +164,9 @@ def execute(
                     log_dir=str(run_dir),
                     display="none",
                     max_samples=MAX_SAMPLES,
+                    # An attempt that errored in the provider or the network is run once more
+                    # from scratch; a second error fails the run (preregistered 2026-12-11).
+                    retry_on_error=1,
                     **({"log_realtime": False} if record.sealed else {}),
                     model_roles=(
                         {"grader": request["grader"]} if request["grader"] else None
