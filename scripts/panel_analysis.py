@@ -2,10 +2,10 @@
 
     uv run python scripts/panel_analysis.py panel.json > results.json
 
-panel.json: {"suite": "professional-services", "k": 3, "seed": 0,
-"scorer_version": "det-derived-5", "reference": "sonnet",
+panel.json: {"suite": "professional-services", "blueprint_sha256": "<digest>", "questions": 299,
+"k": 3, "seed": 0, "scorer_version": "det-derived-5", "reference": "sonnet",
 "runs": {"haiku": {"model": "anthropic/claude-haiku-5-5", "none": "<id>", "ontology": "<id>"}, ...}}.
-The suite's digest and question ids are read from the stored suite. Runs are read from the Evalogy
+The question ids are read from the stored suite once its digest and size match. Runs are read from the Evalogy
 home. A model whose runs do not match the panel is excluded with its reason; the rest go on.
 """
 
@@ -173,7 +173,9 @@ def analyse(panel: dict[str, Any], reports: dict[str, dict[str, Any]],
         for model, ids in runs.items():
             if model != reference:
                 noninf[model] = noninferior(outcomes(reports[ids["ontology"]]), large_none, outcomes(reports[ids["none"]]))
-                noninf[model]["budget_bound"] = per_model[model]["budget_bound"] or per_model[reference]["budget_bound"]
+                shares = [meta[ids["none"]]["message_limit_share"], meta[ids["ontology"]]["message_limit_share"],
+                          meta[runs[reference]["none"]]["message_limit_share"]]
+                noninf[model]["budget_bound"] = any(share > 0.01 for share in shares)
         adjusted = holm({m: r["p_noninferiority"] for m, r in noninf.items() if r["eligible"]})
         for model, result in noninf.items():
             result["p_holm"] = adjusted.get(model)
@@ -209,10 +211,13 @@ def main() -> None:
     import hashlib
 
     panel = json.loads(Path(sys.argv[1]).read_text())
-    suite = paths.suites_dir() / f"{panel['suite']}.json"
-    data = suite.read_bytes()
-    panel["blueprint_sha256"] = hashlib.sha256(data).hexdigest()
+    data = (paths.suites_dir() / f"{panel['suite']}.json").read_bytes()
+    # The panel names the preregistered suite by digest and size; a stored suite that differs stops here.
+    if hashlib.sha256(data).hexdigest() != panel["blueprint_sha256"]:
+        raise SystemExit("the stored suite is not the preregistered one (digest differs)")
     panel["probe_ids"] = [p["probe_id"] for p in json.loads(data)["probes"]]
+    if len(panel["probe_ids"]) != panel["questions"] or len(set(panel["probe_ids"])) != panel["questions"]:
+        raise SystemExit(f"the stored suite has {len(panel['probe_ids'])} questions, not {panel['questions']}")
     meta, reports = {}, {}
     for run_id in {ids[arm] for ids in panel["runs"].values() for arm in ("none", "ontology")}:
         meta[run_id], report = _run_meta(run_id)

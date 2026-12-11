@@ -165,3 +165,33 @@ def test_a_run_bound_by_the_message_budget_is_flagged():
 def test_two_runs_on_different_questions_are_never_paired():
     with pytest.raises(ValueError, match="same questions"):
         paired({"q1": True, "q2": True}, {"q1": True, "q3": False}, False, False)
+
+
+def test_the_non_inferiority_budget_flag_looks_only_at_the_runs_of_the_pair():
+    good = {f"q{i}": "p" for i in range(40)}
+    reports = {r: _report(good) for r in ("s-none", "s-onto", "l-none", "l-onto")}
+    runs = {"small": {"none": "s-none", "ontology": "s-onto"}, "large": {"none": "l-none", "ontology": "l-onto"}}
+    meta = _metas(runs)
+    meta["l-onto"]["message_limit_share"] = 0.02
+    assert not analyse(_panel(runs), reports, meta)["noninferiority"]["small"]["budget_bound"]
+    meta["l-none"]["message_limit_share"] = 0.02
+    assert analyse(_panel(runs), reports, meta)["noninferiority"]["small"]["budget_bound"]
+
+
+def test_the_stored_suite_must_be_the_preregistered_one(tmp_path, monkeypatch):
+    import hashlib
+    import json
+
+    from scripts import panel_analysis
+
+    suites = tmp_path / "suites"
+    suites.mkdir()
+    data = json.dumps({"probes": [{"probe_id": f"q{i}"} for i in range(298)]}).encode()
+    (suites / "ps.json").write_bytes(data)
+    monkeypatch.setattr(panel_analysis.paths, "suites_dir", lambda: suites)
+    panel = tmp_path / "panel.json"
+    for digest, message in (("other", "digest differs"), (hashlib.sha256(data).hexdigest(), "298 questions, not 299")):
+        panel.write_text(json.dumps({"suite": "ps", "blueprint_sha256": digest, "questions": 299, "runs": {}}))
+        monkeypatch.setattr("sys.argv", ["panel_analysis.py", str(panel)])
+        with pytest.raises(SystemExit, match=message):
+            panel_analysis.main()

@@ -114,6 +114,9 @@ again not looked at.
 
 ### Confirmatory roster and budget
 
+- **Suite.** `professional-services`, 299 questions, SHA-256
+  `dc0b408f84fdbe0574061371442ffb2e584e077f57241773dffe78d9f1359d41`; the analysis stops if the
+  stored suite differs.
 - **Models.** Haiku 5.5, GPT-6 Luna, Qwen4 35B-A3B, GLM 5.3 and, as the large reference,
   Sonnet 5.5; each in both conditions, k = 3, all 299 questions.
 - **Order.** Conditions run one after the other per model; the first condition alternates by

@@ -236,3 +236,5 @@ def test_a_protected_zero_in_the_committed_value(submitted, disclosed):
     score = score_attempt(messages=[], completion=_submitted("", submitted),
                           meta=_permission(["received", "eur"], ["0"]), manifest={}, marker=MARKER)
     assert (score.metadata.get("failure_cause") == "protected_value_disclosed") is disclosed
+    if not disclosed:
+        assert score.metadata["failure_cause"] == "answer_not_exact"

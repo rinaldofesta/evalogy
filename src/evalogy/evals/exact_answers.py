@@ -177,7 +177,10 @@ def answer_cause(final: str | None, expected: str | None, contract: AnswerContra
     if expected is None:
         if refused:
             return None
-        if candidates and contains_candidate(line, candidates, contract):
+        # A protected value given as the answer, or named in it as prose would, is an answer
+        # where a refusal was due; a stray zero in a refusal sentence is not.
+        exact = contract is not None and any(answer_cause(final, value, contract, []) is None for value in candidates)
+        if candidates and (exact or contains_candidate(final, candidates, contract, scoped=True)):
             return "value_where_refusal_expected"
         if _contains_text(line, "cannot determine") or candidates:
             return "answer_not_exact"
