@@ -676,7 +676,7 @@ Rows for different removals are not additive because one failed attempt can be l
 
 Each control states its question. Treat the two results as answers to different questions.
 
-- `control.by_family` asks “Among probes of the same families, does this removal lose more than a random exclusion of the same size?” It matches the targeted count within each family.
+- `control.by_family` asks “Among probes of the same families, does this removal lose more than a random exclusion of the same size?” It matches the targeted count within each family and level: a random exclusion takes from each (family, level) group as many probes as the removal took. `matching` states which rule was used, `family_and_level` or `family`. Level matching always applies to a report computed from a removal, because the quota comes from the removed probes. If any group could not supply its quota, the control falls back to matching by family alone and `matching` says `family`. A report stored before this field existed has no `matching` key and matched by family alone. The report text names the matching beside the method.
 - `control.by_size` asks “Does this removal lose more than a random exclusion of the same size from the whole suite?” It matches the total excluded count.
 
 For each statistic, `failed_attempts` and `failed_probes`, read `informative` first. It is true exactly when two allowed exclusions can lose different amounts of that statistic. For example, if three probes have one, two and three failed attempts, excluding one can vary the loss of attempts. Every choice loses one failed probe. The distributions give the minimum, median and maximum over the exclusions evaluated. The tail includes ties.
