@@ -150,3 +150,12 @@ again not looked at.
 Values must be written as the source records them; a reformatted date or a percentage written as
 a fraction fails. Reading a whole document credits every clause in it. A duplicated action is an
 error even when both calls name the right object.
+
+## Amendment 2, 2026-12-11, during the confirmatory panel and before any result was read
+
+Qwen4 35B-A3B completed about three attempts a minute instead of the dozen the pilot implied, so its two
+conditions in sequence would not finish the same day. Its ontology condition starts while its no-help
+condition still runs, instead of after it. GLM 5.3 and Sonnet 5.5 started while the first three models
+still ran, which the budget rule allowed. Nothing else changes: same suite, protocol, scorer, k, seed,
+caps and analysis. No pass rate, effect or failure cause of any confirmatory run was read before this
+amendment; only attempt counts, durations and spend were.
