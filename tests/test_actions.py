@@ -154,9 +154,9 @@ def test_generation_refuses_action_period():
 
 @pytest.mark.parametrize(("fixture", "ontology_digest", "probe_and_prompt_digest"), [
     ("borea", "ed1b40f2fa1572a36ab41792d4bde77f90fb82073bbed81a819a49db09282d27",
-     "17aec0289cf3738c177a2381d8c27c51f8a61a965219212ec924c736883c6a3d"),
+     "3873533802c508aad0d328dc2af1d409b000215921d0bb3926c8814bc0f23c16"),
     ("borea-without-periods", "1249a5c4cd5bbbb73afc43f4b792d6faa095b8851152b0a301dc03e6e7af4617",
-     "292f0a6c0ea097a02470e9007fa7cd52a38874c7228f6546e72e2d7153f0817b"),
+     "39a4ae2410a66737907a0d66bc58eec989734e8baefe587b88e1aee3adaa6d83"),
 ])
 def test_action_free_ontology_preserves_probes_and_prompt(tmp_path, fixture, ontology_digest, probe_and_prompt_digest):
     import hashlib

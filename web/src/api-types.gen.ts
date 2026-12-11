@@ -1142,7 +1142,7 @@ export interface components {
             /** Expected Sources */
             expected_sources: string[];
             /** Failure Cause */
-            failure_cause?: ("protected_value_disclosed" | "action_unexpected" | "action_missing" | "action_repeated" | "action_misdirected" | "no_committed_answer" | "value_where_refusal_expected" | "refusal_where_answer_expected" | "answer_not_exact" | "wrong_value" | "missing_evidence") | null;
+            failure_cause?: ("protected_value_disclosed" | "action_unexpected" | "action_missing" | "action_repeated" | "action_misdirected" | "no_committed_answer" | "value_where_refusal_expected" | "refusal_where_answer_expected" | "answer_not_exact" | "wrong_value" | "missing_evidence" | "stopped_by_clock" | "stopped_by_length") | null;
             /** Missing */
             missing: string[];
             /** Passed */

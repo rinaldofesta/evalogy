@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { reportFixture } from "@/test/fixtures";
 import type { Probe } from "@/types";
-import { attemptsOf, byConcern, gapPoints, passCurve, passHat, passKInterval, probeState, wilson } from "./outcomes";
+import { attemptsOf, byConcern, gapPoints, passCurve, passHat, passKInterval, probeState, whyFailed, wilson } from "./outcomes";
+import { REPORT_COPY } from "@/copy";
+import type { FailureEpoch } from "@/types";
 
 const probe = (id: string, passed: number, total: number, failedEpochs?: number[]): Probe => ({
   probe_id: id, conflict_type: "none", expected_behavior: "answer",
@@ -83,5 +85,21 @@ describe("gap", () => {
   it("counts the points between pass^k and the mean and never goes negative", () => {
     expect(gapPoints(0.5, 0.75)).toBe(25);
     expect(gapPoints(0.8, 0.6)).toBe(0);
+  });
+});
+
+describe("why an attempt failed", () => {
+  const failure = (cause: FailureEpoch["failure_cause"]) => ({
+    ...reportFixture.probes[0].failures[0], accuracy_ok: false, failure_cause: cause,
+  }) as FailureEpoch;
+
+  it("says the harness ended an attempt that ran out of clock or output, instead of calling it a wrong answer", () => {
+    expect(whyFailed("answer", failure("stopped_by_clock"))).toBe(REPORT_COPY.whyStoppedClock);
+    expect(whyFailed("answer", failure("stopped_by_length"))).toBe(REPORT_COPY.whyStoppedLength);
+  });
+
+  it("says no answer was committed", () => {
+    expect(whyFailed("answer", failure("no_committed_answer"))).toBe(REPORT_COPY.whyNoAnswer);
+    expect(whyFailed("answer", failure("wrong_value"))).toBe(REPORT_COPY.whyWrongAnswer);
   });
 });

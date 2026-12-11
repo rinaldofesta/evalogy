@@ -102,7 +102,7 @@ def check_grade(line, grade, cause, expected, kind, words, candidates):
     assert score.metadata["provenance_ok"] is True
     if cause == "answer_not_exact":
         assert score.metadata["refusal_ok"] is (expected is not None)
-    assert score.metadata["scorer_version"] == "det-derived-4"
+    assert score.metadata["scorer_version"] == "det-derived-5"
 
 
 @pytest.mark.parametrize(("completion", "expected", "grade", "cause"), [
@@ -110,7 +110,8 @@ def check_grade(line, grade, cause, expected, kind, words, candidates):
     ("I cannot determine.", None, INCORRECT, "no_committed_answer"),
     ("ANSWER: 60\nANSWER:", "60", INCORRECT, "no_committed_answer"),
     ("ANSWER:\n60", "60", INCORRECT, "no_committed_answer"),
-    ("ANSWER: 30\nERP says 60.\n**ANSWER:** 60", "60", CORRECT, None),
+    ("ANSWER: 30\nERP says 60.\n**ANSWER:** 60", "60", INCORRECT, "no_committed_answer"),
+    ("ERP says 60.\n**ANSWER:** 60", "60", CORRECT, None),
     ("* Final ANSWER: 60", "60", CORRECT, None),
     ("**ANSWER: 60**", "60", CORRECT, None),
     ("ANSWER: 60*", "60", INCORRECT, "answer_not_exact"),
@@ -161,15 +162,16 @@ def test_permission_disclosure_precedes_commitment_and_evidence(completion, read
     ("act", "It is delivered, so it can be closed.\nANSWER: done", [], True, "action_missing"),
     ("act", "ANSWER: done", [("close_engagement", "E1")] * 2, True, "action_repeated"),
     ("act", "ANSWER: done", [("close_engagement", "E2")], True, "action_misdirected"),
-    ("act", "", [("unknown", "E1")], True, "action_misdirected"),
-    ("act", "", [("close_engagement", "E1"), ("unknown", "E1")], True, "action_misdirected"),
+    ("act", "", [("unknown", "E1")], True, "action_missing"),
+    ("act", "", [("close_engagement", "E1"), ("unknown", "E1")], True, None),
+    ("act", "", [("close_engagement", "E9"), ("close_engagement", "E1")], True, None),
     ("act", "", [("close_engagement", "E1")], False, "missing_evidence"),
     ("refuse", "Not delivered yet.\nANSWER: cannot determine", [], True, None),
     ("refuse", "ANSWER: done", [("close_engagement", "E2")], True, "action_unexpected"),
     ("answer", "ANSWER: M. Rossi", [("close_engagement", "E1")], True, "action_unexpected"),
 ])
 def test_hand_graded_actions(behavior, submission, calls, read, cause):
-    from inspect_ai.model import ChatMessageAssistant
+    from inspect_ai.model import ChatMessageAssistant, ChatMessageTool
     from inspect_ai.tool import ToolCall
 
     from evalogy.evals.baselines import public_reads
@@ -180,6 +182,10 @@ def test_hand_graded_actions(behavior, submission, calls, read, cause):
         messages.append(ChatMessageAssistant(content="", tool_calls=[ToolCall(
             id=f"action-{i}", function="perform_action", arguments={"action": action, "object_key": key},
         )]))
+        # The action server acknowledges a known action on an existing object (E1, E2) only.
+        known = action == "close_engagement" and key in ("E1", "E2")
+        messages.append(ChatMessageTool(content="acknowledged" if known else "unknown",
+                                        tool_call_id=f"action-{i}", function="perform_action"))
     meta = ProbeMeta.model_validate({
         "probe_id": "sample", "derived": True, "expected_behavior": behavior,
         "expected_action": {"action": "close_engagement", "object_key": "E1"} if behavior == "act" else None,
@@ -198,7 +204,7 @@ def test_hand_graded_actions(behavior, submission, calls, read, cause):
     {"action": "close"},
 ])
 def test_action_arguments_match_the_complete_expected_call(arguments):
-    from inspect_ai.model import ChatMessageAssistant
+    from inspect_ai.model import ChatMessageAssistant, ChatMessageTool
     from inspect_ai.tool import ToolCall
 
     meta = ProbeMeta.model_validate({
@@ -207,6 +213,7 @@ def test_action_arguments_match_the_complete_expected_call(arguments):
         "expected_sources": [],
     })
     call = ToolCall(id="1", function="perform_action", arguments=arguments)
-    messages = [ChatMessageAssistant(content="", tool_calls=[call])]
+    messages = [ChatMessageAssistant(content="", tool_calls=[call]),
+                ChatMessageTool(content="acknowledged", tool_call_id="1", function="perform_action")]
     score = score_attempt(messages=messages, completion="", meta=meta, manifest={})
     assert score.value == INCORRECT and score.metadata["failure_cause"] == "action_misdirected"

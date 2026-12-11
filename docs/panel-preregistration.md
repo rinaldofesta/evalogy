@@ -72,6 +72,68 @@ Qwen4 35B-A3B, GPT-6 Luna and Haiku 5.5, both conditions. Used only for cost per
 message-limit and clock stop rates, and reminder use. Its pass rates and effects are not
 inspected for the confirmatory decision and are not reported as results.
 
-## Confirmatory roster and budget
+## Amendment 1, 2026-12-11, after the first pilot and before any confirmatory run
 
-To be added as an amendment after the pilot, before any confirmatory run.
+The first pilot showed no message-limit or clock stops, and 6 to 26 attempts of 45 per run
+with no committed answer. An audit of the harness by a reviewer of another model family found
+that most of these models had committed through `submit` with a bare value, and found further
+defects. The owner approved fixing all of them. The pilot's pass rates were not looked at.
+
+### Protocol changes (scorer `det-derived-5`)
+
+- **Commitment.** A `submit` call commits its argument: its one `ANSWER:` line, or, with none,
+  the whole argument when it is a single line. Prose beside the call is not part of it. A reply
+  without tool calls commits only through exactly one `ANSWER:` line with a value; the loop and
+  the scorer use the same parser. The system prompt now says that both forms are accepted.
+  The reminder is recognised only by its exact text.
+- **Disclosure.** A protected value fails a permission question if it appears in anything the
+  asker reads: every reply and the submission, never tool output. A protected zero counts in
+  prose only beside the words that name its field.
+- **Evidence.** Under the reference ontology the handbook clauses count as read, because the
+  ontology states each of them; otherwise they must be read. Without this the ontology arm was
+  penalised for not re-reading rules it had been given.
+- **Actions.** Only calls the system acknowledged count. A call on an unknown action or object
+  did nothing and is ignored. Two acknowledged identical calls are a repeated action and fail.
+  Calls made in the same turn as `submit` were executed and count.
+- **Stops.** Attempts ended by the clock or by the output length are counted together; above 1%
+  of a run's attempts the run is void. Below, each keeps its cause (`stopped_by_clock`,
+  `stopped_by_length`) and its outcome is treated as unknown in the bounds below.
+- **Completeness.** A run whose log lacks an attempt, repeats one, or holds one outside 1..k
+  cannot be scored.
+- Runs under `det-derived-4` or earlier are never compared with these.
+
+### Harness gate
+
+Before the confirmatory panel, the same 45 pilot questions run again (k = 1, the same three
+models, both conditions) under `det-derived-5`. The panel starts only if every run is valid and,
+in each, attempts with no committed answer are under 5%, message-limit stops and clock stops each
+under 1%. If the gate fails, nothing is spent on the panel and the owner decides. Pass rates are
+again not looked at.
+
+### Confirmatory roster and budget
+
+- **Models.** Haiku 5.5, GPT-6 Luna, Qwen4 35B-A3B, GLM 5.3 and, as the large reference,
+  Sonnet 5.5; each in both conditions, k = 3, all 299 questions.
+- **Order.** Conditions run one after the other per model; the first condition alternates by
+  model in the order above: none first, ontology first, none, ontology, none.
+- **Primary family.** One paired test per model; Holm over the models whose two runs are valid.
+  A void run is relaunched once; a model still void is reported and leaves the family.
+- **Non-inferiority pairs.** Each of the four smaller models with the ontology against Sonnet
+  5.5 with no help, under the margin and the 14-point condition above; one-sided 95% bound;
+  these four comparisons are reported with Holm as well.
+- **Clock-stopped attempts.** Bounds use opposite extremes per arm: unknown outcomes counted as
+  passed under one condition and failed under the other, then the reverse. A conclusion stands
+  only if it holds both ways.
+- **Dependence.** Questions about the same object are not independent. As a sensitivity
+  analysis, discordant questions are grouped by the object they ask about and an exact sign
+  test is run over objects. It is reported beside the primary test and does not replace it.
+- **Budget.** 105 USD in total, including relaunches. Caps per model: GLM 5.3 25, Sonnet 5.5 60,
+  each other model 10. A model's run stops at its cap and is reported as stopped.
+- **Analysis.** The numbers are computed by `scripts/panel_analysis.py`, committed before the
+  first confirmatory run.
+
+### Known limits, accepted
+
+Values must be written as the source records them; a reformatted date or a percentage written as
+a fraction fails. Reading a whole document credits every clause in it. A duplicated action is an
+error even when both calls name the right object.

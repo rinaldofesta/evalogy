@@ -116,7 +116,7 @@ def test_actual_system_prompt_tools_and_protocol(condition_suite, tmp_path):
         submit, = [t.description for t in call.tools if t.name == "submit"]
         if condition == "none":
             plain, tools, dataset = prompt, call.tools, list(task.dataset)
-            assert hashlib.sha256(plain.encode()).hexdigest() == "78e808787fa0b03cf97809f5182b1444a8801a04a4c17aeedb6d7d33c877d74a"
+            assert hashlib.sha256(plain.encode()).hexdigest() == "88b8869e23869703740608ac594ef1a540f0260df7b8f26864ee5273a3fecddf"
             characters = len(prompt) + sum(len(t.description) for t in tools) + max(len(p.question) for p in suite.probes)
             estimate = (characters + 2) // 3 + 2048
             run = ["run", "--model", "ollama/test", "--suite", "suite", "--context-window"]

@@ -17,7 +17,7 @@ from inspect_ai.scorer import Score
 from evalogy.api.scrub import scrub_error
 from evalogy.compiler import build_artifacts
 from evalogy.evals.dataset import ProbeMeta, blueprint_to_dataset
-from evalogy.evals.scoring import score_attempt
+from evalogy.evals.scoring import provided_sources, score_attempt
 from evalogy.models import Blueprint
 from evalogy.report.models import ProbeEpoch, ReportError, RunHeader
 
@@ -49,7 +49,8 @@ def _grader_id(model_roles) -> str | None:
     return getattr(gr, "model", None) or str(gr)
 
 
-def _verify_attempt(sample: EvalSample, expected: Sample, score: Score | None, manifest: dict) -> None:
+def _verify_attempt(sample: EvalSample, expected: Sample, score: Score | None, manifest: dict,
+                    provided: frozenset[str] = frozenset()) -> None:
     attempt = f"{sample.id!r}, attempt {sample.epoch}"
     if sample.invalidation is not None:
         raise ReportError(f"invalidated sample for {attempt}")
@@ -63,7 +64,7 @@ def _verify_attempt(sample: EvalSample, expected: Sample, score: Score | None, m
         raise ReportError(f"probe metadata differs from suite for {attempt}")
 
     replay = score_attempt(messages=sample.messages, completion=sample.output.completion,
-                           meta=ProbeMeta.model_validate(expected.metadata), manifest=manifest)
+                           meta=ProbeMeta.model_validate(expected.metadata), manifest=manifest, provided=provided)
     if score.value != replay.value:
         raise ReportError(f"score value differs on replay for {attempt}")
     for key in ("passed", "accuracy_ok", "provenance_ok", "refusal_ok", "failure_cause", "scorer_version"):
@@ -85,12 +86,13 @@ def eval_log_to_records(log: EvalLog, *, verify_suite: Blueprint | None = None) 
     if verify_suite is not None:
         dataset = {sample.id: sample for sample in blueprint_to_dataset(verify_suite)}
         manifest = build_artifacts(verify_suite)["manifest"]
+        provided = provided_sources(manifest, (log.eval.metadata or {}).get("evalogy_condition"))
     for s in log.samples:
         score = _select_score(s.scores or {})
         if verify_suite is not None:
             if s.id not in dataset:
                 raise ReportError(f"outcome for unknown probe {s.id!r}, attempt {s.epoch}")
-            _verify_attempt(s, dataset[s.id], score, manifest)
+            _verify_attempt(s, dataset[s.id], score, manifest, provided)
         if s.error is not None:
             message = s.error.message.strip().splitlines()[-1] if s.error.message.strip() else "error"
             raise ReportError(f"attempt did not finish: {s.id}, attempt {s.epoch}: {scrub_error(message)[:300]}")
@@ -114,30 +116,62 @@ def eval_log_to_records(log: EvalLog, *, verify_suite: Blueprint | None = None) 
             answer=str(score.answer or ""),
             expected_answer=m.get("expected_answer"),
             answer_format_ok=(bool(fmt) if fmt is not None else None),
-            failure_cause=sm.get("failure_cause"),
+            failure_cause=(_STOP_CAUSE[stopped] if not sm["passed"] and (stopped := _stop_kind(s)) else sm.get("failure_cause")),
         ))
 
+    if (log.eval.metadata or {}).get("evalogy_suite", {}).get("derivation") and (gaps := _incomplete(log)):
+        raise ReportError(gaps[0] + (f" (and {len(gaps) - 1} more)" if len(gaps) > 1 else ""))
     return log_header(log), records
 
 
 # A clock limit is set by the harness, not the task: a stalled connection runs it out
 # without the model ever answering, so it voids the run instead of failing the attempt.
 _CLOCK_LIMITS = ("time", "working")
-# A few attempts may run out of clock on a slow provider; above this share the run says more
-# about the provider than the model (preregistered 2026-12-11).
-CLOCK_LIMIT_SHARE = 0.01
+# A few attempts may be stopped by the clock on a slow provider, or cut by the output limit; above
+# this share the run says more about the harness than the model (preregistered 2026-12-11).
+STOPPED_SHARE = 0.01
+_LENGTH_STOPS = ("max_tokens", "model_length")
+
+
+def stop_reason(sample: EvalSample) -> str | None:
+    """Why the harness, not the agent, ended an attempt: the clock or the output length."""
+    if sample.limit is not None and sample.limit.type in _CLOCK_LIMITS:
+        return f"{sample.limit.type} limit"
+    if sample.output.choices and sample.output.stop_reason in _LENGTH_STOPS:
+        return str(sample.output.stop_reason)
+    return None
+
+
+_STOP_CAUSE = {"clock": "stopped_by_clock", "length": "stopped_by_length"}
+
+
+def _stop_kind(sample: EvalSample) -> str | None:
+    reason = stop_reason(sample)
+    return None if reason is None else ("clock" if "limit" in reason else "length")
+
+
+def _incomplete(log: EvalLog) -> list[str]:
+    """Every question must have exactly the attempts 1..k, each once."""
+    k = int(log.eval.config.epochs or 1)
+    seen: dict[str, list[int]] = {}
+    for s in log.samples or []:
+        seen.setdefault(str(s.id), []).append(int(s.epoch))
+    problems = []
+    for probe, epochs in sorted(seen.items()):
+        problems += [f"duplicate outcome for {probe!r}, attempt {e}" for e in sorted({e for e in epochs if epochs.count(e) > 1})]
+        problems += [f"attempt {e} for {probe!r} is outside 1..{k}" for e in sorted(set(epochs)) if not 1 <= e <= k]
+        problems += [f"missing outcome for {probe!r}, attempt {e}" for e in range(1, k + 1) if e not in epochs]
+    return problems
 
 
 def void_diagnostics(log: EvalLog) -> list[dict]:
     samples = log.samples or []
-    clock = [
-        {"kind": "clock_limit", "signature": f"{s.id}, attempt {s.epoch}: {s.limit.type} limit", "count": 1}
-        for s in samples if s.limit is not None and s.limit.type in _CLOCK_LIMITS
+    stopped = [
+        {"kind": "clock_limit" if "limit" in reason else "length_limit",
+         "signature": f"{s.id}, attempt {s.epoch}: {reason}", "count": 1}
+        for s in samples if (reason := stop_reason(s)) is not None
     ]
-    diagnostics = [
-        {"kind": "length_limit", "signature": f"{s.id}, attempt {s.epoch}: {s.output.stop_reason}", "count": 1}
-        for s in samples if s.output.choices and s.output.stop_reason in ("max_tokens", "model_length")
-    ] + (clock if len(clock) > CLOCK_LIMIT_SHARE * len(samples) else [])
+    diagnostics = stopped if len(stopped) > STOPPED_SHARE * len(samples) else []
     if diagnostics and not (log.eval.metadata or {}).get("evalogy_suite"):
         if not any(_AXIS_KEYS.issubset(score.metadata or {}) for s in log.samples or [] for score in (s.scores or {}).values()):
             raise ReportError("not an Evalogy reliability log (no suite identity or axis metadata)")

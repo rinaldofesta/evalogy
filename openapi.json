@@ -2525,7 +2525,9 @@
                   "refusal_where_answer_expected",
                   "answer_not_exact",
                   "wrong_value",
-                  "missing_evidence"
+                  "missing_evidence",
+                  "stopped_by_clock",
+                  "stopped_by_length"
                 ],
                 "type": "string"
               },
