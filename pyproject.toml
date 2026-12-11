@@ -29,7 +29,8 @@ dependencies = [
     "httpx>=0.27",
     "python-multipart>=0.0.9",
     "python-dotenv>=1.0",
-    "anthropic",
+    # Floors are the versions inspect_ai checks before it builds each provider's model.
+    "anthropic>=2.0",
     "openai",
 ]
 
@@ -42,7 +43,7 @@ dev = [
 # mid-run with a ModuleNotFoundError.
 providers = [
     "groq",
-    "mistralai",
+    "mistralai>=3.0",
 ]
 
 [dependency-groups]
