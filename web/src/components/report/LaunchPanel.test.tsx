@@ -6,7 +6,7 @@ import type { ComparisonResult, Run, RunBreakdown } from "@/types";
 
 vi.mock("@/api", () => ({ api: { compareRuns: vi.fn(), getRun: vi.fn(), listRuns: vi.fn() } }));
 import { api } from "@/api";
-import { EffectSentence, FamilyBreakdown, LaunchPanel } from "./LaunchPanel";
+import { CoverageSection, EffectSentence, FamilyBreakdown, LaunchPanel } from "./LaunchPanel";
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
@@ -77,5 +77,17 @@ describe("Launch report", () => {
   it("shows no breakdown for a run on a historical suite", () => {
     render(<FamilyBreakdown run={runFixture()} runs={[]} />);
     expect(api.getRun).not.toHaveBeenCalled();
+  });
+
+  it("says which failures each missing class of elements would hide, against random removal", () => {
+    const run = { ...onto, breakdown: { families: [], levels: [], probes: [], coverage: [
+      { element_class: "periods", removed_questions: 10, failed_questions: 40, lost: 9, expected_lost: 1.3, p: 0.00001 },
+      { element_class: "rules", removed_questions: 6, failed_questions: 40, lost: 1, expected_lost: 0.8, p: 0.6 },
+    ] } };
+    render(<CoverageSection run={run} />);
+    expect(screen.getByText(/This run \(Ontology given to the agent\) failed 40 questions/)).toBeInTheDocument();
+    expect(screen.getByText("Existence-period boundaries")).toBeInTheDocument();
+    expect(screen.getByText("yes, p < 0.0001")).toBeInTheDocument();
+    expect(screen.getByText("no, p = 0.6000")).toBeInTheDocument();
   });
 });

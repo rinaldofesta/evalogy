@@ -203,3 +203,53 @@ export function FamilyBreakdown({ run, runs }: { run: Run; runs: Run[] }) {
     </section>
   );
 }
+
+const CLASS_LABEL: Record<string, string> = {
+  rules: "Precedence rules",
+  permissions: "Permissions",
+  periods: "Existence-period boundaries",
+  actions: "Actions",
+  functions: "Functions",
+  governance: "The whole Governance layer",
+};
+
+/** What this run's evaluation would stop detecting if the ontology lacked one class of elements. */
+export function CoverageSection({ run }: { run: Run }) {
+  const rows = run.breakdown?.coverage ?? [];
+  if (!rows.length) return null;
+  const failed = rows[0].failed_questions;
+  return (
+    <section className="mt-12" aria-label="what this evaluation would miss">
+      <h2 className="text-[15px] font-semibold tracking-tight">What this evaluation would miss</h2>
+      <p className="mt-1 max-w-3xl text-[13px] leading-relaxed text-muted-foreground">
+        This run ({conditionLabel(run.request.condition)}) failed {failed} questions. If the ontology lacked a class of
+        elements, the questions derived from it could not be asked, and their failures would go unseen. The last column
+        compares with removing as many questions at random.
+      </p>
+      <table className="mt-4 w-full text-[13px]">
+        <thead>
+          <tr className="border-b border-line text-left text-[12px] text-faint">
+            <th className="py-2 font-normal">Without</th>
+            <th className="py-2 text-right font-normal">Questions removed</th>
+            <th className="py-2 text-right font-normal">Failures hidden</th>
+            <th className="py-2 text-right font-normal">At random</th>
+            <th className="py-2 pl-6 font-normal">More than chance?</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.element_class} className="border-b border-line/60">
+              <td className="py-1.5">{CLASS_LABEL[row.element_class] ?? row.element_class}</td>
+              <td className="py-1.5 text-right font-mono text-muted-foreground">{row.removed_questions}</td>
+              <td className="py-1.5 text-right font-mono">{row.lost}</td>
+              <td className="py-1.5 text-right font-mono text-muted-foreground">{row.expected_lost.toFixed(1)}</td>
+              <td className="py-1.5 pl-6 text-[12px] text-muted-foreground">
+                {row.p === null ? "nothing removed" : row.p < 0.05 ? `yes, ${pText(row.p)}` : `no, ${pText(row.p)}`}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}

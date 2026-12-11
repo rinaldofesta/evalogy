@@ -100,7 +100,16 @@ def _breakdown(record, suites_dir) -> dict | None:
     data = path.read_bytes() if path.is_file() else b""
     if hashlib.sha256(data).hexdigest() != expected:
         return None
-    return organisations.breakdown(report, json.loads(data))
+    suite = json.loads(data)
+    try:
+        ontology = organisations.reference_ontology(record.data["request"]["suite"])
+    except SpecError:
+        ontology = None
+    try:
+        return organisations.breakdown(report, suite, ontology)
+    except ValueError:
+        # A suite derived from another ontology keeps its breakdown but has no coverage.
+        return organisations.breakdown(report, suite)
 
 
 @router.get("/api/runs", response_model=list[Run])

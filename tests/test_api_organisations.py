@@ -123,3 +123,22 @@ def test_a_historical_suite_run_has_no_breakdown(tmp_path):
     run = client.post("/api/runs", json={"model": "ollama/test", "suite": "starter"}).json()
     assert client.get(f"/api/runs/{run['id']}").json()["breakdown"] is None
 
+
+
+def test_coverage_counts_the_failed_questions_each_element_class_would_hide(prepared):
+    import json as _json
+
+    from evalogy import organisations, paths
+
+    suite = _json.loads((paths.home().parent / "blueprints" / "professional-services.json").read_bytes())
+    ids = [p["probe_id"] for p in suite["probes"]]
+    every_failure = {"probes": [{"probe_id": i, "pass_k": False} for i in ids]}
+    rows = organisations.coverage(every_failure, suite, organisations.reference_ontology("professional-services"))
+    assert [r["element_class"] for r in rows] == list(organisations.COVERAGE_CLASSES)
+    for row in rows:
+        # When every question fails, removing a class hides exactly the questions it removes.
+        assert row["lost"] == row["removed_questions"] and row["failed_questions"] == len(ids)
+    governance = next(r for r in rows if r["element_class"] == "governance")
+    assert governance["removed_questions"] >= max(r["removed_questions"] for r in rows if r["element_class"] in ("rules", "permissions"))
+    assert organisations.coverage({"probes": [{"probe_id": i, "pass_k": True} for i in ids]}, suite,
+                                  organisations.reference_ontology("professional-services")) == []

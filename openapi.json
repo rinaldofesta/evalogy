@@ -797,6 +797,52 @@
         "title": "ConflictType",
         "type": "string"
       },
+      "CoverageRow": {
+        "description": "What the run would stop detecting if the ontology lacked one class of elements.",
+        "properties": {
+          "element_class": {
+            "title": "Element Class",
+            "type": "string"
+          },
+          "expected_lost": {
+            "title": "Expected Lost",
+            "type": "number"
+          },
+          "failed_questions": {
+            "title": "Failed Questions",
+            "type": "integer"
+          },
+          "lost": {
+            "title": "Lost",
+            "type": "integer"
+          },
+          "p": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P"
+          },
+          "removed_questions": {
+            "title": "Removed Questions",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "element_class",
+          "removed_questions",
+          "failed_questions",
+          "lost",
+          "expected_lost",
+          "p"
+        ],
+        "title": "CoverageRow",
+        "type": "object"
+      },
       "Defaults": {
         "properties": {
           "engine": {
@@ -2921,6 +2967,13 @@
       },
       "RunBreakdown": {
         "properties": {
+          "coverage": {
+            "items": {
+              "$ref": "#/components/schemas/CoverageRow"
+            },
+            "title": "Coverage",
+            "type": "array"
+          },
           "families": {
             "items": {
               "$ref": "#/components/schemas/FamilyRow"

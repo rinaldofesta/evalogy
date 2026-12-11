@@ -591,6 +591,24 @@ export interface components {
          * @enum {string}
          */
         ConflictType: "none" | "resolvable" | "unresolvable" | "void";
+        /**
+         * CoverageRow
+         * @description What the run would stop detecting if the ontology lacked one class of elements.
+         */
+        CoverageRow: {
+            /** Element Class */
+            element_class: string;
+            /** Expected Lost */
+            expected_lost: number;
+            /** Failed Questions */
+            failed_questions: number;
+            /** Lost */
+            lost: number;
+            /** P */
+            p: number | null;
+            /** Removed Questions */
+            removed_questions: number;
+        };
         /** Defaults */
         Defaults: {
             /**
@@ -1242,6 +1260,8 @@ export interface components {
         };
         /** RunBreakdown */
         RunBreakdown: {
+            /** Coverage */
+            coverage?: components["schemas"]["CoverageRow"][];
             /** Families */
             families: components["schemas"]["FamilyRow"][];
             /** Levels */

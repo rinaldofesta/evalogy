@@ -272,10 +272,22 @@ class QuestionOrigin(BaseModel):
     elements: list[str]
 
 
+class CoverageRow(BaseModel):
+    """What the run would stop detecting if the ontology lacked one class of elements."""
+
+    element_class: str
+    removed_questions: int
+    failed_questions: int
+    lost: int
+    expected_lost: float  # the same number of questions removed at random
+    p: float | None  # exact upper tail against random removal; null when nothing is removed
+
+
 class RunBreakdown(BaseModel):
     families: list[FamilyRow]
     levels: list[BreakdownRow]
     probes: list[QuestionOrigin]
+    coverage: list[CoverageRow] = Field(default_factory=list)
 
 
 class Catalog(BaseModel):

@@ -217,7 +217,37 @@ def _element_summary(kind: str, value: Any) -> str:
     return ", ".join(f"{k}: {v}" for k, v in value.items() if isinstance(v, str))[:120]
 
 
-def breakdown(report: dict[str, Any], suite: dict[str, Any]) -> dict[str, Any]:
+# Element classes as the glossary names them, in the order the report shows them.
+COVERAGE_CLASSES = ("rules", "permissions", "periods", "actions", "functions", "governance")
+
+
+def coverage(report: dict[str, Any], suite: dict[str, Any], ontology: Path) -> list[dict[str, Any]]:
+    """Per element class: how many of this run's failed questions leave the suite when the class
+    is removed from the ontology, against the loss from removing as many questions at random."""
+    from evalogy.models import Blueprint
+    from evalogy.ontology import load_ontology
+    from evalogy.ontology.ablation import class_ablation
+
+    failed = {p["probe_id"]: {} for p in report["probes"] if not p["pass_k"]}
+    if not failed:
+        return []
+    result = class_ablation(load_ontology(ontology), Blueprint.model_validate(suite), "run",
+                            {"strategies": {"run": {"failures": failed}}}, list(COVERAGE_CLASSES))
+    population = int(result["population"])
+    rows = []
+    for row in result["rows"]:
+        cell = row["cells"][0] if row["cells"] else None
+        removed = int(row["removed_probes"])
+        rows.append({
+            "element_class": row["class"], "removed_questions": removed, "failed_questions": len(failed),
+            "lost": int(cell["lost"]) if cell else 0,
+            "expected_lost": len(failed) * removed / population if population else 0.0,
+            "p": float(cell["p"]) if cell else None,
+        })
+    return rows
+
+
+def breakdown(report: dict[str, Any], suite: dict[str, Any], ontology: Path | None = None) -> dict[str, Any]:
     """Per-family (with its layer) and per-level strict pass^k, mean and failure causes."""
     from evalogy.models import Probe
     from evalogy.ontology.levels import level, load_level_table
@@ -248,4 +278,5 @@ def breakdown(report: dict[str, Any], suite: dict[str, Any]) -> dict[str, Any]:
     families = [{**row(key, group), "layer": FAMILY_LAYER.get(key, "structure")}
                 for key, group in sorted(by_family.items(), key=lambda item: _family_order(item[0]))]
     levels = [row(key, group) for key, group in sorted(by_level.items())]
-    return {"families": families, "levels": levels, "probes": probes}
+    rows = coverage(report, suite, ontology) if ontology is not None else []
+    return {"families": families, "levels": levels, "probes": probes, "coverage": rows}

@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { api } from "@/api";
 import { LiveRunPanel } from "@/components/LiveRunPanel";
-import { FamilyBreakdown, LaunchPanel, useLaunch } from "@/components/report/LaunchPanel";
+import { CoverageSection, FamilyBreakdown, LaunchPanel, useLaunch } from "@/components/report/LaunchPanel";
 import { Hero, ReportBody } from "@/components/report/ReportBody";
 import { Button } from "@/components/ui/button";
 import { REPORT_COPY, engineLabel } from "@/copy";
@@ -139,6 +139,7 @@ function ReportView({ id }: { id: string }) {
         <Hero run={run} />
       </div>
       <FamilyBreakdown run={run} runs={launchRuns} />
+      <CoverageSection run={run} />
       <ReportBody run={run} />
     </div>
   );
