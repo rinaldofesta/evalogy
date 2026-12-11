@@ -1,3 +1,4 @@
+import { conditionLabel } from "@/components/organisation/families";
 import { Link, useNavigate } from "react-router-dom";
 import { SplitBar, VerdictMark, percent } from "@/components/result";
 import { STATUS_COPY } from "@/copy";
@@ -72,7 +73,10 @@ export function RunsTable({ runs, selected, onToggle, actions }: RunsTableProps)
                 {run.source === "bundled" && <span className="ml-2 text-[11px] text-faint">example</span>}
                 {run.archived && <span className="ml-2 text-[11px] text-faint">archived</span>}
               </td>
-              <td className="py-2.5 pr-4 text-muted-foreground">{run.request.suite}</td>
+              <td className="py-2.5 pr-4 text-muted-foreground">
+                {run.request.suite}
+                {run.request.condition && <span className="block text-[11px] text-faint">{conditionLabel(run.request.condition)}</span>}
+              </td>
               <td className="py-2.5 text-right font-mono text-[12px] text-muted-foreground">{run.request.k}</td>
               <td className="py-2.5 pl-6">
                 {verdict ? (

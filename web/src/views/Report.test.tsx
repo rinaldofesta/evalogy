@@ -70,6 +70,15 @@ describe("Report", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
+  it("reopens the attempt named in the URL and names each attempt by its outcome", async () => {
+    view("/reports/run-1?q=p1&a=1");
+    const panel = await screen.findByRole("dialog", { name: "question p1" });
+    expect(panel).toHaveTextContent("Attempt 1 passed.");
+    expect(screen.getByRole("tab", { name: "Attempt 2: failed" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: "Attempt 2: failed" }));
+    expect(panel).toHaveTextContent("Attempt 2 failed");
+  });
+
   it("saves HTML and copies the exact three-line summary", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });

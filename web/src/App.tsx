@@ -12,10 +12,12 @@ const Reports = lazy(() => import("@/views/Reports"));
 const Report = lazy(() => import("@/views/Report"));
 const Compare = lazy(() => import("@/views/Compare"));
 const HowItWorks = lazy(() => import("@/views/HowItWorks"));
+const Organisations = lazy(() => import("@/views/Organisations"));
 
 const NAV = [
   { to: "/", label: NAV_COPY.run, end: true },
   { to: "/reports", label: NAV_COPY.reports, end: false },
+  { to: "/organisations", label: NAV_COPY.organisations, end: false },
   { to: "/connect", label: NAV_COPY.connect, end: false },
   { to: "/how-it-works", label: NAV_COPY.howItWorks, end: false },
 ] as const;
@@ -93,6 +95,7 @@ export default function App() {
             <Route path="/compare" element={<Compare />} />
             <Route path="/connect" element={<Connect />} />
             <Route path="/how-it-works" element={<HowItWorks />} />
+            <Route path="/organisations" element={<Organisations />} />
             <Route path="/suites" element={<Navigate to="/?edit=new" replace />} />
             <Route path="/new" element={<RootRedirect />} />
             <Route path="/runs" element={<Navigate to="/reports" replace />} />

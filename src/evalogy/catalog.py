@@ -135,6 +135,7 @@ def build_catalog(
     # These imports stay local so importing evalogy.catalog never initializes inspect_ai.
     from evalogy.evals.scoring import DERIVED_SCORER_VERSION, SCORER_VERSIONS
     from evalogy.evals.task import _SCAFFOLDS
+    from evalogy.organisations import list_organisations
 
     models = []
     for model_id in published_models():
@@ -158,6 +159,7 @@ def build_catalog(
         scorers=scorers,
         scaffolds=sorted(_SCAFFOLDS),
         defaults=DEFAULTS,
+        organisations=list_organisations(suites_dir),
     ).model_dump()
 
 

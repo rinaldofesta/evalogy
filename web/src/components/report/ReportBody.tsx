@@ -99,7 +99,7 @@ export function ReportBody({ run }: { run: Run }) {
       <Section
         title="Reliability as attempts grow"
         intro={<>Column <i>j</i> is the share of questions answered right on every one of <i>j</i> attempts. The first column is the mean,
-          the last is pass^{report.header.k}. A flat line means the model gives the same answer each time; a drop means asking again changes the outcome.</>}
+          the last is pass^{report.header.k}. A flat line means the outcome of each question, pass or fail, stays the same when it is asked again; a drop means asking again changes whether it passes.</>}
       >
         <PassCurve values={curve} />
       </Section>
@@ -263,7 +263,12 @@ export function ReportBody({ run }: { run: Run }) {
         <ProbePanel
           probe={openProbe}
           position={openIndex >= 0 ? `${openIndex + 1} of ${shown.length}` : openProbe.probe_id}
-          onClose={() => setParam("q", null)}
+          onClose={() => setParams((current) => {
+            const next = new URLSearchParams(current);
+            next.delete("q");
+            next.delete("a");
+            return next;
+          }, { replace: true })}
           onStep={step}
         />
       )}

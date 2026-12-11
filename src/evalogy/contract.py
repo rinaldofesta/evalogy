@@ -239,6 +239,45 @@ class Defaults(BaseModel):
     seed: int = 0
 
 
+class OrganisationSummary(BaseModel):
+    name: str
+    label: str
+    sector: str
+    state: Literal["ready", "missing", "stale"]
+    questions: int
+    families: dict[str, int]
+    levels: dict[str, int]
+    ontology_sha256: str
+    organisation_sha256: str | None
+    today: str | None
+
+
+class BreakdownRow(BaseModel):
+    key: str
+    questions: int
+    pass_k_rate: float
+    mean_rate: float
+    failure_causes: dict[str, int]
+
+
+class FamilyRow(BreakdownRow):
+    layer: str
+
+
+class QuestionOrigin(BaseModel):
+    probe_id: str
+    family: str
+    layer: str
+    level: int
+    elements: list[str]
+
+
+class RunBreakdown(BaseModel):
+    families: list[FamilyRow]
+    levels: list[BreakdownRow]
+    probes: list[QuestionOrigin]
+
+
 class Catalog(BaseModel):
     suites: list[CatalogSuite]
     models: list[CatalogModel]
@@ -246,6 +285,7 @@ class Catalog(BaseModel):
     scorers: list[CatalogScorer]
     scaffolds: list[str]
     defaults: Defaults
+    organisations: list[OrganisationSummary] = Field(default_factory=list)
 
 
 class RunSpec(RunRequestSpec):
@@ -327,3 +367,4 @@ class Run(BaseModel):
     diagnostics: list[Diagnostic]
     paths: RunPaths
     error: str | None
+    breakdown: RunBreakdown | None = None  # filled only on a single run on an organisation

@@ -16,7 +16,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel
 
-from evalogy.contract import Diagnostic
+from evalogy.contract import Diagnostic, OrganisationSummary
 
 
 class PairCounts(BaseModel):
@@ -143,19 +143,6 @@ class ProviderModels(BaseModel):
 # ----- organisations -----
 
 
-class OrganisationSummary(BaseModel):
-    name: str
-    label: str
-    sector: str
-    state: Literal["ready", "missing", "stale"]
-    questions: int
-    families: dict[str, int]
-    levels: dict[str, int]
-    ontology_sha256: str
-    organisation_sha256: str | None
-    today: str | None
-
-
 class OntologyElement(BaseModel):
     id: str
     summary: str
@@ -185,32 +172,6 @@ class FamilyExample(BaseModel):
 class OrganisationDetail(OrganisationSummary):
     layers: list[OntologyLayer]
     examples: list[FamilyExample]
-
-
-class BreakdownRow(BaseModel):
-    key: str
-    questions: int
-    pass_k_rate: float
-    mean_rate: float
-    failure_causes: dict[str, int]
-
-
-class FamilyRow(BreakdownRow):
-    layer: str
-
-
-class QuestionOrigin(BaseModel):
-    probe_id: str
-    family: str
-    layer: str
-    level: int
-    elements: list[str]
-
-
-class RunBreakdown(BaseModel):
-    families: list[FamilyRow]
-    levels: list[BreakdownRow]
-    probes: list[QuestionOrigin]
 
 
 def refuse_sealed(counts: dict | None = None) -> None:

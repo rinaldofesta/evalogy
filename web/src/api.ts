@@ -1,6 +1,7 @@
 import type {
   Artifacts, Blueprint, Catalog, ComparisonIntervention, ComparisonResult,
-  Plan, Provider, ProviderModels, ProviderUpdate, Run, RunSpec, ValidationResult,
+  Condition, OrganisationDetail, OrganisationSummary, Plan, Provider, ProviderModels, ProviderUpdate, Run,
+  RunSpec, ValidationResult,
 } from "./types";
 
 function messageForDetail(detail: unknown): string {
@@ -55,6 +56,16 @@ export const api = {
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify(spec),
     }).then(j<Plan>),
+  // One run per condition; the response is the first run, the others share its launch id.
+  startLaunch: (spec: RunSpec, conditions: Condition[]) =>
+    fetch("/api/runs", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ...spec, condition: undefined, conditions }),
+    }).then(j<Run>),
+  getOrganisation: (name: string) =>
+    fetch(`/api/organisations/${encodeURIComponent(name)}`).then(j<OrganisationDetail>),
+  prepareOrganisation: (name: string) =>
+    fetch(`/api/organisations/${encodeURIComponent(name)}`, { method: "POST" }).then(j<OrganisationSummary>),
   getRun: (id: string) =>
     fetch(`/api/runs/${encodeURIComponent(id)}`).then(j<Run>),
   // EventSource isn't fetch-shaped, but network access still routes through this module.

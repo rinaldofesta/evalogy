@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { api } from "@/api";
 import { LiveRunPanel } from "@/components/LiveRunPanel";
+import { FamilyBreakdown, LaunchPanel, useLaunch } from "@/components/report/LaunchPanel";
 import { Hero, ReportBody } from "@/components/report/ReportBody";
 import { Button } from "@/components/ui/button";
 import { REPORT_COPY, engineLabel } from "@/copy";
@@ -50,6 +51,7 @@ function ReportView({ id }: { id: string }) {
   const [picking, setPicking] = useState(false);
   const run = latest ?? loaded.data;
   const terminal = useCallback((next: Run) => setLatest(next), []);
+  const launchRuns = useLaunch(run?.request.launch, run?.status);
 
   if (loaded.loading && !run) return <p className="text-[13px] text-faint">Loading…</p>;
   if (loaded.error || !run) return <p className="text-[13px] text-muted-foreground">{loaded.error ?? "Report not found."}</p>;
@@ -69,6 +71,7 @@ function ReportView({ id }: { id: string }) {
     return (
       <div className="max-w-3xl">
         {crumbs}
+        <LaunchPanel run={run} runs={launchRuns} />
         <LiveRunPanel jobId={run.id} questions={questions} repeats={run.request.k} model={run.request.model} suite={run.request.suite} onTerminal={terminal} />
       </div>
     );
@@ -78,7 +81,14 @@ function ReportView({ id }: { id: string }) {
     return (
       <div className="max-w-3xl">
         {crumbs}
-        <h1 className="text-[28px] font-semibold tracking-tight">{REPORT_COPY.failed}</h1>
+        <LaunchPanel run={run} runs={launchRuns} />
+        <h1 className="text-[28px] font-semibold tracking-tight">{run.status === "void" ? "Void run: not a result" : REPORT_COPY.failed}</h1>
+        {run.status === "void" && (
+          <p className="mt-2 max-w-2xl text-[13px] leading-relaxed text-muted-foreground">
+            Something outside the model stopped at least one attempt, such as a time limit or a full context window.
+            A void run never counts as a score and is never compared.
+          </p>
+        )}
         <p className="mt-3 font-mono text-[12px] break-words text-verdict-unreliable">{run.error ?? run.status}</p>
         <p className="mt-3 text-[13px] text-muted-foreground">{run.request.model} · {run.request.suite} · k={run.request.k} · {engineLabel(run.request.engine)}</p>
         <Button className="mt-6" nativeButton={false} render={<Link role="link" to={rerunHref(run)} />}>{REPORT_COPY.runAgain}</Button>
@@ -123,10 +133,12 @@ function ReportView({ id }: { id: string }) {
           )}
         </div>
       </header>
+      <div className="mt-6"><LaunchPanel run={run} runs={launchRuns} /></div>
       {picking && <ComparePicker current={run.id} onPick={(other) => navigate(`/compare?a=${encodeURIComponent(run.id)}&b=${encodeURIComponent(other)}`)} />}
       <div className="report-headline mt-10">
         <Hero run={run} />
       </div>
+      <FamilyBreakdown run={run} runs={launchRuns} />
       <ReportBody run={run} />
     </div>
   );

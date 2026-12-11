@@ -295,6 +295,13 @@
             "title": "Models",
             "type": "array"
           },
+          "organisations": {
+            "items": {
+              "$ref": "#/components/schemas/OrganisationSummary"
+            },
+            "title": "Organisations",
+            "type": "array"
+          },
           "providers": {
             "items": {
               "$ref": "#/components/schemas/CatalogProvider"
@@ -1062,149 +1069,6 @@
           }
         },
         "title": "HTTPValidationError",
-        "type": "object"
-      },
-      "LaunchRequest": {
-        "properties": {
-          "condition": {
-            "anyOf": [
-              {
-                "enum": [
-                  "none",
-                  "scaffold",
-                  "ontology"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Condition"
-          },
-          "conditions": {
-            "items": {
-              "enum": [
-                "none",
-                "scaffold",
-                "ontology"
-              ],
-              "type": "string"
-            },
-            "maxItems": 3,
-            "minItems": 1,
-            "title": "Conditions",
-            "type": "array"
-          },
-          "context_window": {
-            "anyOf": [
-              {
-                "exclusiveMinimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Context Window"
-          },
-          "engine": {
-            "default": "deterministic",
-            "enum": [
-              "deterministic",
-              "llm"
-            ],
-            "title": "Engine",
-            "type": "string"
-          },
-          "grader": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Grader"
-          },
-          "k": {
-            "default": 3,
-            "maximum": 10.0,
-            "minimum": 1.0,
-            "title": "K",
-            "type": "integer"
-          },
-          "launch": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Launch"
-          },
-          "model": {
-            "title": "Model",
-            "type": "string"
-          },
-          "ontology": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Ontology"
-          },
-          "quantisation": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Quantisation"
-          },
-          "scaffold": {
-            "default": "baseline",
-            "title": "Scaffold",
-            "type": "string"
-          },
-          "seed": {
-            "default": 0,
-            "minimum": 0.0,
-            "title": "Seed",
-            "type": "integer"
-          },
-          "server": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Server"
-          },
-          "suite": {
-            "default": "starter",
-            "title": "Suite",
-            "type": "string"
-          }
-        },
-        "required": [
-          "model",
-          "conditions"
-        ],
-        "title": "LaunchRequest",
         "type": "object"
       },
       "ManifestEntry": {
@@ -2899,6 +2763,16 @@
             "title": "Archived",
             "type": "boolean"
           },
+          "breakdown": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunBreakdown"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "created_at": {
             "title": "Created At",
             "type": "string"
@@ -3162,6 +3036,156 @@
           "usage"
         ],
         "title": "RunReceipt",
+        "type": "object"
+      },
+      "RunRequest": {
+        "description": "A run, or with `conditions` a launch: one run per condition, same model, seed, k and suite.",
+        "properties": {
+          "condition": {
+            "anyOf": [
+              {
+                "enum": [
+                  "none",
+                  "scaffold",
+                  "ontology"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Condition"
+          },
+          "conditions": {
+            "anyOf": [
+              {
+                "items": {
+                  "enum": [
+                    "none",
+                    "scaffold",
+                    "ontology"
+                  ],
+                  "type": "string"
+                },
+                "maxItems": 3,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conditions"
+          },
+          "context_window": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context Window"
+          },
+          "engine": {
+            "default": "deterministic",
+            "enum": [
+              "deterministic",
+              "llm"
+            ],
+            "title": "Engine",
+            "type": "string"
+          },
+          "grader": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grader"
+          },
+          "k": {
+            "default": 3,
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "title": "K",
+            "type": "integer"
+          },
+          "launch": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Launch"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "ontology": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ontology"
+          },
+          "quantisation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantisation"
+          },
+          "scaffold": {
+            "default": "baseline",
+            "title": "Scaffold",
+            "type": "string"
+          },
+          "seed": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Seed",
+            "type": "integer"
+          },
+          "server": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Server"
+          },
+          "suite": {
+            "default": "starter",
+            "title": "Suite",
+            "type": "string"
+          }
+        },
+        "required": [
+          "model"
+        ],
+        "title": "RunRequest",
         "type": "object"
       },
       "RunRequestSpec": {
@@ -3885,71 +3909,6 @@
         "summary": "Create Comparison"
       }
     },
-    "/api/launches": {
-      "post": {
-        "description": "One run per condition, same model, seed, k and suite, executed one after another.",
-        "operationId": "start_launch_api_launches_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LaunchRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/Run"
-                  },
-                  "title": "Response Start Launch Api Launches Post",
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Start Launch"
-      }
-    },
-    "/api/organisations": {
-      "get": {
-        "operationId": "list_organisations_api_organisations_get",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/OrganisationSummary"
-                  },
-                  "title": "Response List Organisations Api Organisations Get",
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "List Organisations"
-      }
-    },
     "/api/organisations/{name}": {
       "get": {
         "operationId": "organisation_api_organisations__name__get",
@@ -3987,11 +3946,9 @@
           }
         },
         "summary": "Organisation"
-      }
-    },
-    "/api/organisations/{name}/prepare": {
+      },
       "post": {
-        "operationId": "prepare_organisation_api_organisations__name__prepare_post",
+        "operationId": "prepare_organisation_api_organisations__name__post",
         "parameters": [
           {
             "in": "path",
@@ -4189,7 +4146,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RunSpec"
+                "$ref": "#/components/schemas/RunRequest"
               }
             }
           },
@@ -4384,45 +4341,6 @@
           }
         },
         "summary": "Archive Run"
-      }
-    },
-    "/api/runs/{run_id}/breakdown": {
-      "get": {
-        "operationId": "run_breakdown_api_runs__run_id__breakdown_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "run_id",
-            "required": true,
-            "schema": {
-              "title": "Run Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RunBreakdown"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Run Breakdown"
       }
     },
     "/api/runs/{run_id}/events": {

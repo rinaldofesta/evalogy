@@ -30,8 +30,8 @@ def prepared(tmp_path_factory, monkeypatch_module):
     tmp_path = tmp_path_factory.mktemp("org")
     monkeypatch_module.setenv("EVALOGY_HOME", str(tmp_path / "home"))
     client = _client(tmp_path, folder_eval_runner=_runner_on(tmp_path / "blueprints"))
-    before = client.get("/api/organisations").json()
-    response = client.post("/api/organisations/professional-services/prepare")
+    before = client.get("/api/catalog").json()["organisations"]
+    response = client.post("/api/organisations/professional-services")
     return client, before, response
 
 
@@ -58,7 +58,7 @@ def test_preparing_derives_the_suite_without_a_model(prepared):
 
 def test_preparing_again_changes_nothing(prepared):
     client, _, first = prepared
-    again = client.post("/api/organisations/professional-services/prepare")
+    again = client.post("/api/organisations/professional-services")
     assert again.status_code == 200 and again.json() == first.json()
 
 
@@ -80,10 +80,12 @@ def test_an_unknown_organisation_is_not_found(prepared):
 
 def test_a_launch_starts_one_run_per_condition_with_one_launch_id(prepared):
     client, _, _ = prepared
-    response = client.post("/api/launches", json={
+    response = client.post("/api/runs", json={
         "model": "ollama/test", "suite": "professional-services", "k": 1, "conditions": ["none", "ontology"]})
     assert response.status_code == 200, response.text
-    runs = response.json()
+    launch = response.json()["request"]["launch"]
+    runs = sorted((r for r in client.get("/api/runs").json() if r["request"].get("launch") == launch),
+                  key=lambda r: r["request"]["condition"])
     assert [run["request"]["condition"] for run in runs] == ["none", "ontology"]
     assert len({run["request"]["launch"] for run in runs}) == 1
     assert runs[1]["request"]["ontology"].endswith("professional-services/ontology")
@@ -93,31 +95,31 @@ def test_a_launch_starts_one_run_per_condition_with_one_launch_id(prepared):
 
 def test_a_launch_refuses_a_condition_its_suite_cannot_run(prepared):
     client, _, _ = prepared
-    response = client.post("/api/launches", json={
+    response = client.post("/api/runs", json={
         "model": "ollama/test", "suite": "starter", "conditions": ["none", "ontology"]})
     assert response.status_code == 422
 
 
 def test_a_launch_refuses_a_repeated_condition(prepared):
     client, _, _ = prepared
-    response = client.post("/api/launches", json={
+    response = client.post("/api/runs", json={
         "model": "ollama/test", "suite": "professional-services", "conditions": ["none", "none"]})
     assert response.status_code == 422
 
 
 def test_a_run_on_an_organisation_breaks_down_by_family_and_level(prepared):
     client, _, _ = prepared
-    run = client.post("/api/launches", json={
-        "model": "ollama/test", "suite": "professional-services", "k": 1, "conditions": ["none"]}).json()[0]
-    body = client.get(f"/api/runs/{run['id']}/breakdown")
-    assert body.status_code == 200, body.text
-    families = body.json()["families"]
-    assert sum(row["questions"] for row in families) == len(body.json()["probes"])
+    run = client.post("/api/runs", json={
+        "model": "ollama/test", "suite": "professional-services", "k": 1, "conditions": ["none"]}).json()
+    body = client.get(f"/api/runs/{run['id']}").json()["breakdown"]
+    assert body is not None
+    families = body["families"]
+    assert sum(row["questions"] for row in families) == len(body["probes"])
     assert {row["layer"] for row in families} <= {"structure", "behaviour", "governance"}
 
 
 def test_a_historical_suite_run_has_no_breakdown(tmp_path):
     client = _client(tmp_path)
     run = client.post("/api/runs", json={"model": "ollama/test", "suite": "starter"}).json()
-    assert client.get(f"/api/runs/{run['id']}/breakdown").status_code == 409
+    assert client.get(f"/api/runs/{run['id']}").json()["breakdown"] is None
 

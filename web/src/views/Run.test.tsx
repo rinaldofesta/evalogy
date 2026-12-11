@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Catalog, Plan, RunSpec } from "@/types";
 import { runFixture } from "@/test/fixtures";
 
-vi.mock("@/api", () => ({ api: { catalog: vi.fn(), dryRun: vi.fn(), startRun: vi.fn(), watchRun: vi.fn(), getRun: vi.fn(), saveProvider: vi.fn(), listRuns: vi.fn(), providerModels: vi.fn() } }));
+vi.mock("@/api", () => ({ api: { catalog: vi.fn(), dryRun: vi.fn(), startRun: vi.fn(), watchRun: vi.fn(), getRun: vi.fn(), saveProvider: vi.fn(), listRuns: vi.fn(), providerModels: vi.fn(), prepareOrganisation: vi.fn(), startLaunch: vi.fn() } }));
 import { api } from "@/api";
 import Run from "./Run";
 
@@ -117,5 +117,47 @@ describe("Run readiness", () => {
     await userEvent.click(screen.getByRole("radio", { name: /^Meridian/ }));
     await waitFor(() => expect(api.dryRun).toHaveBeenLastCalledWith(expect.objectContaining({ suite: "meridian" })));
     expect(screen.getByText(/22 questions × 3 attempts = 66 answers/)).toBeInTheDocument();
+  });
+});
+
+const organisation = {
+  name: "professional-services", label: "Professional services", sector: "professional services", state: "ready" as const,
+  questions: 299, families: { lookup_no_link: 68, permission_denied: 23, function_result: 13 }, levels: { "0": 85, "1": 190, "2": 24 },
+  ontology_sha256: "o", organisation_sha256: "g", today: "2026-01-01",
+};
+
+describe("Run on an organisation", () => {
+  it("preselects the organisation, ticks No help and the ontology, and launches one run per condition", async () => {
+    vi.mocked(api.catalog).mockResolvedValue({ ...catalog, organisations: [organisation] });
+    vi.mocked(api.startLaunch).mockResolvedValue(runFixture({ id: "r-none", status: "queued", report: null, verdict: null }));
+    render(<MemoryRouter><Routes><Route path="/" element={<Run />} /><Route path="/reports/:id" element={<p>report page</p>} /></Routes></MemoryRouter>);
+    expect(await screen.findByRole("radio", { name: /Professional services/ })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("checkbox", { name: /No help/ })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /Ontology given to the agent/ })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /Refusal procedure/ })).not.toBeChecked();
+    await pick("Model");
+    await waitFor(() => expect(api.dryRun).toHaveBeenCalledWith(expect.objectContaining({ suite: "professional-services", condition: "ontology" })));
+    expect(screen.getByText(/2 runs × 299 questions × 3 attempts = 1794 answers/)).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("button", { name: "Start 2 runs" }));
+    expect(api.startLaunch).toHaveBeenCalledWith(expect.objectContaining({ suite: "professional-services" }), ["none", "ontology"]);
+    expect(await screen.findByText("report page")).toBeInTheDocument();
+  });
+
+  it("cannot launch with no condition ticked", async () => {
+    vi.mocked(api.catalog).mockResolvedValue({ ...catalog, organisations: [organisation] });
+    render(<MemoryRouter><Run /></MemoryRouter>);
+    await pick("Model");
+    await userEvent.click(await screen.findByRole("checkbox", { name: /No help/ }));
+    await userEvent.click(screen.getByRole("checkbox", { name: /Ontology given to the agent/ }));
+    expect(screen.getByRole("button", { name: /Start/ })).toBeDisabled();
+  });
+
+  it("prepares an organisation that has never been used, once", async () => {
+    vi.mocked(api.catalog).mockResolvedValue({ ...catalog, organisations: [{ ...organisation, state: "missing", questions: 0, families: {}, levels: {} }] });
+    vi.mocked(api.prepareOrganisation).mockResolvedValue(organisation);
+    render(<MemoryRouter><Run /></MemoryRouter>);
+    await waitFor(() => expect(api.prepareOrganisation).toHaveBeenCalledWith("professional-services"));
+    expect(await screen.findByText("299 questions")).toBeInTheDocument();
+    expect(api.prepareOrganisation).toHaveBeenCalledTimes(1);
   });
 });

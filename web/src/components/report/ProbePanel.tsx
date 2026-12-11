@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef } from "react";
+import { useSearchParams } from "react-router-dom";
 import { X } from "lucide-react";
 import { Attempts, ProbeStateLabel } from "@/components/result";
 import { CONFLICT, REPORT_COPY, conflictLabel } from "@/copy";
@@ -26,11 +27,28 @@ function Check({ ok, label }: { ok: boolean | null | undefined; label: string })
 /** Slide-over with one question: its attempts, and for each failed attempt the evidence for the grade. */
 export function ProbePanel({ probe, position, onClose, onStep }: ProbePanelProps) {
   const attempts = attemptsOf(probe);
-  const [attempt, setAttempt] = useState(() => probe.failures[0]?.epoch ?? 1);
+  const [params, setParams] = useSearchParams();
+  const fromUrl = Number(params.get("a"));
+  // The open attempt lives in the URL so a link reopens it; an out-of-range value falls back to the first failure.
+  const attempt = Number.isInteger(fromUrl) && fromUrl >= 1 && fromUrl <= attempts.length ? fromUrl : probe.failures[0]?.epoch ?? 1;
+  const setAttempt = (next: number) => setParams((current) => {
+    const updated = new URLSearchParams(current);
+    updated.set("a", String(next));
+    return updated;
+  }, { replace: true });
+  const shown = useRef(probe.probe_id);
   const failure = probe.failures.find((item) => item.epoch === attempt);
   const conflict = CONFLICT[probe.conflict_type];
 
-  useEffect(() => setAttempt(probe.failures[0]?.epoch ?? 1), [probe]);
+  useEffect(() => {
+    if (shown.current === probe.probe_id) return;
+    shown.current = probe.probe_id;
+    setParams((current) => {
+      const updated = new URLSearchParams(current);
+      updated.delete("a");
+      return updated;
+    }, { replace: true });
+  }, [probe.probe_id, setParams]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -38,12 +56,12 @@ export function ProbePanel({ probe, position, onClose, onStep }: ProbePanelProps
       if (event.key === "Escape") onClose();
       else if (event.key === "j") onStep(1);
       else if (event.key === "k") onStep(-1);
-      else if (event.key === "ArrowRight") setAttempt((current) => Math.min(attempts.length, current + 1));
-      else if (event.key === "ArrowLeft") setAttempt((current) => Math.max(1, current - 1));
+      else if (event.key === "ArrowRight") setAttempt(Math.min(attempts.length, attempt + 1));
+      else if (event.key === "ArrowLeft") setAttempt(Math.max(1, attempt - 1));
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [attempts.length, onClose, onStep]);
+  }, [attempts.length, onClose, onStep, attempt, setParams]);
 
   return (
     <aside
@@ -79,6 +97,7 @@ export function ProbePanel({ probe, position, onClose, onStep }: ProbePanelProps
               key={index}
               role="tab"
               aria-selected={attempt === index + 1}
+              aria-label={`Attempt ${index + 1}: ${outcome === "pass" ? "passed" : "failed"}`}
               onClick={() => setAttempt(index + 1)}
               className={cn(
                 "flex h-8 min-w-12 items-center justify-center gap-1.5 rounded-md border px-2 text-[12px]",
