@@ -19,6 +19,8 @@ Start with the field guide, then go as deep as the question needs.
 | [`specs/`](specs/) | Feature specs: suites derived from an ontology (ADR-0015), then the paper check. |
 | [`../reproduce/README.md`](../reproduce/README.md) | The paper check: every offline number of the paper recomputed and compared, and the corrections it found. |
 | [`../research/panel-2026-11/`](../research/panel-2026-11/) | The November model panel: ledger, public attempt table, analysis scripts and results. |
+| [`panel-preregistration.md`](panel-preregistration.md) | The preregistered December panel on professional services, with its three amendments. |
+| [`../research/panel-2026-12/`](../research/panel-2026-12/) | The December panel's run ids and results: the preregistered analysis and the post-hoc re-scoring. |
 | [`evalogy-lesson.html`](evalogy-lesson.html) | The interactive lesson the app serves at `/learn`. |
 
 The same material, shorter, is inside the CLI: `evalogy guide` lists six topics. Coding agents get the operating contract in [`../AGENTS.md`](../AGENTS.md) and the skills under [`../skills/`](../skills/).

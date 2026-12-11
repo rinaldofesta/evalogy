@@ -24,6 +24,7 @@ from evalogy.compiler import compile_blueprint
 from evalogy.evals.dataset import ProbeMeta
 from evalogy.evals.scoring import DERIVED_SCORER_VERSION, provided_sources, score_attempt
 from evalogy.models import Blueprint
+from evalogy.report.log_adapter import failure_cause, log_header
 
 sys.path.insert(0, str(Path(__file__).parent))
 from panel_analysis import analyse  # noqa: E402
@@ -43,12 +44,28 @@ def rescore(run_id: str, manifest: dict[str, dict]) -> tuple[dict[str, Any], lis
                             manifest=manifest, provided=provided, marker=marker).metadata
         failures.setdefault(str(sample.id), [])
         if not new["passed"]:
-            failures[str(sample.id)].append({"epoch": sample.epoch, "failure_cause": new.get("failure_cause")})
+            failures[str(sample.id)].append({"epoch": sample.epoch, "failure_cause": failure_cause(sample, new)})
         if (stored["passed"], stored.get("failure_cause")) != (new["passed"], new.get("failure_cause")):
             changes.append({"probe_id": str(sample.id), "epoch": sample.epoch, "family": meta.family,
                             "from": stored.get("failure_cause") or "passed", "to": new.get("failure_cause") or "passed"})
     probes = [{"probe_id": probe, "failures": failed} for probe, failed in sorted(failures.items())]
     return {"probes": probes}, changes
+
+
+def run_meta(run_id: str, report: dict[str, Any]) -> dict[str, Any]:
+    """What the analysis checks a run against, read from its record and its own log."""
+    record = json.loads((paths.runs_dir() / run_id / "run.json").read_text())
+    request = record["request"]
+    log = read_eval_log(str(next((paths.runs_dir() / run_id).glob("*.eval"))))
+    samples = log.samples or []
+    return {
+        "status": record["status"], "condition": request.get("condition"), "k": request["k"],
+        "suite": request["suite"], "model": request["model"], "seed": request["seed"],
+        "scorer_version": DERIVED_SCORER_VERSION, "blueprint_sha256": log_header(log).blueprint_sha256,
+        "probe_ids": {p["probe_id"] for p in report["probes"]},
+        "reference_ontology": bool(((log.eval.metadata or {}).get("evalogy_condition") or {}).get("reference_ontology")),
+        "message_limit_share": sum(1 for s in samples if s.limit and s.limit.type == "message") / max(1, len(samples)),
+    }
 
 
 def main() -> None:
@@ -64,20 +81,9 @@ def main() -> None:
     for model, ids in panel["runs"].items():
         for arm in ("none", "ontology"):
             run_id = ids[arm]
-            record = json.loads((paths.runs_dir() / run_id / "run.json").read_text())
-            request = record["request"]
             reports[run_id], changes = rescore(run_id, manifest)
             transitions[f"{model}/{arm}"] = changes
-            log = read_eval_log(str(next((paths.runs_dir() / run_id).glob("*.eval"))))
-            samples = log.samples or []
-            meta[run_id] = {
-                "status": record["status"], "condition": request.get("condition"), "k": request["k"],
-                "suite": request["suite"], "model": request["model"], "seed": request["seed"],
-                "scorer_version": DERIVED_SCORER_VERSION, "blueprint_sha256": panel["blueprint_sha256"],
-                "probe_ids": {p["probe_id"] for p in reports[run_id]["probes"]},
-                "reference_ontology": bool(((log.eval.metadata or {}).get("evalogy_condition") or {}).get("reference_ontology")),
-                "message_limit_share": sum(1 for s in samples if s.limit and s.limit.type == "message") / max(1, len(samples)),
-            }
+            meta[run_id] = run_meta(run_id, reports[run_id])
     panel["scorer_version"] = DERIVED_SCORER_VERSION
     summary = {key: dict(collections.Counter((c["family"], c["from"], c["to"]) for c in changes).most_common())
                for key, changes in transitions.items()}

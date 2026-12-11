@@ -3,7 +3,7 @@
     uv run python scripts/panel_analysis.py panel.json > results.json
 
 panel.json: {"suite": "professional-services", "blueprint_sha256": "<digest>", "questions": 299,
-"k": 3, "seed": 0, "scorer_version": "det-derived-6", "reference": "sonnet",
+"k": 3, "seed": 0, "scorer_version": "det-derived-5", "reference": "sonnet",
 "runs": {"haiku": {"model": "anthropic/claude-haiku-5-5", "none": "<id>", "ontology": "<id>"}, ...}}.
 The question ids are read from the stored suite once its digest and size match. Runs are read from the Evalogy
 home. A model whose runs do not match the panel is excluded with its reason; the rest go on.

@@ -7,8 +7,9 @@ top-level fields (no `_log` internals).
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from pathlib import Path
-from typing import IO
+from typing import IO, Any
 
 from inspect_ai.dataset import Sample
 from inspect_ai.log import EvalLog, EvalSample, read_eval_log
@@ -117,9 +118,7 @@ def eval_log_to_records(log: EvalLog, *, verify_suite: Blueprint | None = None) 
             answer=str(score.answer or ""),
             expected_answer=m.get("expected_answer"),
             answer_format_ok=(bool(fmt) if fmt is not None else None),
-            failure_cause=(_STOP_CAUSE[stopped]
-                           if not sm["passed"] and (stopped := _stop_kind(s)) and sm.get("failure_cause") in _STOP_HIDES
-                           else sm.get("failure_cause")),
+            failure_cause=failure_cause(s, sm),
         ))
 
     if (log.eval.metadata or {}).get("evalogy_suite", {}).get("derivation") and (gaps := _incomplete(log)):
@@ -153,6 +152,13 @@ _STOP_HIDES = {None, "no_committed_answer", "missing_evidence", "action_missing"
 def _stop_kind(sample: EvalSample) -> str | None:
     reason = stop_reason(sample)
     return None if reason is None else ("clock" if "limit" in reason else "length")
+
+
+def failure_cause(sample: EvalSample, score: Mapping[str, Any]) -> str | None:
+    """The scorer's cause, or the harness stop when the stop explains the failure."""
+    if not score["passed"] and (stopped := _stop_kind(sample)) and score.get("failure_cause") in _STOP_HIDES:
+        return _STOP_CAUSE[stopped]
+    return score.get("failure_cause")
 
 
 def _incomplete(log: EvalLog) -> list[str]:

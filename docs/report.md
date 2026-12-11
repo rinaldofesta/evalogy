@@ -3,6 +3,8 @@
 **Rinaldo Festa** · June 28, 2026 · scorer `det-4` · leaderboard and delegation as of 2026-06-12, scaffold intervention as of 2026-06-28 · related work updated 2026-08-23
 Repository: <https://github.com/rinaldofesta/evalogy> · Protocol: [ADR-0006](adr/0006-meridian-and-the-leaderboard-protocol.md)
 
+> Evalogy was called Tessera when this report was written ([ADR-0016](adr/0016-the-project-is-renamed-evalogy.md)); commands are now `evalogy …`.
+>
 > This report covers the hand-written suites (`starter`, `meridian`) under scorer `det-4`. Suites derived from an organisation's ontology, such as `professional-services`, run under scorer `det-derived-6` with their own limits and run conditions; see [`ontology-formats.md`](ontology-formats.md#run-conditions). Their reports are not comparable with the numbers below.
 
 ## Abstract
@@ -107,7 +109,7 @@ Comparability is the protocol's product, and its rules are executable or gated, 
 
 **The headline is strict pass^k at k=3**: a probe counts only if all k repetitions pass. Mean accuracy is published alongside, as capability — never as the headline (§1).
 
-**Every row is frozen to the same protocol**: the deterministic engine and the full probe set ([ADR-0006](adr/0006-meridian-and-the-leaderboard-protocol.md)); the task prompt is shared, and since the §6 intervention selecting a different prompt is itself a recorded protocol dimension (`-T scaffold=…`, default `baseline` — the arm every leaderboard row uses), so per-model prompt tuning has no silent mechanism to exist. The freeze is enforced by code, not convention: the `tessera leaderboard` generator refuses to mix rows with differing `scorer_version`, org, k, scaffold, or seed, aborting with a hard error — one leaderboard, one protocol — rather than emitting a table with a footnote.
+**Every row is frozen to the same protocol**: the deterministic engine and the full probe set ([ADR-0006](adr/0006-meridian-and-the-leaderboard-protocol.md)); the task prompt is shared, and since the §6 intervention selecting a different prompt is itself a recorded protocol dimension (`-T scaffold=…`, default `baseline` — the arm every leaderboard row uses), so per-model prompt tuning has no silent mechanism to exist. The freeze is enforced by code, not convention: the `evalogy leaderboard` generator refuses to mix rows with differing `scorer_version`, org, k, scaffold, or seed, aborting with a hard error — one leaderboard, one protocol — rather than emitting a table with a footnote.
 
 **The blueprint is public — honesty over purity** ([ADR-0006](adr/0006-meridian-and-the-leaderboard-protocol.md)). `meridian` is the answer key by design: anyone can reproduce a row with no grader key, and for the same reason training-data contamination becomes likelier over time. Rows are date-stamped, the risk is stated rather than silent, and seeded value-rotation variants are the planned mitigation once contamination becomes measurable.
 

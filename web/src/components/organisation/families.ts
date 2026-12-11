@@ -45,6 +45,11 @@ export function conditionLabel(id: string | null | undefined): string {
   return CONDITIONS.find((condition) => condition.id === id)?.label ?? "No condition";
 }
 
+/** Suite, condition when the run has one, and attempts: enough to tell two runs of one model apart. */
+export function runDetail(request: { suite: string; condition?: string | null; k: number }): string {
+  return [request.suite, ...(request.condition ? [conditionLabel(request.condition)] : []), `k=${request.k}`].join(" · ");
+}
+
 export const ELEMENT_KIND: Record<string, string> = {
   object_types: "Object types",
   properties: "Properties",
