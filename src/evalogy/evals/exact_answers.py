@@ -14,6 +14,11 @@ _NUMERIC_TYPES = {"count", "money", "percent"}
 _FIELD_SYMBOLS = {"eur": "€", "usd": "$", "gbp": "£", "pct": "%", "percent": "%", "percentage": "%"}
 
 
+def answer_lines(text: str) -> list[str]:
+    """Every line of a reply that opens with an answer header."""
+    return [line for line in text.splitlines() if _HEADER.match(line)]
+
+
 def committed_line(completion: str) -> str | None:
     for line in reversed(completion.splitlines()):
         if header := _HEADER.match(line):
