@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { api } from "@/api";
 import { LiveRunPanel } from "@/components/LiveRunPanel";
+import { conditionLabel } from "@/components/organisation/families";
 import { CoverageSection, FamilyBreakdown, LaunchPanel, useLaunch } from "@/components/report/LaunchPanel";
 import { Hero, ReportBody } from "@/components/report/ReportBody";
 import { Button } from "@/components/ui/button";
@@ -119,6 +120,7 @@ function ReportView({ id }: { id: string }) {
         <h1 className="text-[15px] text-muted-foreground">
           <span className="font-semibold text-foreground">{shortModel(run.request.model)}</span>
           {" "}on {suiteLabel} · {run.request.k} attempts per question
+          {run.request.condition && ` · ${conditionLabel(run.request.condition)}`}
           {run.source === "bundled" && <span className="ml-2 text-[12px] text-faint">example</span>}
           {run.archived && <span className="ml-2 text-[12px] text-faint">archived</span>}
         </h1>
