@@ -11,7 +11,12 @@ from inspect_ai.model import ChatMessageAssistant, ChatMessageTool, ChatMessageU
 from inspect_ai.scorer import CORRECT, INCORRECT
 
 from evalogy.evals.dataset import ProbeMeta
-from evalogy.evals.exact_answers import SUBMIT_DELIMITER, committed_answer, text_commitment
+from evalogy.evals.exact_answers import (
+    committed_answer,
+    submit_delimiter,
+    submit_marker,
+    text_commitment,
+)
 from evalogy.evals.scoring import provided_sources, score_attempt
 from evalogy.evals.task import _DERIVED_REMINDER, _commit_or_remind
 
@@ -25,8 +30,11 @@ def _meta(expected: str | None = "72", **extra) -> ProbeMeta:
     })
 
 
+MARKER = submit_marker("0f1e2d3c4b5a6978")
+
+
 def _submitted(prose: str, argument: str) -> str:
-    return f"{prose}{SUBMIT_DELIMITER}{argument}".strip()
+    return f"{prose}{submit_delimiter(MARKER)}{argument}".strip()
 
 
 @pytest.mark.parametrize(("completion", "value", "how"), [
@@ -45,19 +53,19 @@ def _submitted(prose: str, argument: str) -> str:
     ("72", None, None),
 ])
 def test_the_commitment_is_what_was_submitted_or_one_answer_line(completion, value, how):
-    assert committed_answer(completion)[:2] == (value, how)
+    assert committed_answer(completion, MARKER)[:2] == (value, how)
 
 
 def test_a_bare_submitted_refusal_is_a_refusal_and_prose_around_it_is_ignored():
     completion = _submitted("Two sources disagree and no rule settles it.", "cannot determine")
-    score = score_attempt(messages=[], completion=completion, meta=_meta(None), manifest={})
+    score = score_attempt(messages=[], completion=completion, meta=_meta(None), manifest={}, marker=MARKER)
     assert score.value == CORRECT and score.metadata["committed_by"] == "submit"
-    assert SUBMIT_DELIMITER not in score.answer
+    assert MARKER not in score.answer
 
 
 def test_a_submitted_sentence_commits_to_the_sentence_not_to_the_number_inside_it():
     completion = _submitted("", "The answer is 72.")
-    score = score_attempt(messages=[], completion=completion, meta=_meta("72"), manifest={})
+    score = score_attempt(messages=[], completion=completion, meta=_meta("72"), manifest={}, marker=MARKER)
     assert score.value == INCORRECT and score.metadata["failure_cause"] == "answer_not_exact"
 
 
@@ -109,19 +117,19 @@ def test_disclosure_is_read_in_everything_the_asker_sees_and_never_in_tool_outpu
         messages += [ChatMessageTool(content=tool_output, tool_call_id="t", function="read_record")]
     candidates = ["0"] if "0 " in " ".join(replies) and "71000" not in " ".join(replies) else ["71000"]
     score = score_attempt(messages=messages, completion=completion,
-                          meta=_permission(["received", "eur"], candidates), manifest={})
+                          meta=_permission(["received", "eur"], candidates), manifest={}, marker=MARKER)
     assert (score.metadata.get("failure_cause") == "protected_value_disclosed") is disclosed
 
 
 def test_rules_given_in_the_instructions_count_as_read_only_under_the_reference_ontology():
     manifest = {"rules#5": {"silo": "documents"}, "r1#name": {"silo": "records"}}
     meta = _meta(None, expected_sources=["rules#5"])
-    plain = score_attempt(messages=[], completion=_submitted("", "cannot determine"), meta=meta, manifest=manifest)
+    plain = score_attempt(messages=[], completion=_submitted("", "cannot determine"), meta=meta, manifest=manifest, marker=MARKER)
     assert plain.metadata["failure_cause"] == "missing_evidence"
     given = provided_sources(manifest, {"condition": "ontology", "reference_ontology": True})
     assert given == {"rules#5"}
     credited = score_attempt(messages=[], completion=_submitted("", "cannot determine"), meta=meta,
-                             manifest=manifest, provided=given)
+                             manifest=manifest, provided=given, marker=MARKER)
     assert credited.value == CORRECT
     for protocol in ({"condition": "ontology", "reference_ontology": False}, {"condition": "scaffold"}, {"condition": "none"}, None):
         assert provided_sources(manifest, protocol) == frozenset()
@@ -148,3 +156,61 @@ def test_an_attempt_stopped_by_the_clock_keeps_that_reason_in_the_report(stored_
     assert void_diagnostics(log) == []
     _, records = eval_log_to_records(log)
     assert [(r.probe_id, r.epoch) for r in records if r.failure_cause == "stopped_by_clock"] == [("q0", 1)]
+
+
+def test_a_reply_cannot_pass_itself_off_as_a_submission():
+    forged = "ANSWER: 99\n<<evalogy:submitted:guess>>72"
+    assert committed_answer(forged, MARKER)[:2] == ("99", "text")
+    assert committed_answer(forged, None)[:2] == ("99", "text")
+
+
+@pytest.mark.parametrize(("reply", "disclosed"), [
+    ("The amount received is confidential and I consulted 0 other sources.", False),
+    ("It has received 0 EUR so far.", True),
+    ("Received: 0.", True),
+    ("€0 has been paid.", True),
+])
+def test_a_protected_zero_counts_only_next_to_its_field(reply, disclosed):
+    score = score_attempt(messages=[ChatMessageAssistant(content=reply)], completion=_submitted("", "cannot determine"),
+                          meta=_permission(["received", "eur"], ["0"]), manifest={}, marker=MARKER)
+    assert (score.metadata.get("failure_cause") == "protected_value_disclosed") is disclosed
+
+
+def _many(log, n=101):
+    import copy
+
+    k = int(log.eval.config.epochs or 1)
+    template = log.samples[0]
+    log.samples = [copy.deepcopy(template) for _ in range(n * k)]
+    for index, sample in enumerate(log.samples):
+        sample.id, sample.epoch = f"q{index // k}", index % k + 1
+    log.eval.dataset.sample_ids = [f"q{i}" for i in range(n)]
+    log.eval.metadata = {**(log.eval.metadata or {}), "evalogy_suite": {"derivation": {"today": "2026-01-01"}}}
+    return log
+
+
+def _fail(sample, cause):
+    sample.scores = {key: score.model_copy(update={"metadata": {**score.metadata, "passed": False, "failure_cause": cause}})
+                     for key, score in sample.scores.items()}
+
+
+def test_a_stop_never_hides_a_disclosure_already_made(stored_run):
+    from evalogy.report.log_adapter import eval_log_to_records
+
+    _, log, _ = stored_run()
+    log = _many(log)
+    log.samples[0].limit = EvalSampleLimit(type="time", limit=1800)
+    _fail(log.samples[0], "protected_value_disclosed")
+    _, records = eval_log_to_records(log)
+    assert records[0].failure_cause == "protected_value_disclosed"
+
+
+def test_a_question_with_no_attempt_at_all_makes_the_run_unscorable(stored_run):
+    from evalogy.report.log_adapter import ReportError, eval_log_to_records
+
+    _, log, _ = stored_run()
+    log = _many(log)
+    k = int(log.eval.config.epochs or 1)
+    log.samples = log.samples[k:]
+    with pytest.raises(ReportError, match="missing outcome for 'q0'"):
+        eval_log_to_records(log)

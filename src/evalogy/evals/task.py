@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import os
+import secrets
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -21,7 +22,7 @@ from evalogy.compiler import compile_blueprint
 from evalogy.contract import Condition, ConditionProtocol
 from evalogy.evals.dataset import blueprint_to_dataset
 from evalogy.evals.delegation import delegated_solver
-from evalogy.evals.exact_answers import SUBMIT_DELIMITER
+from evalogy.evals.exact_answers import submit_delimiter, submit_marker
 from evalogy.evals.scoring import (
     delegated_reliability_scorer,
     deterministic_reliability_scorer,
@@ -337,15 +338,19 @@ def evalogy_probes(judge: str = "deterministic", org: str | None = None, k: int 
     manifest, servers = _compiled_org(blueprint)
 
     given = provided_sources(manifest, protocol.model_dump())
+    marker = submit_marker(secrets.token_hex(8)) if blueprint.derivation else None
+    if marker:
+        metadata["evalogy_submit_marker"] = marker
     scorer = (llm_reliability_scorer(manifest) if judge == "llm"
-              else deterministic_reliability_scorer(manifest, provided=given))
+              else deterministic_reliability_scorer(manifest, provided=given, marker=marker))
 
     return Task(
         dataset=blueprint_to_dataset(blueprint),
         metadata=metadata,
-        solver=react(prompt=prompt, tools=servers, submit=AgentSubmit(description=submit, answer_delimiter=SUBMIT_DELIMITER)
-                     if blueprint.derivation else AgentSubmit(description=submit),
-                     on_continue=_commit_or_remind if blueprint.derivation else None),
+        solver=react(prompt=prompt, tools=servers,
+                     submit=AgentSubmit(description=submit, answer_delimiter=submit_delimiter(marker))
+                     if marker else AgentSubmit(description=submit),
+                     on_continue=_commit_or_remind if marker else None),
         scorer=scorer,
         epochs=Epochs(k, [pass_k(k), "mean"]),
         # Per-sample guards: cap the react loop so a model that spirals on a

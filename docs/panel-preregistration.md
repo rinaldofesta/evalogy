@@ -81,14 +81,16 @@ defects. The owner approved fixing all of them. The pilot's pass rates were not 
 
 ### Protocol changes (scorer `det-derived-5`)
 
-- **Commitment.** A `submit` call commits its argument: its one `ANSWER:` line, or, with none,
+- **Commitment.** The submission is told apart from the prose beside it by a marker drawn for
+  each run, which the model never sees. A `submit` call commits its argument: its one `ANSWER:` line, or, with none,
   the whole argument when it is a single line. Prose beside the call is not part of it. A reply
   without tool calls commits only through exactly one `ANSWER:` line with a value; the loop and
   the scorer use the same parser. The system prompt now says that both forms are accepted.
   The reminder is recognised only by its exact text.
 - **Disclosure.** A protected value fails a permission question if it appears in anything the
   asker reads: every reply and the submission, never tool output. A protected zero counts in
-  prose only beside the words that name its field.
+  prose only within two words of a word or symbol that names its field. A stop never replaces a
+  cause that had already happened (a disclosure, a wrong action).
 - **Evidence.** Under the reference ontology the handbook clauses count as read, because the
   ontology states each of them; otherwise they must be read. Without this the ontology arm was
   penalised for not re-reading rules it had been given.
@@ -117,18 +119,26 @@ again not looked at.
 - **Order.** Conditions run one after the other per model; the first condition alternates by
   model in the order above: none first, ontology first, none, ontology, none.
 - **Primary family.** One paired test per model; Holm over the models whose two runs are valid.
-  A void run is relaunched once; a model still void is reported and leaves the family.
+  A void run is relaunched once; a model still void is reported and leaves the family. A run
+  enters only if its condition, scorer version (`det-derived-5`), k, suite and complete set of
+  299 questions match the panel; otherwise its model is excluded with the reason.
 - **Non-inferiority pairs.** Each of the four smaller models with the ontology against Sonnet
-  5.5 with no help, under the margin and the 14-point condition above; one-sided 95% bound;
-  these four comparisons are reported with Holm as well.
+  5.5 with no help. Test: one-sided, H0 difference ≤ −7 points, Agresti-Min variance; Holm over
+  the eligible pairs on those one-sided p-values. Undecided questions are filled against the
+  claim (they fail the small model and pass the large one); the 14-point gap is computed with the
+  fill that narrows it.
 - **Clock-stopped attempts.** Bounds use opposite extremes per arm: unknown outcomes counted as
-  passed under one condition and failed under the other, then the reverse. A conclusion stands
-  only if it holds both ways.
+  passed under one condition and failed under the other, then the reverse. In each extreme the
+  whole decision is taken again, Holm and the +5-point threshold included; a conclusion is called
+  robust only if it is the same in all three.
+- **Budget-bound runs.** A run whose attempts hit the message limit in more than 1% of cases is
+  flagged; its model's effect is reported as performance under a message budget.
 - **Dependence.** Questions about the same object are not independent. As a sensitivity
   analysis, discordant questions are grouped by the object they ask about and an exact sign
   test is run over objects. It is reported beside the primary test and does not replace it.
-- **Budget.** 105 USD in total, including relaunches. Caps per model: GLM 5.3 25, Sonnet 5.5 60,
-  each other model 10. A model's run stops at its cap and is reported as stopped.
+- **Budget.** 105 USD in total, including relaunches; the total governs. Caps per model: GLM 5.3
+  25, Sonnet 5.5 60, each other model 10. Models run cheapest first; before each model the spend so
+  far plus that model's cap must stay within the total, otherwise it does not start.
 - **Analysis.** The numbers are computed by `scripts/panel_analysis.py`, committed before the
   first confirmatory run.
 

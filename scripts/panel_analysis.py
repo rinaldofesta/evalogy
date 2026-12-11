@@ -2,9 +2,10 @@
 
     uv run python scripts/panel_analysis.py panel.json > results.json
 
-panel.json maps each model to its two run ids: {"haiku": {"none": "<id>", "ontology": "<id>"}, ...}
-and names the large reference: {"reference": "sonnet", "runs": {...}}. Runs are read from the
-Evalogy home. Nothing here looks at a run until both of a model's runs are complete.
+panel.json: {"suite": "professional-services", "questions": 299, "k": 3,
+"scorer_version": "det-derived-5", "reference": "sonnet",
+"runs": {"haiku": {"none": "<id>", "ontology": "<id>"}, ...}}. Runs are read from the Evalogy
+home. A model whose runs do not match the panel is excluded with its reason; the rest go on.
 """
 
 from __future__ import annotations
@@ -12,7 +13,7 @@ from __future__ import annotations
 import json
 import re
 import sys
-from math import comb
+from math import comb, erfc, sqrt
 from pathlib import Path
 from typing import Any
 
@@ -84,51 +85,116 @@ def object_sign_test(a: dict[str, bool | None], b: dict[str, bool | None]) -> di
     return {"objects_for_b": up, "objects_for_a": down, "objects_tied": sum(v == 0 for v in net.values()), "p": p}
 
 
+def _one_sided_p(a_only: int, b_only: int, n: int, margin: float) -> float:
+    """P-value of H0: difference (B minus A) <= -margin, Agresti-Min variance, one-sided."""
+    a, b, total = a_only + 0.5, b_only + 0.5, n + 2
+    centre = (b - a) / total
+    se = sqrt(max(1e-12, (a + b) - (b - a) ** 2 / total)) / total
+    return 0.5 * erfc((centre + margin) / se / sqrt(2))
+
+
+def _fill(outcome: dict[str, bool | None], value: bool) -> dict[str, bool]:
+    return {k: value if v is None else v for k, v in outcome.items()}
+
+
 def noninferior(small_onto: dict[str, bool | None], large_none: dict[str, bool | None],
                 small_none: dict[str, bool | None]) -> dict[str, Any]:
+    """Small with the ontology against large without, judged at the extremes least favourable to
+    the claim: undecided questions fail the small model and pass the large one."""
     keys = sorted(small_onto.keys() & large_none.keys() & small_none.keys())
-    gap = (sum(bool(large_none[k]) for k in keys) - sum(bool(small_none[k]) for k in keys)) / len(keys)
-    result = paired({k: large_none[k] for k in keys}, {k: small_onto[k] for k in keys}, False, False)
+    worst_small, worst_large = _fill(small_onto, False), _fill(large_none, True)
+    # The gap must be real even when undecided questions narrow it most.
+    gap = (sum(_fill(large_none, False)[k] for k in keys) - sum(_fill(small_none, True)[k] for k in keys)) / len(keys)
+    result = paired({k: worst_large[k] for k in keys}, {k: worst_small[k] for k in keys}, False, False)
     low, _ = paired_difference_ci(result["a_only"], result["b_only"], result["n"], z=ONE_SIDED_Z)
+    p = _one_sided_p(result["a_only"], result["b_only"], result["n"], MARGIN)
     return {"gap_without_help": gap, "eligible": gap >= MIN_GAP, "difference": result["difference"],
-            "one_sided_lower": low, "noninferior": gap >= MIN_GAP and low > -MARGIN,
-            "p_superiority_two_sided": result["p"]}
+            "one_sided_lower": low, "p_noninferiority": p}
 
 
-def analyse(panel: dict[str, Any], reports: dict[str, dict[str, Any]]) -> dict[str, Any]:
-    runs, reference = panel["runs"], panel["reference"]
-    per_model = {}
+SCENARIOS = ("primary", "favour_a", "favour_b")
+
+
+def check_runs(panel: dict[str, Any], meta: dict[str, dict[str, Any]]) -> dict[str, str]:
+    """Models whose runs cannot enter the analysis, with the reason; the rest go on."""
+    excluded = {}
+    for model, ids in panel["runs"].items():
+        for arm, run_id in ids.items():
+            info = meta[run_id]
+            problem = (
+                f"{arm} run is {info['status']}" if info["status"] != "completed"
+                else f"{arm} run has condition {info['condition']}" if info["condition"] != arm
+                else f"{arm} run scored by {info['scorer_version']}" if info["scorer_version"] != panel["scorer_version"]
+                else f"{arm} run has k={info['k']}" if info["k"] != panel["k"]
+                else f"{arm} run is on {info['suite']}" if info["suite"] != panel["suite"]
+                else f"{arm} run has {info['questions']} questions" if info["questions"] != panel["questions"]
+                else None
+            )
+            if problem:
+                excluded[model] = problem
+                break
+    return excluded
+
+
+def analyse(panel: dict[str, Any], reports: dict[str, dict[str, Any]],
+            meta: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    excluded = check_runs(panel, meta)
+    runs = {m: ids for m, ids in panel["runs"].items() if m not in excluded}
+    per_model: dict[str, dict[str, Any]] = {}
     for model, ids in runs.items():
         a, b = outcomes(reports[ids["none"]]), outcomes(reports[ids["ontology"]])
-        per_model[model] = {**bounded(a, b), "objects": object_sign_test(a, b)}
-    adjusted = holm({m: r["primary"]["p"] for m, r in per_model.items()})
-    for model, result in per_model.items():
-        primary = result["primary"]
-        result["p_holm"] = adjusted[model]
-        result["relevant_benefit"] = adjusted[model] < 0.05 and primary["difference"] >= RELEVANT
-        result["holds_both_ways"] = all(
-            (result[side]["difference"] > 0) == (primary["difference"] > 0) for side in ("favour_a", "favour_b"))
-    noninf = {}
-    large_none = outcomes(reports[runs[reference]["none"]])
-    for model, ids in runs.items():
-        if model != reference:
-            noninf[model] = noninferior(outcomes(reports[ids["ontology"]]), large_none, outcomes(reports[ids["none"]]))
-    eligible = {m: r["p_superiority_two_sided"] for m, r in noninf.items() if r["eligible"]}
-    for model, p in holm(eligible).items():
-        noninf[model]["p_holm"] = p
-    return {"per_model": per_model, "noninferiority": noninf}
+        per_model[model] = {**bounded(a, b), "objects": object_sign_test(a, b),
+                            "message_limit_share": {arm: meta[i]["message_limit_share"] for arm, i in ids.items()}}
+    for scenario in SCENARIOS:
+        adjusted = holm({m: r[scenario]["p"] for m, r in per_model.items()})
+        for model, result in per_model.items():
+            result[scenario]["p_holm"] = adjusted[model]
+            result[scenario]["relevant_benefit"] = adjusted[model] < 0.05 and result[scenario]["difference"] >= RELEVANT
+    for result in per_model.values():
+        result["relevant_benefit"] = result["primary"]["relevant_benefit"]
+        result["robust_to_stops"] = all(result[s]["relevant_benefit"] == result["primary"]["relevant_benefit"]
+                                        for s in SCENARIOS)
+        result["budget_bound"] = any(share > 0.01 for share in result["message_limit_share"].values())
+    noninf: dict[str, dict[str, Any]] = {}
+    reference = panel["reference"]
+    if reference in runs:
+        large_none = outcomes(reports[runs[reference]["none"]])
+        for model, ids in runs.items():
+            if model != reference:
+                noninf[model] = noninferior(outcomes(reports[ids["ontology"]]), large_none, outcomes(reports[ids["none"]]))
+        adjusted = holm({m: r["p_noninferiority"] for m, r in noninf.items() if r["eligible"]})
+        for model, result in noninf.items():
+            result["p_holm"] = adjusted.get(model)
+            result["noninferior"] = result["eligible"] and adjusted[model] < 0.05
+    return {"excluded": excluded, "per_model": per_model, "noninferiority": noninf}
+
+
+def _run_meta(run_id: str) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    from inspect_ai.log import read_eval_log
+
+    directory = paths.runs_dir() / run_id
+    record = json.loads((directory / "run.json").read_text())
+    request = record["request"]
+    info = {"status": record["status"], "condition": request.get("condition"), "k": request["k"],
+            "suite": request["suite"], "scorer_version": None, "questions": 0, "message_limit_share": 0.0}
+    if record["status"] != "completed":
+        return info, None
+    report = json.loads((directory / "report.json").read_text())
+    log = read_eval_log(str(next(directory.glob("*.eval"))))
+    samples = log.samples or []
+    info.update(scorer_version=report["header"].get("scorer_version"), questions=len(report["probes"]),
+                message_limit_share=sum(1 for s in samples if s.limit and s.limit.type == "message") / max(1, len(samples)))
+    return info, report
 
 
 def main() -> None:
     panel = json.loads(Path(sys.argv[1]).read_text())
-    ids = {i for pair in panel["runs"].values() for i in pair.values()}
-    reports = {}
-    for run_id in ids:
-        record = json.loads((paths.runs_dir() / run_id / "run.json").read_text())
-        if record["status"] != "completed":
-            raise SystemExit(f"run {run_id} is {record['status']}, not completed")
-        reports[run_id] = json.loads((paths.runs_dir() / run_id / "report.json").read_text())
-    json.dump(analyse(panel, reports), sys.stdout, indent=2, sort_keys=True)
+    meta, reports = {}, {}
+    for run_id in {i for pair in panel["runs"].values() for i in pair.values()}:
+        meta[run_id], report = _run_meta(run_id)
+        if report is not None:
+            reports[run_id] = report
+    json.dump(analyse(panel, reports, meta), sys.stdout, indent=2, sort_keys=True)
 
 
 if __name__ == "__main__":

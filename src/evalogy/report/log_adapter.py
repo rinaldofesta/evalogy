@@ -50,7 +50,7 @@ def _grader_id(model_roles) -> str | None:
 
 
 def _verify_attempt(sample: EvalSample, expected: Sample, score: Score | None, manifest: dict,
-                    provided: frozenset[str] = frozenset()) -> None:
+                    provided: frozenset[str] = frozenset(), marker: str | None = None) -> None:
     attempt = f"{sample.id!r}, attempt {sample.epoch}"
     if sample.invalidation is not None:
         raise ReportError(f"invalidated sample for {attempt}")
@@ -64,7 +64,7 @@ def _verify_attempt(sample: EvalSample, expected: Sample, score: Score | None, m
         raise ReportError(f"probe metadata differs from suite for {attempt}")
 
     replay = score_attempt(messages=sample.messages, completion=sample.output.completion,
-                           meta=ProbeMeta.model_validate(expected.metadata), manifest=manifest, provided=provided)
+                           meta=ProbeMeta.model_validate(expected.metadata), manifest=manifest, provided=provided, marker=marker)
     if score.value != replay.value:
         raise ReportError(f"score value differs on replay for {attempt}")
     for key in ("passed", "accuracy_ok", "provenance_ok", "refusal_ok", "failure_cause", "scorer_version"):
@@ -92,7 +92,8 @@ def eval_log_to_records(log: EvalLog, *, verify_suite: Blueprint | None = None) 
         if verify_suite is not None:
             if s.id not in dataset:
                 raise ReportError(f"outcome for unknown probe {s.id!r}, attempt {s.epoch}")
-            _verify_attempt(s, dataset[s.id], score, manifest, provided)
+            _verify_attempt(s, dataset[s.id], score, manifest, provided,
+                            (log.eval.metadata or {}).get("evalogy_submit_marker"))
         if s.error is not None:
             message = s.error.message.strip().splitlines()[-1] if s.error.message.strip() else "error"
             raise ReportError(f"attempt did not finish: {s.id}, attempt {s.epoch}: {scrub_error(message)[:300]}")
@@ -116,7 +117,9 @@ def eval_log_to_records(log: EvalLog, *, verify_suite: Blueprint | None = None) 
             answer=str(score.answer or ""),
             expected_answer=m.get("expected_answer"),
             answer_format_ok=(bool(fmt) if fmt is not None else None),
-            failure_cause=(_STOP_CAUSE[stopped] if not sm["passed"] and (stopped := _stop_kind(s)) else sm.get("failure_cause")),
+            failure_cause=(_STOP_CAUSE[stopped]
+                           if not sm["passed"] and (stopped := _stop_kind(s)) and sm.get("failure_cause") in _STOP_HIDES
+                           else sm.get("failure_cause")),
         ))
 
     if (log.eval.metadata or {}).get("evalogy_suite", {}).get("derivation") and (gaps := _incomplete(log)):
@@ -143,6 +146,8 @@ def stop_reason(sample: EvalSample) -> str | None:
 
 
 _STOP_CAUSE = {"clock": "stopped_by_clock", "length": "stopped_by_length"}
+# A stop can explain only what was still missing; a disclosure or a wrong action already happened.
+_STOP_HIDES = {None, "no_committed_answer", "missing_evidence", "action_missing"}
 
 
 def _stop_kind(sample: EvalSample) -> str | None:
@@ -153,7 +158,7 @@ def _stop_kind(sample: EvalSample) -> str | None:
 def _incomplete(log: EvalLog) -> list[str]:
     """Every question must have exactly the attempts 1..k, each once."""
     k = int(log.eval.config.epochs or 1)
-    seen: dict[str, list[int]] = {}
+    seen: dict[str, list[int]] = {str(i): [] for i in (log.eval.dataset.sample_ids or [])}
     for s in log.samples or []:
         seen.setdefault(str(s.id), []).append(int(s.epoch))
     problems = []

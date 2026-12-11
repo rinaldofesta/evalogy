@@ -59,26 +59,99 @@ def test_questions_are_grouped_by_the_object_they_ask_about():
     assert object_sign_test(none, onto) == {"objects_for_b": 1, "objects_for_a": 1, "objects_tied": 0, "p": 1.0}
 
 
-def test_noninferiority_needs_a_real_gap_and_a_bound_above_the_margin():
+def test_noninferiority_needs_a_real_gap_and_a_one_sided_test_against_the_margin():
     n = 100
     large_none = {f"q{i}": i < 60 for i in range(n)}
     small_none = {f"q{i}": i < 30 for i in range(n)}
     small_onto = {f"q{i}": i < 60 for i in range(n)}
     result = noninferior(small_onto, large_none, small_none)
     assert result["gap_without_help"] == pytest.approx(0.30) and result["eligible"]
-    assert result["difference"] == 0 and result["one_sided_lower"] > -0.07 and result["noninferior"]
+    assert result["difference"] == 0 and result["one_sided_lower"] > -0.07
+    # The one-sided bound and the one-sided p agree on the margin.
+    assert result["p_noninferiority"] < 0.05
     close = noninferior(small_onto, large_none, {f"q{i}": i < 50 for i in range(n)})
-    assert not close["eligible"] and not close["noninferior"]
+    assert not close["eligible"]
+
+
+def test_noninferiority_is_judged_at_the_extremes_least_favourable_to_the_claim():
+    n = 100
+    large_none = {f"q{i}": (None if i < 10 else i < 60) for i in range(n)}
+    small_none = {f"q{i}": i < 30 for i in range(n)}
+    small_onto = {f"q{i}": (None if 60 <= i < 70 else i < 60) for i in range(n)}
+    result = noninferior(small_onto, large_none, small_none)
+    # Undecided questions pass the large model (60) and fail the small one (60): no difference.
+    assert result["difference"] == 0
+    # The gap uses the opposite fill, the one that narrows it: 50 against 30.
+    assert result["gap_without_help"] == pytest.approx(0.20)
+
+
+def _meta(n: int = 40, **overrides) -> dict:
+    return {"status": "completed", "condition": None, "k": 3, "suite": "ps", "scorer_version": "det-derived-5",
+            "questions": n, "message_limit_share": 0.0, **overrides}
+
+
+def _panel(runs: dict, reference: str = "large", n: int = 40) -> dict:
+    return {"suite": "ps", "questions": n, "k": 3, "scorer_version": "det-derived-5",
+            "reference": reference, "runs": runs}
+
+
+def _metas(runs: dict, n: int = 40, **overrides) -> dict:
+    return {run_id: _meta(n, condition=arm, **overrides) for ids in runs.values() for arm, run_id in ids.items()}
 
 
 def test_the_full_analysis_reports_holm_relevance_and_both_bounds():
     good = {f"q{i}": "p" for i in range(40)}
     bad = {f"q{i}": "f" for i in range(40)}
     reports = {"s-none": _report(bad), "s-onto": _report(good), "l-none": _report(good), "l-onto": _report(good)}
-    panel = {"reference": "large", "runs": {"small": {"none": "s-none", "ontology": "s-onto"},
-                                            "large": {"none": "l-none", "ontology": "l-onto"}}}
-    result = analyse(panel, reports)
+    runs = {"small": {"none": "s-none", "ontology": "s-onto"}, "large": {"none": "l-none", "ontology": "l-onto"}}
+    result = analyse(_panel(runs), reports, _metas(runs))
     small = result["per_model"]["small"]
-    assert small["primary"]["difference"] == 1.0 and small["relevant_benefit"] and small["holds_both_ways"]
-    assert result["per_model"]["large"]["p_holm"] == 1.0
-    assert result["noninferiority"]["small"]["noninferior"]
+    assert small["primary"]["difference"] == 1.0 and small["relevant_benefit"] and small["robust_to_stops"]
+    assert result["per_model"]["large"]["primary"]["p_holm"] == 1.0
+    assert result["noninferiority"]["small"]["noninferior"] and result["excluded"] == {}
+
+
+def test_a_benefit_that_drops_under_the_threshold_at_an_extreme_is_not_robust():
+    n = 299
+    # 15 questions gained with the ontology, one of them undecided without it: 5.02 points, or 4.68.
+    none = {f"q{i}": ("s" if i == 0 else "f" if i < 15 else "p" if i < 150 else "f") for i in range(n)}
+    onto = {f"q{i}": ("p" if i < 150 else "f") for i in range(n)}
+    reports = {"a": _report(none), "b": _report(onto)}
+    runs = {"m": {"none": "a", "ontology": "b"}}
+    result = analyse(_panel(runs, reference="absent", n=n), reports, _metas(runs, n=n))["per_model"]["m"]
+    assert result["primary"]["difference"] == pytest.approx(15 / 299)
+    assert result["favour_a"]["difference"] == pytest.approx(14 / 299) and 14 / 299 < 0.05
+    assert result["relevant_benefit"] and not result["robust_to_stops"]
+
+
+@pytest.mark.parametrize(("override", "reason"), [
+    ({"status": "void"}, "is void"), ({"scorer_version": "det-derived-4"}, "scored by det-derived-4"),
+    ({"k": 1}, "k=1"), ({"suite": "professional-services-pilot"}, "professional-services-pilot"),
+    ({"questions": 39}, "39 questions"),
+])
+def test_a_model_whose_runs_do_not_match_the_panel_is_excluded_and_the_rest_go_on(override, reason):
+    good = {f"q{i}": "p" for i in range(40)}
+    reports = {r: _report(good) for r in ("s-none", "s-onto", "l-none", "l-onto")}
+    runs = {"small": {"none": "s-none", "ontology": "s-onto"}, "large": {"none": "l-none", "ontology": "l-onto"}}
+    meta = _metas(runs)
+    meta["s-onto"].update(override)
+    result = analyse(_panel(runs), reports, meta)
+    assert reason in result["excluded"]["small"] and "small" not in result["per_model"]
+    assert "large" in result["per_model"]
+
+
+def test_swapped_arms_are_caught():
+    good = {f"q{i}": "p" for i in range(40)}
+    reports = {r: _report(good) for r in ("a", "b")}
+    runs = {"m": {"none": "a", "ontology": "b"}}
+    meta = {"a": _meta(condition="ontology"), "b": _meta(condition="none")}
+    assert "condition ontology" in analyse(_panel(runs, "absent"), reports, meta)["excluded"]["m"]
+
+
+def test_a_run_bound_by_the_message_budget_is_flagged():
+    good = {f"q{i}": "p" for i in range(40)}
+    reports = {r: _report(good) for r in ("a", "b")}
+    runs = {"m": {"none": "a", "ontology": "b"}}
+    meta = _metas(runs)
+    meta["b"]["message_limit_share"] = 0.02
+    assert analyse(_panel(runs, "absent"), reports, meta)["per_model"]["m"]["budget_bound"]
