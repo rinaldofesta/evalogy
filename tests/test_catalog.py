@@ -110,7 +110,7 @@ def test_scorers_defaults_and_contract_round_trip(tmp_path, monkeypatch):
     assert payload["scorers"] == [
         {"engine": "deterministic", "version": "det-4"},
         {"engine": "llm", "version": "llm-2"},
-        {"engine": "deterministic", "version": "det-derived-3"},
+        {"engine": "deterministic", "version": "det-derived-4"},
     ]
     assert payload["defaults"] == DEFAULTS.model_dump()
     assert Catalog.model_validate(payload).model_dump() == payload

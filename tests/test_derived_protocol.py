@@ -85,3 +85,13 @@ def test_a_run_is_void_only_when_more_than_one_percent_of_attempts_ran_out_of_cl
     for sample in log.samples[:stalled]:
         sample.limit = EvalSampleLimit(type="time", limit=1800)
     assert bool(void_diagnostics(log)) is void
+
+
+def test_a_run_under_the_earlier_protocol_is_not_compared_with_one_under_this(stored_run):
+    from evalogy.report.compare import compare_reports
+
+    run, _, _ = stored_run()
+    report, receipt = run.report(), run.receipt()
+    older = {**report, "header": {**report["header"], "scorer_version": "det-derived-3"}}
+    result = compare_reports(older, report, intervention="model", receipt_a=receipt, receipt_b=receipt)
+    assert "scorer_version" in result["unexpected_dimensions"] and not result["compatible"]

@@ -69,7 +69,9 @@ def is_refusal(completion: str) -> bool:
 # det-4 makes CRM provenance field-granular and response-based (llm-2 mirrors it —
 # both engines share the deterministic provenance signal).
 _SCORER_VERSION_DET = "det-4"
-DERIVED_SCORER_VERSION = "det-derived-3"
+# det-derived-4: on a derived suite an attempt may also commit by a plain reply with one answer
+# line, and has 120 messages and 1,800 s; runs under det-derived-3 are not comparable with it.
+DERIVED_SCORER_VERSION = "det-derived-4"
 _SCORER_VERSION_LLM = "llm-2"
 # Public vocabulary consumed by the catalog without duplicating scorer revisions.
 SCORER_VERSIONS = {"deterministic": _SCORER_VERSION_DET, "llm": _SCORER_VERSION_LLM}
