@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "@/api";
 import { CONDITIONS, FAMILIES, LAYERS, LEVEL_LABEL, conditionLabel, familyLabel } from "@/components/organisation/families";
@@ -140,11 +140,27 @@ export function FamilyBreakdown({ run, runs }: { run: Run; runs: Run[] }) {
   const first = data[columns[0].id];
   const k = run.request.k;
   const cell = (id: string, key: string, kind: "families" | "levels") => data[id][kind].find((row) => row.key === key);
+  // A kind or level with dated questions shows them apart from the undated ones; one without shows nothing extra.
+  const strata = (key: string, kind: "families" | "levels") => {
+    const row = first[kind].find((r) => r.key === key);
+    if (!row?.dated) return null;
+    return (["dated", "undated"] as const).map((stratum) => row[stratum] && (
+      <tr key={`${key}-${stratum}`} className="border-b border-line/60 text-[12px] text-muted-foreground">
+        <td className="py-1 pl-4">{stratum}</td>
+        <td className="py-1 text-right font-mono">{row[stratum].questions}</td>
+        {columns.map((r) => {
+          const value = cell(r.id, key, kind)?.[stratum];
+          return <td key={r.id} className="py-1 text-right font-mono">{value ? pct(value.pass_k_rate) : "—"}</td>;
+        })}
+        {kind === "families" && <td />}
+      </tr>
+    ));
+  };
   return (
     <section className="mt-12" aria-label="by kind of question">
       <h2 className="text-[15px] font-semibold tracking-tight">By kind of question</h2>
       <p className="mt-1 max-w-3xl text-[13px] leading-relaxed text-muted-foreground">
-        Each kind of question tests one part of the ontology. A cell is the share of questions whose {k} attempts all passed.
+        Each kind of question tests one part of the ontology. A cell is the share of questions whose {k} attempts all passed. Questions that open with "As of a date" are also shown apart from the others.
       </p>
       <table className="mt-4 w-full text-[13px]">
         <thead>
@@ -164,7 +180,8 @@ export function FamilyBreakdown({ run, runs }: { run: Run; runs: Run[] }) {
               {rows.map((row) => {
                 const cause = Object.entries(cell(columns[columns.length - 1].id, row.key, "families")?.failure_causes ?? {})[0];
                 return (
-                  <tr key={row.key} className="border-b border-line/60">
+                  <Fragment key={row.key}>
+                  <tr className="border-b border-line/60">
                     <td className="py-1.5" title={FAMILIES[row.key]?.tests}>{familyLabel(row.key)}</td>
                     <td className="py-1.5 text-right font-mono text-muted-foreground">{row.questions}</td>
                     {columns.map((r) => {
@@ -173,6 +190,8 @@ export function FamilyBreakdown({ run, runs }: { run: Run; runs: Run[] }) {
                     })}
                     <td className="py-1.5 pl-6 text-[12px] text-muted-foreground">{cause ? `${cause[0].replace(/_/g, " ")} (${cause[1]})` : ""}</td>
                   </tr>
+                  {strata(row.key, "families")}
+                  </Fragment>
                 );
               })}
             </tbody>
@@ -189,7 +208,8 @@ export function FamilyBreakdown({ run, runs }: { run: Run; runs: Run[] }) {
         </thead>
         <tbody>
           {first.levels.map((row) => (
-            <tr key={row.key} className="border-b border-line/60">
+            <Fragment key={row.key}>
+            <tr className="border-b border-line/60">
               <td className="py-1.5">{LEVEL_LABEL[row.key] ?? `Level ${row.key}`}</td>
               <td className="py-1.5 text-right font-mono text-muted-foreground">{row.questions}</td>
               {columns.map((r) => {
@@ -197,6 +217,8 @@ export function FamilyBreakdown({ run, runs }: { run: Run; runs: Run[] }) {
                 return <td key={r.id} className="py-1.5 text-right font-mono">{value ? pct(value.pass_k_rate) : "—"}</td>;
               })}
             </tr>
+            {strata(row.key, "levels")}
+            </Fragment>
           ))}
         </tbody>
       </table>

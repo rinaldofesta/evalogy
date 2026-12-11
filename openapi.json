@@ -249,6 +249,16 @@
       },
       "BreakdownRow": {
         "properties": {
+          "dated": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Stratum"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "failure_causes": {
             "additionalProperties": {
               "type": "integer"
@@ -271,6 +281,16 @@
           "questions": {
             "title": "Questions",
             "type": "integer"
+          },
+          "undated": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Stratum"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -1047,6 +1067,16 @@
       },
       "FamilyRow": {
         "properties": {
+          "dated": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Stratum"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "failure_causes": {
             "additionalProperties": {
               "type": "integer"
@@ -1073,6 +1103,16 @@
           "questions": {
             "title": "Questions",
             "type": "integer"
+          },
+          "undated": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Stratum"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -3520,6 +3560,24 @@
           "asserted_at"
         ],
         "title": "SiloField",
+        "type": "object"
+      },
+      "Stratum": {
+        "properties": {
+          "pass_k_rate": {
+            "title": "Pass K Rate",
+            "type": "number"
+          },
+          "questions": {
+            "title": "Questions",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "questions",
+          "pass_k_rate"
+        ],
+        "title": "Stratum",
         "type": "object"
       },
       "ValidationError": {
