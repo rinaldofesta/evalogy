@@ -175,15 +175,29 @@ def check_thresholds(threshold: Fraction, margin: Fraction) -> None:
         raise ValueError("threshold must be in (0, 1] and margin in [0, 1]")
 
 
-def compare_ontologies(reference: Ontology, organisation: VerifiedOrganisation, built: BuiltOntology, *,
-                       threshold: Fraction, margin: Fraction) -> Comparison:
-    check_thresholds(threshold, margin)
+@dataclass
+class EvidenceView:
+    """Reference and built evidence per alignable kind, canonicalised for exact noise copies."""
+
+    refs: dict[str, Mapping[str, Element]]
+    builds: dict[str, Mapping[str, Element]]
+    evidence: Evidence
+    submitted: Evidence
+    unknown: dict[str, list[str]]
+
+
+def canonical_unit(organisation: VerifiedOrganisation) -> Callable[[str], str]:
     original = organisation.effects.duplicates
 
     def canonical(unit: str) -> str:
         record, _, field = unit.partition("#")
         return original.get(record, record) + "#" + field
 
+    return canonical
+
+
+def evidence_view(reference: Ontology, organisation: VerifiedOrganisation, built: BuiltOntology) -> EvidenceView:
+    canonical = canonical_unit(organisation)
     evidence: Evidence = defaultdict(set)
     known = set()
     for entry in organisation.manifest.lineage:
@@ -195,11 +209,23 @@ def compare_ontologies(reference: Ontology, organisation: VerifiedOrganisation, 
         owner, boundary, _ = name.partition("@")
         if boundary:
             submitted[owner].update(units)
-    refs, builds = _groups(reference), _groups(built.ontology)
-    matches = {}
+    return EvidenceView(_groups(reference), _groups(built.ontology), evidence, submitted, unknown)
+
+
+def align_evidence(view: EvidenceView, threshold: Fraction, margin: Fraction) -> dict[str, Match]:
+    matches: dict[str, Match] = {}
     for kind in _LAYERS.keys() - {"functions", "period_boundaries"}:
-        matches.update(align({r: evidence[r] for r in refs[kind]}, {b: submitted[b] for b in builds[kind]},
-                             threshold, margin))
+        matches.update(align({r: view.evidence[r] for r in view.refs[kind]},
+                             {b: view.submitted[b] for b in view.builds[kind]}, threshold, margin))
+    return matches
+
+
+def compare_ontologies(reference: Ontology, organisation: VerifiedOrganisation, built: BuiltOntology, *,
+                       threshold: Fraction, margin: Fraction) -> Comparison:
+    check_thresholds(threshold, margin)
+    view = evidence_view(reference, organisation, built)
+    refs, builds, submitted, unknown = view.refs, view.builds, view.submitted, view.unknown
+    matches = align_evidence(view, threshold, margin)
     translation = {m.partner: r for r, m in matches.items() if m.partner is not None}
 
     def translate(identifier: str) -> str:

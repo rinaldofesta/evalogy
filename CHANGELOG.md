@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `evalogy ontology calibrate` chooses the comparison threshold and margin on organisations generated from calibration seeds, and `ontology compare --calibration` reads them from its output.
 - The Run page starts from an organisation (professional services is preselected). One click starts a launch: one run per condition (No help, Ontology given to the agent, and an optional Refusal procedure control), with the same model, questions and seed.
 - The report of a launch shows the paired question-level effect of each condition against No help (exact McNemar test, 95% Agresti-Min interval), results by kind of question under Structure, Behaviour and Governance and by level, and what the evaluation would miss without a class of ontology elements.
 - A read-only Organisations page shows the three layers of an ontology, the questions per kind and level, one worked example per kind, and the elements no question tests.

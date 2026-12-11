@@ -77,7 +77,7 @@ def optimal_partners(weights: list[list[Fraction]]) -> list[set[int | None]]:
             for i in range(1, rows + 1)]
 
 
-def _similarity(a: set[str], b: set[str]) -> Fraction:
+def similarity(a: set[str], b: set[str]) -> Fraction:
     return Fraction(len(a & b), len(a | b) or 1)
 
 
@@ -92,7 +92,7 @@ def _split(reference: set[str], built: Evidence, threshold: Fraction) -> list[st
         suffix[i] = suffix[i + 1] | parts[i]
     if len(parts) < 2:
         return []
-    if _similarity(reference, suffix[0]) >= threshold:
+    if similarity(reference, suffix[0]) >= threshold:
         return sorted(name for names in groups.values() for name in names)
 
     remaining = 100_000
@@ -102,7 +102,7 @@ def _split(reference: set[str], built: Evidence, threshold: Fraction) -> list[st
         remaining -= 1
         if remaining < 0:
             raise ValueError("lineage.json: split search exceeds the 100000 subset limit")
-        if _similarity(reference, units) >= threshold:
+        if similarity(reference, units) >= threshold:
             return chosen
         possible = reference & (units | suffix[i])
         if i == len(parts) or len(possible) < threshold * len(reference | units):
@@ -114,7 +114,7 @@ def _split(reference: set[str], built: Evidence, threshold: Fraction) -> list[st
 
 def align(reference: Evidence, built: Evidence, threshold: Fraction, margin: Fraction) -> dict[str, Match]:
     names, partners = sorted(reference), sorted(built)
-    weights = [[_similarity(reference[r], built[b]) for b in partners] for r in names]
+    weights = [[similarity(reference[r], built[b]) for b in partners] for r in names]
     candidates = [[j for j, w in enumerate(row) if w >= threshold] for row in weights]
     optimal = optimal_partners([[w if w >= threshold else Fraction(0) for w in row] for row in weights])
     best_groups: dict[int, list[int]] = defaultdict(list)
