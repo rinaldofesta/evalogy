@@ -12,7 +12,7 @@ Evalogy was called Tessera until November 2026.
 
 It plants known conflicts across a CRM and a document store, serves them to the agent over MCP, asks each question several times, and grades three things: was the answer right, did the agent read the sources it cites, did it refuse when no answer is justified. A question counts only when all repeats pass (`pass^k`). The gap between "right every time" and "right on average" is the finding.
 
-![The report page: "Not reliable. Right every time on 3 of 4 questions. 1 question is never right. Trouble spot: genuine disagreement."](https://raw.githubusercontent.com/rinaldofesta/evalogy/main/docs/assets/report.png)
+![The report page: claude-haiku-5-5 on the professional-services suite with the ontology given to the agent. Inconsistent, pass^3 85%, then pass^3 by kind of question with dated questions shown apart.](https://raw.githubusercontent.com/rinaldofesta/evalogy/main/docs/assets/report.png)
 
 ## Sixty seconds, no key
 
@@ -35,7 +35,9 @@ evalogy compare first-contact gpt-4o --intervention model   # paired comparison,
 evalogy run --model anthropic/claude-sonnet-4-6 --dry-run  # the plan, and what is missing
 ```
 
-![Compare: first-contact against gpt-4o, two verdicts and two gap bars side by side, with the one-line comparability note.](https://raw.githubusercontent.com/rinaldofesta/evalogy/main/docs/assets/compare.png)
+![Compare: claude-haiku-5-5 with no help against the same model with the ontology given to the agent. The ontology passes more attempts: 42 of the 50 paired attempts where the runs disagree, p < 0.0001.](https://raw.githubusercontent.com/rinaldofesta/evalogy/main/docs/assets/compare.png)
+
+Both screenshots come from the December panel on the professional-services suite, scored with `det-derived-5`; the results and the post-hoc re-scoring are in [`research/panel-2026-12/`](research/panel-2026-12/).
 
 Limits of that run: toy suite, n=4, and three bugs in my own harness had to go before the model's behaviour was visible. The first numbers were about Evalogy.
 

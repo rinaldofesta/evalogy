@@ -40,6 +40,12 @@ describe("Report", () => {
     expect(screen.getByRole("img", { name: /^50%, 95% interval 9–91%$/ })).toBeInTheDocument();
   });
 
+  it("names the run condition in the header", async () => {
+    vi.mocked(api.getRun).mockResolvedValue(runFixture({ request: { ...runFixture().request, condition: "ontology" } }));
+    view();
+    expect(await screen.findByRole("heading", { level: 1, name: /3 attempts per question · Ontology given to the agent$/ })).toBeInTheDocument();
+  });
+
   it("draws pass^1 to pass^k from per-question attempt counts", async () => {
     view();
     // p1 passed 1 of 3, p2 passed 3 of 3: pass^1 = (1/3 + 1) / 2, pass^2 = (0 + 1) / 2, pass^3 = 1/2.

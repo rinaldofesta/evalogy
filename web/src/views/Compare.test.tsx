@@ -31,7 +31,21 @@ describe("Compare", () => {
     vi.mocked(api.compareRuns).mockResolvedValue(withOverall({ p_value: 0.25 }));
     view();
     expect(await screen.findByText(/No reliable difference\. They disagree on 3 paired attempts/)).toBeInTheDocument();
-    expect(api.compareRuns).toHaveBeenCalledWith("run-1", "b");
+    expect(api.compareRuns).toHaveBeenCalledWith("run-1", "b", "model");
+  });
+
+  it("compares the condition, named by condition, when the same model ran with and without the ontology", async () => {
+    vi.mocked(api.getRun).mockImplementation(async (id) => runFixture({
+      id: id === "b" ? "b" : "run-1",
+      request: { ...runFixture().request, condition: id === "b" ? "ontology" : "none" },
+    }));
+    vi.mocked(api.compareRuns).mockResolvedValue(withOverall({ a_wins: 0, b_wins: 9, discordant: 9, p_value: 0.00001 }));
+    view();
+    expect(await screen.findByText("Ontology given to the agent passes more attempts: 9 of the 9 paired attempts where the runs disagree.")).toBeInTheDocument();
+    expect(api.compareRuns).toHaveBeenCalledWith("run-1", "b", "condition");
+    expect(screen.getAllByText("No help").length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/^claude-sonnet-4 · starter · k=3$/)).toHaveLength(2);
+    expect(screen.getByText(/the other failed, p < 0\.0001\./)).toBeInTheDocument();
   });
 
   it("names the better run only when the paired test is significant", async () => {
@@ -45,8 +59,16 @@ describe("Compare", () => {
       ...comparisonFixture, overall: { ...comparisonFixture.overall, a_wins: 0, b_wins: 6, discordant: 6, p_value: 0.03125 },
     });
     view();
-    expect(await screen.findByText(/^Not comparable: grader also differ/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Not comparable: grader also differs\./)).toBeInTheDocument();
     expect(screen.queryByText(/passes more attempts/)).not.toBeInTheDocument();
+  });
+
+  it("says plainly when the compared dimension did not change", async () => {
+    vi.mocked(api.compareRuns).mockResolvedValue({
+      ...comparisonFixture, unexpected_dimensions: ["condition", "model did not change"],
+    });
+    view();
+    expect(await screen.findByText(/^Not comparable: condition also differs, and the model did not change\./)).toBeInTheDocument();
   });
 
   it("says there is nothing to compare when no question and attempt is shared", async () => {

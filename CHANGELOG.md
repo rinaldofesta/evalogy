@@ -15,9 +15,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A read-only Organisations page shows the three layers of an ontology, the questions per kind and level, one worked example per kind, and the elements no question tests.
 - Run protocol for derived suites under scorer `det-derived-5`: 120 messages and 1,800 seconds per attempt, an answer committed through `submit` or one `ANSWER:` line in a reply without tool calls, disclosure read in every reply, handbook clauses counted as read under the reference ontology, and only acknowledged actions counted.
 - A run is void when more than 1% of its attempts are stopped by the clock or the output length. A void run is shown as not a result and is never compared.
+- The random-removal control matches by family and level: a random exclusion takes from each (family, level) group as many questions as the removal took, and `control.matching` states the rule used.
+- Reports show dated and undated questions as separate strata within each family and level.
+- Scorer `det-derived-6`: a refusal decided by a role or permission rule needs only that rule as evidence; a refusal decided by the object's state still needs its record. `scripts/rescore_panel.py` re-scores stored runs with the current scorer and lists every changed attempt.
+- The report header names the run condition.
 
 ### Changed
 
+- Compare pairs two runs of the same model under different conditions as a comparison of the condition, and names each side by its condition.
 - Runs retry an attempt that ends in a provider error once, and run at most eight questions at once.
 - The user documentation describes organisations, launches and the launch report; the glossary defines Launch.
 - Provider SDK minimum versions are raised, and Inspect is upgraded to 0.3.297.

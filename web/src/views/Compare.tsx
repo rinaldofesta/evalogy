@@ -6,7 +6,8 @@ import { useAsync } from "@/hooks";
 import { pValue, shortModel } from "@/lib/format";
 import { attemptsOf } from "@/lib/outcomes";
 import { cn } from "@/lib/utils";
-import type { ComparisonResult, Probe, Run } from "@/types";
+import { conditionLabel } from "@/components/organisation/families";
+import type { ComparisonIntervention, ComparisonResult, Probe, Run } from "@/types";
 
 const ALPHA = 0.05;
 
@@ -52,8 +53,14 @@ export function verdictSentence(comparison: ComparisonResult, a: string, b: stri
   const counts = comparison.overall;
   if (counts.matched === 0) return { text: "Nothing to compare: the two runs share no question and attempt.", significant: false };
   if (!comparison.compatible) {
+    const unchanged = comparison.unexpected_dimensions.filter((d) => d.endsWith(" did not change"));
+    const differ = comparison.unexpected_dimensions.filter((d) => !d.endsWith(" did not change"));
+    const parts = [
+      ...(differ.length ? [`${differ.join(", ")} also ${differ.length === 1 ? "differs" : "differ"}`] : []),
+      ...unchanged.map((d) => `the ${d}`),
+    ];
     return {
-      text: `Not comparable: ${comparison.unexpected_dimensions.join(", ")} also differ. The counts below describe these two runs only.`,
+      text: `Not comparable: ${parts.join(", and ")}. The counts below describe these two runs only.`,
       significant: false,
     };
   }
@@ -64,6 +71,12 @@ export function verdictSentence(comparison: ComparisonResult, a: string, b: stri
   const better = counts.b_wins > counts.a_wins ? b : a;
   const wins = Math.max(counts.a_wins, counts.b_wins);
   return { text: `${better} passes more attempts: ${wins} of the ${counts.discordant} paired attempts where the runs disagree.`, significant: true };
+}
+
+/** The same model run under two conditions compares the condition; anything else compares the model. */
+export function interventionOf(a: Run, b: Run): ComparisonIntervention {
+  const sameModel = a.request.model === b.request.model;
+  return sameModel && (a.request.condition ?? null) !== (b.request.condition ?? null) ? "condition" : "model";
 }
 
 type Shift = "better" | "worse" | "swapped";
@@ -99,8 +112,8 @@ export default function Compare() {
   const aId = params.get("a") ?? "";
   const bId = params.get("b") ?? "";
   const state = useAsync(
-    () => Promise.all([api.getRun(aId), api.getRun(bId), api.compareRuns(aId, bId)])
-      .then(([a, b, comparison]) => ({ a, b, comparison })),
+    () => Promise.all([api.getRun(aId), api.getRun(bId)])
+      .then(([a, b]) => api.compareRuns(aId, bId, interventionOf(a, b)).then((comparison) => ({ a, b, comparison }))),
     [aId, bId],
   );
 
@@ -111,9 +124,12 @@ export default function Compare() {
   const { a, b, comparison } = state.data;
   if (!a.report || !b.report || !a.verdict || !b.verdict) return <p className="text-[13px] text-muted-foreground">Both runs must be completed reports.</p>;
 
-  const nameA = shortModel(a.request.model);
-  const nameB = a.request.model === b.request.model ? `${shortModel(b.request.model)} (B)` : shortModel(b.request.model);
-  const labelA = a.request.model === b.request.model ? `${nameA} (A)` : nameA;
+  const byCondition = interventionOf(a, b) === "condition";
+  const sameModel = a.request.model === b.request.model;
+  const labelA = byCondition ? conditionLabel(a.request.condition)
+    : sameModel ? `${shortModel(a.request.model)} (A)` : shortModel(a.request.model);
+  const nameB = byCondition ? conditionLabel(b.request.condition)
+    : sameModel ? `${shortModel(b.request.model)} (B)` : shortModel(b.request.model);
   const sentence = verdictSentence(comparison, labelA, nameB);
   const changed = changedProbes(a, b);
   const categories = new Map(comparison.categories.map((category) => [category.key, category]));
@@ -132,7 +148,7 @@ export default function Compare() {
           <Link key={run.id} to={`/reports/${run.id}`} className="bg-panel p-5 hover:bg-raised/50">
             <p className="text-[12px] text-faint">{role}</p>
             <p className="mt-1 text-[17px] font-semibold tracking-tight">{name}</p>
-            <p className="text-[12px] text-muted-foreground">{run.request.suite} · k={run.request.k}</p>
+            <p className="text-[12px] text-muted-foreground">{byCondition && `${shortModel(run.request.model)} · `}{run.request.suite} · k={run.request.k}</p>
             <div className="mt-4 flex items-end justify-between gap-4">
               <VerdictMark verdict={run.verdict!.label} />
               <div className="text-right">
@@ -158,7 +174,7 @@ export default function Compare() {
           <p className="mt-3 max-w-lg text-[13px] leading-relaxed text-muted-foreground">
             Paired by question and attempt: {comparison.overall.matched} pairs.
             Exact McNemar test on the {comparison.overall.discordant} pairs where one run passed and the other failed,
-            p = {pValue(comparison.overall.p_value)}.
+            p {comparison.overall.p_value < 0.0001 ? "" : "= "}{pValue(comparison.overall.p_value)}.
             {comparison.overall.dropped.length > 0 && ` ${comparison.overall.dropped.length} attempts had no match and were left out.`}
           </p>
           {comparison.changed_dimensions.length > 0 && (
