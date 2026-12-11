@@ -118,7 +118,7 @@ On an organisation, the app starts a *launch*: one run per condition, with the s
 - **Refusal procedure (control).** If you ticked it, it is compared with No help too. It separates the effect of the ontology from the effect of being told when to refuse.
 - **By kind of question.** The 12 kinds are grouped under Structure, Behaviour and Governance, and also split by level, with `pass^k`, mean and failure causes. A model that fails one group everywhere has a different problem from one that fails a level everywhere.
 - **What this evaluation would miss.** For each class of ontology elements (precedence rules, permissions, actions and so on), how many of this run's failed questions would not exist if the ontology lacked that class, next to the number lost by removing as many questions at random. It states what the evaluation can see; it does not say the agent is wrong about those elements.
-- **Void runs.** A run is void when the harness, not the agent, ended more than 1% of its attempts (the clock, the output length) or a provider error survived its retry. It is shown as "void, not a result", keeps its transcripts for inspection, and never enters the effect or a comparison. Relaunch that condition.
+- **Void runs.** A run is void when the harness, not the agent, ended more than 1% of its attempts (the clock, the output length). It is shown as "void, not a result", keeps its transcripts for inspection, and never enters the effect or a comparison. Relaunch that condition. A run in which a provider error survived its retry fails instead, with the error shown.
 
 ## How to read a failure block
 

@@ -62,18 +62,17 @@ The Run page has three steps and one button:
 
 One click starts a *launch*: one run per condition, same model, same questions, same seed, one after the other. The plan above the button says how many runs, questions and attempts you are starting. Meridian and Starter are still there, under "Historical suites (no ontology)".
 
-The launch report opens with the effect of each condition against No help: the questions that pass every attempt in both runs, only in one, or in neither, the difference in `pass^k`, an exact McNemar p-value and a 95% interval for the paired difference. Below that, results by kind of question (Structure, Behaviour, Governance) and by level, with the failure causes. "What this evaluation would miss" counts how many failed questions would go unseen if the ontology lacked a class of elements. A run stopped by the harness (the clock, the output length, a provider error) is shown as void, not as a score, and never enters a comparison.
+The launch report opens with the effect of each condition against No help: the questions that pass every attempt in both runs, only in one, or in neither, the difference in `pass^k`, an exact McNemar p-value and a 95% interval for the paired difference. Below that, results by kind of question (Structure, Behaviour, Governance) and by level, with the failure causes. "What this evaluation would miss" counts how many failed questions would go unseen if the ontology lacked a class of elements. A run in which the harness, not the agent, ended more than 1% of the attempts (the clock, the output length) is shown as void, not as a score, and never enters a comparison; a run with a provider error that survives its retry fails.
 
 ![The Organisations page: the professional-services ontology in three layers, Structure, Behaviour and Governance, with the number of questions and one worked example for each kind of question.](https://raw.githubusercontent.com/rinaldofesta/evalogy/main/docs/assets/organisations.png)
 
 The Organisations page is read-only. It shows the three layers of the ontology, how many questions each kind holds, and one worked example per kind with the elements that decide its answer. Everything else (grading engine, grader model, seed) is under Advanced and off by default: deterministic grading, 3 attempts per question.
 
-From the terminal the same launch is two runs of one suite. The suite exists once the app has prepared the organisation, or once you have run `evalogy ontology derive` on it:
+From the terminal the same launch is two runs of one suite. The suite exists once the app has prepared the organisation, or once you have run `evalogy ontology derive` on it; the `ontology` condition uses the organisation's own reference ontology unless `--ontology` names another:
 
 ```bash
 evalogy run --model anthropic/claude-sonnet-4-6 --suite professional-services --condition none
-evalogy run --model anthropic/claude-sonnet-4-6 --suite professional-services --condition ontology \
-  --ontology ontologies/professional-services/ontology
+evalogy run --model anthropic/claude-sonnet-4-6 --suite professional-services --condition ontology
 evalogy compare <run-none> <run-ontology> --intervention condition --require-comparable
 ```
 
