@@ -74,6 +74,27 @@ describe("Launch report", () => {
     expect(screen.getByText("leaked value (5)")).toBeInTheDocument();
   });
 
+  it("shows dated questions apart from undated ones, only where a kind or level has dated questions", async () => {
+    const stratum = (questions: number, rate: number) => ({ questions, pass_k_rate: rate });
+    const breakdown = (rate: number): RunBreakdown => ({
+      families: [
+        { key: "lookup_no_link", layer: "structure", questions: 68, pass_k_rate: rate, mean_rate: rate, failure_causes: {}, dated: stratum(20, rate / 2), undated: stratum(48, rate) },
+        { key: "permission_denied", layer: "governance", questions: 23, pass_k_rate: rate, mean_rate: rate, failure_causes: {}, dated: null, undated: stratum(23, rate) },
+      ],
+      levels: [{ key: "0", questions: 91, pass_k_rate: rate, mean_rate: rate, failure_causes: {}, dated: stratum(20, 0.25), undated: stratum(71, 0.75) }],
+      probes: [],
+    });
+    vi.mocked(api.getRun).mockImplementation(async (id) => ({ ...(id === "r-none" ? none : onto), breakdown: breakdown(id === "r-none" ? 0.5 : 0.9) }));
+    render(<FamilyBreakdown run={none} runs={[none, onto]} />);
+    await screen.findByText("Permission denied");
+    expect(screen.getAllByText("dated")).toHaveLength(2);
+    expect(screen.getAllByText("undated")).toHaveLength(2);
+    const dated = screen.getAllByText("dated")[0].closest("tr")!;
+    expect(dated).toHaveTextContent("20");
+    expect(dated).toHaveTextContent("25%");
+    expect(dated).toHaveTextContent("45%");
+  });
+
   it("shows no breakdown for a run on a historical suite", () => {
     render(<FamilyBreakdown run={runFixture()} runs={[]} />);
     expect(api.getRun).not.toHaveBeenCalled();

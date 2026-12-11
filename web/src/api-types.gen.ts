@@ -391,6 +391,7 @@ export interface components {
         };
         /** BreakdownRow */
         BreakdownRow: {
+            dated?: components["schemas"]["Stratum"] | null;
             /** Failure Causes */
             failure_causes: {
                 [key: string]: number;
@@ -403,6 +404,7 @@ export interface components {
             pass_k_rate: number;
             /** Questions */
             questions: number;
+            undated?: components["schemas"]["Stratum"] | null;
         };
         /** Catalog */
         Catalog: {
@@ -705,6 +707,7 @@ export interface components {
         };
         /** FamilyRow */
         FamilyRow: {
+            dated?: components["schemas"]["Stratum"] | null;
             /** Failure Causes */
             failure_causes: {
                 [key: string]: number;
@@ -719,6 +722,7 @@ export interface components {
             pass_k_rate: number;
             /** Questions */
             questions: number;
+            undated?: components["schemas"]["Stratum"] | null;
         };
         /** Gate */
         Gate: {
@@ -1429,6 +1433,13 @@ export interface components {
             asserted_at: string | null;
             /** Value */
             value: unknown;
+        };
+        /** Stratum */
+        Stratum: {
+            /** Pass K Rate */
+            pass_k_rate: number;
+            /** Questions */
+            questions: number;
         };
         /** ValidationError */
         ValidationError: {

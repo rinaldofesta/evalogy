@@ -251,8 +251,10 @@ def breakdown(report: dict[str, Any], suite: dict[str, Any], ontology: Path | No
     """Per-family (with its layer) and per-level strict pass^k, mean and failure causes."""
     from evalogy.models import Probe
     from evalogy.ontology.levels import level, load_level_table
+    from evalogy.ontology.strategies import question_date
 
     table = load_level_table()
+    dated = {raw["probe_id"] for raw in suite["probes"] if question_date(raw["question"]) is not None}
     meta = {}
     for raw in suite["probes"]:
         probe = Probe.model_validate(raw)
@@ -267,13 +269,18 @@ def breakdown(report: dict[str, Any], suite: dict[str, Any], ontology: Path | No
         probes.append({"probe_id": probe["probe_id"], "family": family, "layer": FAMILY_LAYER.get(family, "structure"),
                        "level": int(number), "elements": elements})
 
+    def stratum(group: list[dict[str, Any]]) -> dict[str, Any] | None:
+        return {"questions": len(group), "pass_k_rate": sum(1 for p in group if p["pass_k"]) / len(group)} if group else None
+
     def row(key: str, group: list[dict[str, Any]]) -> dict[str, Any]:
         causes: Counter[str] = Counter(
             failure.get("failure_cause") or "unclassified" for probe in group for failure in probe["failures"])
         return {"key": key, "questions": len(group),
                 "pass_k_rate": sum(1 for p in group if p["pass_k"]) / len(group),
                 "mean_rate": sum(p["mean_pass"] for p in group) / len(group),
-                "failure_causes": dict(causes.most_common())}
+                "failure_causes": dict(causes.most_common()),
+                "dated": stratum([p for p in group if p["probe_id"] in dated]),
+                "undated": stratum([p for p in group if p["probe_id"] not in dated])}
 
     families = [{**row(key, group), "layer": FAMILY_LAYER.get(key, "structure")}
                 for key, group in sorted(by_family.items(), key=lambda item: _family_order(item[0]))]
