@@ -248,7 +248,8 @@ def compare_suites(run: RunRecord, suites_dir: Path, ontology: Ontology, element
             "excluded_count": lost["probes"], "evaluable": bool(kept), "reference": reference, "restricted": restricted,
             "reference_detections": totals, "detections_lost": lost, "flips": flips,
             "control": control_losses(families, counts, failures, failed_attempts=lost["failed_attempts"],
-                                      failed_probes=lost["failed_probes"], draws=draws, seed=seed),
+                                      failed_probes=lost["failed_probes"], draws=draws, seed=seed,
+                                      levels=levels, removed=failures.keys() - kept),
         })
     report = {"ok": True, "run": run.id, "condition": condition, "measurement": MEASUREMENT, "non_additivity": NON_ADDITIVITY,
               "pass_bar": pass_bar, "non_removable": non_removable_elements(ontology), "removals": removals,
@@ -323,6 +324,8 @@ def render_restrictions(report: dict) -> str:
             else:
                 total = control["draws"]
                 method = f"Monte Carlo, draws: {total}, seed {control['seed']}"
+            if "matching" in control:
+                method += ", matched by " + control["matching"].replace("_", " ")
             lines.append(f"{name.replace('_', ' ').capitalize()} control ({method}). {control['question']}")
             if "reason" in control:
                 lines.append(control["reason"])

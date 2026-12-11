@@ -1,13 +1,18 @@
-"""Random removals matched to a targeted removal by family or by size."""
+"""Random removals matched to a targeted removal by family and level, or by size."""
 
-from collections.abc import Iterable, Iterator
+from collections import defaultdict
+from collections.abc import Collection, Hashable, Iterable, Iterator
 from itertools import combinations, product
 from math import comb, prod
 from random import Random
 from statistics import median
+from typing import Any, TypeVar
+
+_K = TypeVar("_K", bound=Hashable)
 
 MAX_EXACT_EXCLUSIONS = 4096
 _FAMILY_QUESTION = "Among probes of the same families, does this removal lose more than a random exclusion of the same size?"
+_FAMILY_LEVEL_QUESTION = "Among probes of the same families and levels, does this removal lose more than a random exclusion of the same size?"
 _SIZE_QUESTION = "Does this removal lose more than a random exclusion of the same size from the whole suite?"
 
 
@@ -20,7 +25,7 @@ def _uniform_index(size: int, rng: Random) -> int:
             return index
 
 
-def draw_control(families: dict[str, list[str]], counts: dict[str, int], rng: Random) -> list[str]:
+def draw_control(families: dict[_K, list[str]], counts: dict[_K, int], rng: Random) -> list[str]:
     selected = []
     for family, ids in families.items():
         count = counts[family]
@@ -61,14 +66,42 @@ def _distribution(losses: list[int], target: int, informative: bool, exact: bool
             "count_at_least_target": count, "share_at_least_target": share}
 
 
+def _level_pools(
+    families: dict[str, list[str]], counts: dict[str, int], levels: dict[str, int], removed: Collection[str],
+) -> tuple[dict[tuple[str, int], list[str]], dict[tuple[str, int], int]] | None:
+    pools: dict[tuple[str, int], list[str]] = {}
+    for family, ids in families.items():
+        by_level: defaultdict[int, list[str]] = defaultdict(list)
+        for key in ids:
+            by_level[levels[key]].append(key)
+        pools.update({(family, number): by_level[number] for number in sorted(by_level)})
+    quotas = dict.fromkeys(pools, 0)
+    for key in removed:
+        for pool, ids in pools.items():
+            if key in ids:
+                quotas[pool] += 1
+    if any(quota > len(pools[pool]) for pool, quota in quotas.items()):
+        return None
+    if any(sum(quotas[pool] for pool in pools if pool[0] == family) != count for family, count in counts.items()):
+        return None
+    return pools, quotas
+
+
 def control_losses(
     families: dict[str, list[str]], counts: dict[str, int], failures: dict[str, int],
     *, failed_attempts: int, failed_probes: int, draws: int, seed: int,
+    levels: dict[str, int] | None = None, removed: Collection[str] | None = None,
 ) -> dict[str, dict[str, object]]:
     excluded = sum(counts.values())
     controls: dict[str, dict[str, object]] = {}
+    family_pools: dict[Any, list[str]] = families
+    family_quotas: dict[Any, int] = counts
+    matching, family_question = "family", _FAMILY_QUESTION
+    if levels is not None and removed is not None and (leveled := _level_pools(families, counts, levels, removed)):
+        family_pools, family_quotas = leveled
+        matching, family_question = "family_and_level", _FAMILY_LEVEL_QUESTION
     for name, question, pools, quotas in (
-        ("by_family", _FAMILY_QUESTION, families, counts),
+        ("by_family", family_question, family_pools, family_quotas),
         ("by_size", _SIZE_QUESTION, {"suite": sorted(failures)}, {"suite": excluded}),
     ):
         groups = [([failures[key] for key in ids], quotas[group]) for group, ids in pools.items()]
@@ -78,6 +111,8 @@ def control_losses(
         possible = prod(comb(len(values), quota) for values, quota in groups)
         exact = possible <= MAX_EXACT_EXCLUSIONS
         control: dict[str, object] = {"question": question}
+        if name == "by_family":
+            control["matching"] = matching
         attempts: list[int] = []
         probes: list[int] = []
         if exact:

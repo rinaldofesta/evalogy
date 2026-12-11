@@ -23,7 +23,7 @@ from evalogy.ontology.control import control_losses, draw_control
 from evalogy.ontology.derive import DERIVER_VERSION
 from evalogy.report.compare import compare_report_sets, compare_reports
 
-FAMILY_QUESTION = "Among probes of the same families, does this removal lose more than a random exclusion of the same size?"
+FAMILY_QUESTION = "Among probes of the same families and levels, does this removal lose more than a random exclusion of the same size?"
 SIZE_QUESTION = "Does this removal lose more than a random exclusion of the same size from the whole suite?"
 
 
@@ -164,6 +164,54 @@ def test_monte_carlo_tail_and_streams():
         stat = control["failed_attempts"]
         assert stat["min"] == stat["max"] and stat["informative"]
         assert stat["count_at_least_target"] == 0 and stat["share_at_least_target"] == 0.5
+
+
+def _leveled_suite(rng: Random):
+    families = {f"f{i}": [f"f{i}.l{n}.{j}" for n in range(3) for j in range(rng.randint(1, 3))] for i in range(2)}
+    levels = {key: int(key.split(".")[1][1]) for ids in families.values() for key in ids}
+    removed = {key for key in levels if rng.random() < 0.5}
+    return families, levels, removed
+
+
+def test_level_matched_draws_keep_the_quota_of_every_family_and_level():
+    for seed in range(40):
+        rng = Random(seed)
+        families, levels, removed = _leveled_suite(rng)
+        failures = {key: rng.randint(0, 2) for key in levels}
+        counts = {f: sum(key in removed for key in ids) for f, ids in families.items()}
+        controls = control_losses(families, counts, failures, failed_attempts=1, failed_probes=1, draws=10, seed=seed,
+                                  levels=levels, removed=removed)
+        assert controls["by_family"]["matching"] == "family_and_level"
+        assert "matching" not in controls["by_size"]
+        pools: dict = {}
+        for family, ids in families.items():
+            for key in ids:
+                pools.setdefault((family, levels[key]), []).append(key)
+        quotas = {pool: sum(key in removed for key in ids) for pool, ids in pools.items()}
+        for _ in range(5):
+            drawn = draw_control(pools, quotas, rng)
+            for pool, ids in pools.items():
+                assert sum(key in ids for key in drawn) == quotas[pool]
+
+
+def test_level_matched_control_never_crosses_levels():
+    families = {"f": ["a0", "a1", "b0", "b1"]}
+    levels = {"a0": 0, "a1": 0, "b0": 1, "b1": 1}
+    failures = {"a0": 1, "a1": 0, "b0": 5, "b1": 5}
+    kwargs = {"failed_attempts": 1, "failed_probes": 1, "draws": 5, "seed": 1}
+    control = control_losses(families, {"f": 1}, failures, levels=levels, removed={"a0"}, **kwargs)["by_family"]
+    assert control["matching"] == "family_and_level" and control["enumerated"] == 2
+    assert control["failed_attempts"]["max"] == 1
+    plain = control_losses(families, {"f": 1}, failures, **kwargs)["by_family"]
+    assert plain["matching"] == "family" and plain["failed_attempts"]["max"] == 5
+
+
+def test_a_short_level_pool_falls_back_to_family_matching():
+    families = {"f": ["a0", "b0"]}
+    levels = {"a0": 0, "b0": 1}
+    control = control_losses(families, {"f": 1}, {"a0": 1, "b0": 0}, failed_attempts=1, failed_probes=1, draws=5, seed=1,
+                             levels=levels, removed={"missing", "other"})["by_family"]
+    assert control["matching"] == "family"
 
 
 def test_overlap_counts_each_failed_attempt_once(stored_run):
