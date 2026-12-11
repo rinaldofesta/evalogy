@@ -87,16 +87,19 @@ def test_noninferiority_is_judged_at_the_extremes_least_favourable_to_the_claim(
 
 def _meta(n: int = 40, **overrides) -> dict:
     return {"status": "completed", "condition": None, "k": 3, "suite": "ps", "scorer_version": "det-derived-5",
-            "questions": n, "message_limit_share": 0.0, **overrides}
+            "model": "m", "seed": 0, "blueprint_sha256": "digest", "probe_ids": {f"q{i}" for i in range(n)},
+            "reference_ontology": True, "message_limit_share": 0.0, **overrides}
 
 
 def _panel(runs: dict, reference: str = "large", n: int = 40) -> dict:
-    return {"suite": "ps", "questions": n, "k": 3, "scorer_version": "det-derived-5",
-            "reference": reference, "runs": runs}
+    return {"suite": "ps", "k": 3, "seed": 0, "scorer_version": "det-derived-5", "blueprint_sha256": "digest",
+            "probe_ids": [f"q{i}" for i in range(n)], "reference": reference,
+            "runs": {name: {"model": name, **ids} for name, ids in runs.items()}}
 
 
 def _metas(runs: dict, n: int = 40, **overrides) -> dict:
-    return {run_id: _meta(n, condition=arm, **overrides) for ids in runs.values() for arm, run_id in ids.items()}
+    return {run_id: _meta(n, condition=arm, model=name, **overrides)
+            for name, ids in runs.items() for arm, run_id in ids.items()}
 
 
 def test_the_full_analysis_reports_holm_relevance_and_both_bounds():
@@ -127,7 +130,9 @@ def test_a_benefit_that_drops_under_the_threshold_at_an_extreme_is_not_robust():
 @pytest.mark.parametrize(("override", "reason"), [
     ({"status": "void"}, "is void"), ({"scorer_version": "det-derived-4"}, "scored by det-derived-4"),
     ({"k": 1}, "k=1"), ({"suite": "professional-services-pilot"}, "professional-services-pilot"),
-    ({"questions": 39}, "39 questions"),
+    ({"model": "other"}, "model other"), ({"seed": 7}, "seed 7"), ({"blueprint_sha256": "x"}, "suite digest"),
+    ({"probe_ids": {f"q{i}" for i in range(39)} | {"q99"}}, "not the panel's"),
+    ({"reference_ontology": False}, "reference ontology"),
 ])
 def test_a_model_whose_runs_do_not_match_the_panel_is_excluded_and_the_rest_go_on(override, reason):
     good = {f"q{i}": "p" for i in range(40)}
@@ -155,3 +160,8 @@ def test_a_run_bound_by_the_message_budget_is_flagged():
     meta = _metas(runs)
     meta["b"]["message_limit_share"] = 0.02
     assert analyse(_panel(runs, "absent"), reports, meta)["per_model"]["m"]["budget_bound"]
+
+
+def test_two_runs_on_different_questions_are_never_paired():
+    with pytest.raises(ValueError, match="same questions"):
+        paired({"q1": True, "q2": True}, {"q1": True, "q3": False}, False, False)

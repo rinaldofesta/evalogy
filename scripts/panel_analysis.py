@@ -2,9 +2,10 @@
 
     uv run python scripts/panel_analysis.py panel.json > results.json
 
-panel.json: {"suite": "professional-services", "questions": 299, "k": 3,
+panel.json: {"suite": "professional-services", "k": 3, "seed": 0,
 "scorer_version": "det-derived-5", "reference": "sonnet",
-"runs": {"haiku": {"none": "<id>", "ontology": "<id>"}, ...}}. Runs are read from the Evalogy
+"runs": {"haiku": {"model": "anthropic/claude-haiku-5-5", "none": "<id>", "ontology": "<id>"}, ...}}.
+The suite's digest and question ids are read from the stored suite. Runs are read from the Evalogy
 home. A model whose runs do not match the panel is excluded with its reason; the rest go on.
 """
 
@@ -38,7 +39,9 @@ def outcomes(report: dict[str, Any]) -> dict[str, bool | None]:
 
 
 def paired(a: dict[str, bool | None], b: dict[str, bool | None], fill_a: bool, fill_b: bool) -> dict[str, Any]:
-    keys = sorted(a.keys() & b.keys())
+    if a.keys() != b.keys():
+        raise ValueError("the two runs do not ask the same questions")
+    keys = sorted(a)
     pa = {k: fill_a if a[k] is None else a[k] for k in keys}
     pb = {k: fill_b if b[k] is None else b[k] for k in keys}
     a_only = sum(pa[k] and not pb[k] for k in keys)
@@ -101,7 +104,9 @@ def noninferior(small_onto: dict[str, bool | None], large_none: dict[str, bool |
                 small_none: dict[str, bool | None]) -> dict[str, Any]:
     """Small with the ontology against large without, judged at the extremes least favourable to
     the claim: undecided questions fail the small model and pass the large one."""
-    keys = sorted(small_onto.keys() & large_none.keys() & small_none.keys())
+    if not small_onto.keys() == large_none.keys() == small_none.keys():
+        raise ValueError("the runs do not ask the same questions")
+    keys = sorted(small_onto)
     worst_small, worst_large = _fill(small_onto, False), _fill(large_none, True)
     # The gap must be real even when undecided questions narrow it most.
     gap = (sum(_fill(large_none, False)[k] for k in keys) - sum(_fill(small_none, True)[k] for k in keys)) / len(keys)
@@ -119,15 +124,21 @@ def check_runs(panel: dict[str, Any], meta: dict[str, dict[str, Any]]) -> dict[s
     """Models whose runs cannot enter the analysis, with the reason; the rest go on."""
     excluded = {}
     for model, ids in panel["runs"].items():
-        for arm, run_id in ids.items():
-            info = meta[run_id]
+        for arm in ("none", "ontology"):
+            info = meta[ids[arm]]
             problem = (
                 f"{arm} run is {info['status']}" if info["status"] != "completed"
                 else f"{arm} run has condition {info['condition']}" if info["condition"] != arm
+                else f"{arm} run is model {info['model']}" if info["model"] != ids["model"]
                 else f"{arm} run scored by {info['scorer_version']}" if info["scorer_version"] != panel["scorer_version"]
                 else f"{arm} run has k={info['k']}" if info["k"] != panel["k"]
+                else f"{arm} run has seed {info['seed']}" if info["seed"] != panel["seed"]
                 else f"{arm} run is on {info['suite']}" if info["suite"] != panel["suite"]
-                else f"{arm} run has {info['questions']} questions" if info["questions"] != panel["questions"]
+                else f"{arm} run used another suite digest" if info["blueprint_sha256"] != panel["blueprint_sha256"]
+                else f"{arm} run asked {len(info['probe_ids'])} questions, not the panel's"
+                if info["probe_ids"] != set(panel["probe_ids"])
+                else f"{arm} run did not use the reference ontology"
+                if arm == "ontology" and not info["reference_ontology"]
                 else None
             )
             if problem:
@@ -144,7 +155,7 @@ def analyse(panel: dict[str, Any], reports: dict[str, dict[str, Any]],
     for model, ids in runs.items():
         a, b = outcomes(reports[ids["none"]]), outcomes(reports[ids["ontology"]])
         per_model[model] = {**bounded(a, b), "objects": object_sign_test(a, b),
-                            "message_limit_share": {arm: meta[i]["message_limit_share"] for arm, i in ids.items()}}
+                            "message_limit_share": {arm: meta[ids[arm]]["message_limit_share"] for arm in ("none", "ontology")}}
     for scenario in SCENARIOS:
         adjusted = holm({m: r[scenario]["p"] for m, r in per_model.items()})
         for model, result in per_model.items():
@@ -162,6 +173,7 @@ def analyse(panel: dict[str, Any], reports: dict[str, dict[str, Any]],
         for model, ids in runs.items():
             if model != reference:
                 noninf[model] = noninferior(outcomes(reports[ids["ontology"]]), large_none, outcomes(reports[ids["none"]]))
+                noninf[model]["budget_bound"] = per_model[model]["budget_bound"] or per_model[reference]["budget_bound"]
         adjusted = holm({m: r["p_noninferiority"] for m, r in noninf.items() if r["eligible"]})
         for model, result in noninf.items():
             result["p_holm"] = adjusted.get(model)
@@ -175,22 +187,34 @@ def _run_meta(run_id: str) -> tuple[dict[str, Any], dict[str, Any] | None]:
     directory = paths.runs_dir() / run_id
     record = json.loads((directory / "run.json").read_text())
     request = record["request"]
-    info = {"status": record["status"], "condition": request.get("condition"), "k": request["k"],
-            "suite": request["suite"], "scorer_version": None, "questions": 0, "message_limit_share": 0.0}
+    info: dict[str, Any] = {"status": record["status"], "condition": request.get("condition"), "k": request["k"],
+                            "suite": request["suite"], "model": request["model"], "seed": request["seed"],
+                            "scorer_version": None, "blueprint_sha256": None, "probe_ids": set(),
+                            "reference_ontology": False, "message_limit_share": 0.0}
     if record["status"] != "completed":
         return info, None
     report = json.loads((directory / "report.json").read_text())
     log = read_eval_log(str(next(directory.glob("*.eval"))))
     samples = log.samples or []
-    info.update(scorer_version=report["header"].get("scorer_version"), questions=len(report["probes"]),
+    protocol = (log.eval.metadata or {}).get("evalogy_condition") or {}
+    info.update(scorer_version=report["header"].get("scorer_version"),
+                blueprint_sha256=report["header"].get("blueprint_sha256"),
+                probe_ids={p["probe_id"] for p in report["probes"]},
+                reference_ontology=bool(protocol.get("reference_ontology")),
                 message_limit_share=sum(1 for s in samples if s.limit and s.limit.type == "message") / max(1, len(samples)))
     return info, report
 
 
 def main() -> None:
+    import hashlib
+
     panel = json.loads(Path(sys.argv[1]).read_text())
+    suite = paths.suites_dir() / f"{panel['suite']}.json"
+    data = suite.read_bytes()
+    panel["blueprint_sha256"] = hashlib.sha256(data).hexdigest()
+    panel["probe_ids"] = [p["probe_id"] for p in json.loads(data)["probes"]]
     meta, reports = {}, {}
-    for run_id in {i for pair in panel["runs"].values() for i in pair.values()}:
+    for run_id in {ids[arm] for ids in panel["runs"].values() for arm in ("none", "ontology")}:
         meta[run_id], report = _run_meta(run_id)
         if report is not None:
             reports[run_id] = report

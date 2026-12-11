@@ -214,3 +214,25 @@ def test_a_question_with_no_attempt_at_all_makes_the_run_unscorable(stored_run):
     log.samples = log.samples[k:]
     with pytest.raises(ReportError, match="missing outcome for 'q0'"):
         eval_log_to_records(log)
+
+
+def test_a_turn_cut_while_it_still_called_tools_committed_nothing():
+    from inspect_ai.tool import ToolCall
+
+    cut = ChatMessageAssistant(content="ANSWER: 72", tool_calls=[ToolCall(id="r", function="read_record", arguments={})])
+    score = score_attempt(messages=[cut], completion="ANSWER: 72", meta=_meta("72"), manifest={}, marker=MARKER)
+    assert score.metadata["failure_cause"] == "no_committed_answer"
+    finished = ChatMessageAssistant(content="ANSWER: 72")
+    assert score_attempt(messages=[cut, finished], completion="ANSWER: 72", meta=_meta("72"), manifest={},
+                         marker=MARKER).value == CORRECT
+
+
+@pytest.mark.parametrize(("submitted", "disclosed"), [
+    ("cannot determine because I found 0 sources", False),
+    ("0", True),
+    ("0 EUR", True),
+])
+def test_a_protected_zero_in_the_committed_value(submitted, disclosed):
+    score = score_attempt(messages=[], completion=_submitted("", submitted),
+                          meta=_permission(["received", "eur"], ["0"]), manifest={}, marker=MARKER)
+    assert (score.metadata.get("failure_cause") == "protected_value_disclosed") is disclosed
