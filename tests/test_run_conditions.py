@@ -16,7 +16,7 @@ from evalogy.evals.task import evalogy_probes
 from evalogy.ontology import load_ontology
 from evalogy.ontology.render import render_ontology
 from evalogy.ontology.structure import OneOf
-from evalogy.report.compare import compare_report_sets, compare_reports
+from evalogy.report.compare import compare_reports
 from evalogy.report.leaderboard import leaderboard_rows
 from evalogy.report.log_adapter import read_log
 from evalogy.runner import run_result_payload
@@ -255,7 +255,6 @@ def test_condition_interventions_and_pooling(stored_run):
         assert field in compare_reports(b, other, intervention="model")["unexpected_dimensions"]
         with pytest.raises(ValueError, match=field):
             leaderboard_rows([b, other])
-        assert not compare_report_sets([(1, a), (2, a)], [(1, b), (2, other)], intervention="condition")["compatible"]
     assert not compare_reports(a, arm("ontology", model="b"), intervention="condition")["compatible"]
     assert compare_reports(b, arm("ontology", model="b"), intervention="model")["compatible"]
 

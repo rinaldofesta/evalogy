@@ -32,7 +32,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Compare chooses the request field that differs as the compared dimension: two runs that differ only in seed compare the seed, and a run without a condition is never compared as a condition. The Compare picker and the Compare cards name each run's condition.
-- `scripts/rescore_panel.py` gives an attempt stopped by the clock or the output length the same cause as the report does, and checks each run's suite digest from its own log.
+- `scripts/rescore_panel.py` gives an attempt stopped by the clock or the output length the same cause as the report does, checks each run's suite digest from its own log, and refuses a log with a missing or duplicate attempt or graded by another scorer than the panel names.
+- The documentation states the void rule as the code applies it: a run is void when more than 1% of its attempts are stopped, not on a single stop.
+
+### Removed
+
+- `compare_report_sets`, the pooled comparison of repeated runs, which nothing called since the experiments were removed.
 
 
 ## [0.5.0] - 2026-12-10

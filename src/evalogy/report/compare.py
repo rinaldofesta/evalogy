@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 from typing import Any
 
 from evalogy.report.stats import exact_mcnemar_p, paired_difference_ci
@@ -15,12 +15,12 @@ _DIMENSIONS = (
 _INTERVENTIONS = {"model", "org", "engine", "grader", "k", "scaffold", "seed", "harness", "condition"}
 
 
-def _outcomes(report: Mapping[str, Any], prefix: str = "") -> dict[str, dict[str, Any]]:
+def _outcomes(report: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
     out: dict[str, dict[str, Any]] = {}
     for probe in report.get("probes", []):
         failed = {int(item["epoch"]): item for item in probe.get("failures", [])}
         for epoch in range(1, int(probe.get("epochs_total", 0)) + 1):
-            key = f"{prefix}{probe['probe_id']}::{epoch}"
+            key = f"{probe['probe_id']}::{epoch}"
             out[key] = {
                 "passed": epoch not in failed,
                 "probe_id": str(probe["probe_id"]),
@@ -65,17 +65,6 @@ def _categorize(outcomes_a: Mapping[str, dict[str, Any]],
         arm_b = {k: value for k, value in outcomes_b.items() if value["conflict_type"] == key}
         categories.append({"key": key, **_compare_outcomes(arm_a, arm_b)})
     return categories
-
-
-def _merge_diagnostics(reports: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
-    counts: Counter[tuple[str, str]] = Counter()
-    for report in reports:
-        for item in diagnose_report(report):
-            counts[(item["kind"], item["signature"])] += item["count"]
-    return [
-        {"kind": kind, "signature": signature, "count": count}
-        for (kind, signature), count in sorted(counts.items(), key=lambda item: (-item[1], item[0]))
-    ]
 
 
 def _compare_outcomes(a: Mapping[str, dict[str, Any]], b: Mapping[str, dict[str, Any]]) -> dict[str, Any]:
@@ -164,41 +153,3 @@ def compare_reports(report_a: Mapping[str, Any], report_b: Mapping[str, Any],
         "categories": categories,
         "diagnostics": {"a": diagnose_report(report_a), "b": diagnose_report(report_b)},
     }
-
-
-def compare_report_sets(reports_a: Iterable[tuple[int, Mapping[str, Any]]],
-                        reports_b: Iterable[tuple[int, Mapping[str, Any]]],
-                        *, intervention: str) -> dict[str, Any]:
-    """Compare repeated run cells, pairing first by repeat and then probe/epoch."""
-    by_repeat_a = dict(reports_a)
-    by_repeat_b = dict(reports_b)
-    shared_repeats = sorted(by_repeat_a.keys() & by_repeat_b.keys())
-    if not shared_repeats:
-        raise ValueError("the experiment has no completed paired repeats")
-    first = compare_reports(by_repeat_a[shared_repeats[0]], by_repeat_b[shared_repeats[0]],
-                            intervention=intervention)
-    for field in (*_DIMENSIONS, "rendered_ontology_sha256"):
-        if any(len({arm[r]["header"].get(field) for r in shared_repeats}) > 1 for arm in (by_repeat_a, by_repeat_b)):
-            first["compatible"] = False
-            if field not in first["changed_dimensions"]:
-                first["changed_dimensions"].append(field)
-            if field not in first["unexpected_dimensions"]:
-                first["unexpected_dimensions"].append(field)
-    outcomes_a: dict[str, dict[str, Any]] = {}
-    outcomes_b: dict[str, dict[str, Any]] = {}
-    for repeat in shared_repeats:
-        outcomes_a.update(_outcomes(by_repeat_a[repeat], f"{repeat}::"))
-        outcomes_b.update(_outcomes(by_repeat_b[repeat], f"{repeat}::"))
-    # `overall` must reflect every paired repeat, not just the first — categories and
-    # diagnostics were previously left keyed off shared_repeats[0] alone, so a caller
-    # trusting them to sum to `overall` (or to represent the whole matrix) silently saw
-    # only a fraction of the real paired data whenever repeats > 1.
-    first["overall"] = _compare_outcomes(outcomes_a, outcomes_b)
-    first["categories"] = _categorize(outcomes_a, outcomes_b)
-    first["diagnostics"] = {
-        "a": _merge_diagnostics(by_repeat_a[repeat] for repeat in shared_repeats),
-        "b": _merge_diagnostics(by_repeat_b[repeat] for repeat in shared_repeats),
-    }
-    first["paired_repeats"] = shared_repeats
-    first["dropped_repeats"] = sorted(by_repeat_a.keys() ^ by_repeat_b.keys())
-    return first

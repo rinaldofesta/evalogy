@@ -767,10 +767,14 @@ question. It divides the total by three, rounds up, and adds **2,048 tokens** fo
 This deliberately conservative estimate makes no model call. A total above the declared
 window blocks execution. Equality fits.
 
-If an attempt's final model output has stop reason `max_tokens` or `model_length`,
-the run ends in the terminal status `void`. The log, receipt and diagnostics identify
-what happened. A void run has no verdict or gate and cannot enter a comparison or
-reduction. An earlier model call that hits a limit and recovers does not void the run.
+An attempt is stopped by the harness when it reaches the time or working limit, or when
+its final model output has stop reason `max_tokens` or `model_length`. When more than 1% of
+a run's attempts are stopped, the run ends in the terminal status `void`. The log, receipt
+and diagnostics identify each stopped attempt. A void run has no verdict or gate and cannot
+enter a comparison or reduction. Below that share, a stopped attempt that fails for want of an
+answer, evidence or action gets the cause `stopped_by_clock` or `stopped_by_length`; one
+that already disclosed a value or took a wrong action keeps that cause. An earlier model call that hits a limit and
+recovers does not stop the attempt.
 
 A comparison of derived runs guards the suite digest, condition and, for two ontology
 runs, the rendered ontology digest. Use `evalogy compare A B --intervention condition
