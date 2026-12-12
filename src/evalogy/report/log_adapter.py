@@ -121,7 +121,7 @@ def eval_log_to_records(log: EvalLog, *, verify_suite: Blueprint | None = None) 
             failure_cause=failure_cause(s, sm),
         ))
 
-    if (log.eval.metadata or {}).get("evalogy_suite", {}).get("derivation") and (gaps := _incomplete(log)):
+    if (log.eval.metadata or {}).get("evalogy_suite", {}).get("derivation") and (gaps := incomplete_attempts(log)):
         raise ReportError(gaps[0] + (f" (and {len(gaps) - 1} more)" if len(gaps) > 1 else ""))
     return log_header(log), records
 
@@ -161,7 +161,7 @@ def failure_cause(sample: EvalSample, score: Mapping[str, Any]) -> str | None:
     return score.get("failure_cause")
 
 
-def _incomplete(log: EvalLog) -> list[str]:
+def incomplete_attempts(log: EvalLog) -> list[str]:
     """Every question must have exactly the attempts 1..k, each once."""
     k = int(log.eval.config.epochs or 1)
     seen: dict[str, list[int]] = {str(i): [] for i in (log.eval.dataset.sample_ids or [])}

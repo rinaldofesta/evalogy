@@ -17,27 +17,32 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from inspect_ai.log import read_eval_log, read_eval_log_samples
+from inspect_ai.log import read_eval_log
 
 from evalogy import paths
 from evalogy.compiler import compile_blueprint
 from evalogy.evals.dataset import ProbeMeta
 from evalogy.evals.scoring import DERIVED_SCORER_VERSION, provided_sources, score_attempt
 from evalogy.models import Blueprint
-from evalogy.report.log_adapter import failure_cause, log_header
+from evalogy.report.log_adapter import failure_cause, incomplete_attempts, log_header
 
 sys.path.insert(0, str(Path(__file__).parent))
 from panel_analysis import analyse  # noqa: E402
 
 
-def rescore(run_id: str, manifest: dict[str, dict]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    log_path = next((paths.runs_dir() / run_id).glob("*.eval"))
-    metadata = read_eval_log(str(log_path), header_only=True).eval.metadata or {}
+def rescore(run_id: str, manifest: dict[str, dict], scorer: str) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Score every stored attempt again; only a complete log the panel's scorer graded is eligible."""
+    log = read_eval_log(str(next((paths.runs_dir() / run_id).glob("*.eval"))))
+    if problems := incomplete_attempts(log):
+        raise SystemExit(f"{run_id}: {problems[0]}")
+    if (stored_scorer := log_header(log).scorer_version) != scorer:
+        raise SystemExit(f"{run_id}: scored by {stored_scorer}, the panel names {scorer}")
+    metadata = log.eval.metadata or {}
     provided = provided_sources(manifest, metadata.get("evalogy_condition"))
     marker = metadata.get("evalogy_submit_marker")
     failures: dict[str, list[dict[str, Any]]] = collections.defaultdict(list)
     changes = []
-    for sample in read_eval_log_samples(str(log_path), all_samples_required=False):
+    for sample in log.samples or []:
         stored = next(iter(sample.scores.values())).metadata or {}
         meta = ProbeMeta.model_validate(sample.metadata)
         new = score_attempt(messages=sample.messages, completion=sample.output.completion, meta=meta,
@@ -81,7 +86,7 @@ def main() -> None:
     for model, ids in panel["runs"].items():
         for arm in ("none", "ontology"):
             run_id = ids[arm]
-            reports[run_id], changes = rescore(run_id, manifest)
+            reports[run_id], changes = rescore(run_id, manifest, panel["scorer_version"])
             transitions[f"{model}/{arm}"] = changes
             meta[run_id] = run_meta(run_id, reports[run_id])
     panel["scorer_version"] = DERIVED_SCORER_VERSION

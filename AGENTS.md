@@ -6,7 +6,7 @@ Evalogy measures whether an agent answers questions over disagreeing company sou
 
 - `evalogy run --model MODEL --dry-run --json` plans without model calls and returns a plan with `ready`, `blockers`, `request`, `suite`, and `scorer_version`.
 - `evalogy run --model MODEL --json` returns the run envelope: `ok`, `id`, `status`, `request`, `verdict`, `gate`, `report`, `receipt`, `diagnostics`, `paths`, and `error`.
-- `evalogy report REF --json` returns a stored run envelope; for a raw `.eval` log it returns `{"ok": true, "report": ..., "verdict": ...}`.
+- `evalogy report REF --json` returns a stored run envelope; for a raw `.eval` log it returns `{"ok": true, "report": ..., "verdict": ...}`, or `{"ok": false, "status": "void", "diagnostics": [...], "report": null, "verdict": null}` with exit `4` when the log is void.
 - `evalogy history --json` returns `{"ok": true, "runs": [...]}`.
 - `evalogy catalog [SECTION] --json` returns `{"ok": true, ...requested catalog data..., "defaults": ...}`.
 - `evalogy connect PROVIDER --key-stdin --json` returns `{"ok": true, "provider": ..., "probe": ...}`.

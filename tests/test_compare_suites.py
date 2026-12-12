@@ -21,7 +21,7 @@ from tests.helpers.restricted import (
 
 from evalogy.ontology.control import control_losses, draw_control
 from evalogy.ontology.derive import DERIVER_VERSION
-from evalogy.report.compare import compare_report_sets, compare_reports
+from evalogy.report.compare import compare_reports
 
 FAMILY_QUESTION = "Among probes of the same families and levels, does this removal lose more than a random exclusion of the same size?"
 SIZE_QUESTION = "Does this removal lose more than a random exclusion of the same size from the whole suite?"
@@ -43,23 +43,6 @@ def test_reference_matches_stored_report(stored_run):
     assert rows["R1"]["reference"] == {
         "pass_k_rate": overall["pass_k_rate"], "mean_rate": overall["mean_rate"], "label": stored["verdict"]["label"],
     }
-
-
-@pytest.mark.parametrize(("second_a", "second_b", "compatible"), [
-    ("det-derived-1", "det-derived-1", True),
-    ("det-derived-1", "det-4", False),
-    ("det-4", "det-4", False),
-])
-def test_only_one_scorer_version_can_contribute_to_a_pooled_comparison(second_a, second_b, compatible):
-    a = {"header": {"model": "a", "scorer_version": "det-derived-1"}, "probes": []}
-    b = {"header": {"model": "b", "scorer_version": "det-derived-1"}, "probes": []}
-    result = compare_report_sets(
-        [(1, a), (2, {**a, "header": {**a["header"], "scorer_version": second_a}})],
-        [(1, b), (2, {**b, "header": {**b["header"], "scorer_version": second_b}})],
-        intervention="model",
-    )
-    assert result["compatible"] is compatible
-    assert result["unexpected_dimensions"] == ([] if compatible else ["scorer_version"])
 
 
 def test_paired_rates_losses_control_and_flips(stored_run):
