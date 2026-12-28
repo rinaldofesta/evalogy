@@ -24,6 +24,7 @@ from .formats import (
 )
 from .instances import BindingValue, CleanInstances, ConflictPlan, Value, planned_value
 from .noise import Noise, apply_noise
+from .render import criterion_text
 from .structure import (
     Action,
     Function,
@@ -194,14 +195,7 @@ def _scope_phrase(scope: Scope, structure: Structure) -> str:
 def _rule_clause(rule: PrecedenceRule, phrase: str, start: date | None) -> str:
     opening = f"From {start}, for" if start else "For"
     prefix = f"{opening} {phrase}, when sources disagree, "
-    if rule.criterion == "declared_authority":
-        return (prefix + "the value of the record that declares itself binding holds, whatever its date. "
-                "If no record is binding, or binding records hold different values, no value holds.")
-    if rule.criterion == "most_recent":
-        return (prefix + "the most recently recorded value holds. "
-                "If the latest date is shared by sources with different values, no value holds.")
-    return (prefix + "take the value of the first of these sources that records one, in this order: "
-            + ", ".join(rule.criterion) + ". A source that is not in this list never decides.")
+    return prefix + criterion_text(rule.criterion)
 
 
 def _governance_documents(

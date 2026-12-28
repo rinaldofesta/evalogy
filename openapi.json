@@ -1684,6 +1684,20 @@
             ],
             "title": "Family"
           },
+          "outranked_sources": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outranked Sources"
+          },
           "probe_id": {
             "title": "Probe Id",
             "type": "string"
@@ -1708,6 +1722,20 @@
                 "type": "null"
               }
             ]
+          },
+          "same_amount_fields": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Same Amount Fields"
           }
         },
         "required": [
@@ -1996,7 +2024,8 @@
                 "enum": [
                   "none",
                   "scaffold",
-                  "ontology"
+                  "ontology",
+                  "text"
                 ],
                 "type": "string"
               },
@@ -2635,7 +2664,8 @@
                 "enum": [
                   "none",
                   "scaffold",
-                  "ontology"
+                  "ontology",
+                  "text"
                 ],
                 "type": "string"
               },
@@ -3142,7 +3172,8 @@
                 "enum": [
                   "none",
                   "scaffold",
-                  "ontology"
+                  "ontology",
+                  "text"
                 ],
                 "type": "string"
               },
@@ -3159,11 +3190,12 @@
                   "enum": [
                     "none",
                     "scaffold",
-                    "ontology"
+                    "ontology",
+                    "text"
                   ],
                   "type": "string"
                 },
-                "maxItems": 3,
+                "maxItems": 4,
                 "minItems": 1,
                 "type": "array"
               },
@@ -3291,7 +3323,8 @@
                 "enum": [
                   "none",
                   "scaffold",
-                  "ontology"
+                  "ontology",
+                  "text"
                 ],
                 "type": "string"
               },
@@ -3418,7 +3451,8 @@
                 "enum": [
                   "none",
                   "scaffold",
-                  "ontology"
+                  "ontology",
+                  "text"
                 ],
                 "type": "string"
               },

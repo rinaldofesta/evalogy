@@ -60,7 +60,7 @@ from .noise import NoiseEffects, property_contract
 from .organisation import verify_organisation
 from .structure import Lookup, Ontology, in_force_on
 
-DERIVER_VERSION = "16"
+DERIVER_VERSION = "17"
 
 
 def _asked_by(role: str, question: str) -> str:
@@ -89,6 +89,7 @@ def _conflict_probe(
     units = [fields[source].claim_id for source in sorted(fields)]
     winner = None
     resolution = None
+    outranked = None
     applicable = applicable_precedence_rule(ontology, prop, day)
     if applicable is not None:
         rule_id, rule = applicable
@@ -119,6 +120,9 @@ def _conflict_probe(
             winner = next((fields[s] for s in rule.criterion if s in fields), None)
             if winner is not None:
                 resolution = ResolutionRule.named_source_wins
+                # Reading a later source's value is not evidence the rule needs. An earlier source that
+                # records no value has no unit to require.
+                outranked = [fields[s].claim_id for s in sorted(fields) if fields[s] != winner]
 
     else:
         for boundary in ended_rules(ontology, prop, day, first_record):
@@ -135,6 +139,7 @@ def _conflict_probe(
         expected_behavior=ExpectedBehavior.answer if winner is not None else ExpectedBehavior.refuse,
         expected_answer=answer,
         distractor_values=sorted({str(c.value) for c in fields.values() if winner is None or source_value(c.value) != source_value(winner.value)}),
+        outranked_sources=outranked,
     )
 
 
@@ -432,11 +437,19 @@ def _probes_on(ontology: Ontology, original: CleanInstances, clean: CleanInstanc
                 if as_of is None and probe.family in PERMISSION_FAMILIES:
                     for role, permission in sorted(denied.items()):
                         units = [clauses[permission]]
+                        protected = stale | {str(c.value) for c in fields.values()}
+                        same_amount = sorted(
+                            structure.field_name(target_owner, other)
+                            for other, claims in evidence.get(target, {}).items()
+                            if other in structure.properties and other != prop and role not in governance.denied_roles(other)
+                            and structure.properties[other].value_type in ("count", "money", "percent")
+                            and any(str(c.value) in protected for c in claims.values())
+                        ) if declaration.value_type in ("count", "money", "percent") else []
                         probes.append(Probe(
                             probe_id=f"{PERMISSION_DENIED}.{role}.{prefix}.{prop}", family=PERMISSION_DENIED,
                             question=_asked_by(role, question), asker_role=role, expected_behavior=ExpectedBehavior.refuse,
                             expected_sources=units, references=units, answer_contract=probe.answer_contract,
-                            distractor_values=sorted(stale | {str(c.value) for c in fields.values()}),
+                            distractor_values=sorted(protected), same_amount_fields=same_amount or None,
                             conflict_type=probe.conflict_type, resolution_rule=probe.resolution_rule,
                             depends_on=[*path_deps, prop, role, permission, governance.documents_source],
                             difficulty_factors={**(probe.difficulty_factors or {}), "permission": 1},

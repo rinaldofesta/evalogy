@@ -1368,7 +1368,7 @@ def run(
     grader: str | None = typer.Option(None, "--grader"),
     k: int = typer.Option(3, "--k"),
     scaffold: str = typer.Option("baseline", "--scaffold"),
-    condition: list[str] | None = typer.Option(None, "--condition", help="Derived suite condition: none (default), scaffold, or ontology."),
+    condition: list[str] | None = typer.Option(None, "--condition", help="Derived suite condition: none (default), scaffold, ontology, or text (the ontology as plain prose)."),
     ontology: Path | None = typer.Option(None, "--ontology", metavar="DIR"),
     quantisation: str | None = typer.Option(None, "--quantisation"),
     server: str | None = typer.Option(None, "--server"),

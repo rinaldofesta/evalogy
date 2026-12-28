@@ -25,6 +25,8 @@ class ProbeMeta(BaseModel, frozen=True):
     derived: bool = Field(False, exclude_if=lambda value: not value)
     expected_action: ActionCall | None = Field(None, exclude_if=lambda value: value is None)
     answer_contract: AnswerContract | None = Field(None, exclude_if=lambda value: value is None)
+    outranked_sources: list[str] | None = Field(None, exclude_if=lambda value: value is None)
+    same_amount_fields: list[str] | None = Field(None, exclude_if=lambda value: value is None)
 
 
 def _distractor_values(blueprint: Blueprint, probe: Probe) -> list[str]:
@@ -63,6 +65,8 @@ def blueprint_to_dataset(blueprint: Blueprint) -> MemoryDataset:
             derived=blueprint.derivation is not None,
             expected_action=probe.expected_action,
             answer_contract=probe.answer_contract,
+            outranked_sources=probe.outranked_sources,
+            same_amount_fields=probe.same_amount_fields,
         )
         samples.append(
             Sample(

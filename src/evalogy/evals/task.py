@@ -33,7 +33,7 @@ from evalogy.examples.toy_org import build_toy_blueprint
 from evalogy.models import Blueprint
 from evalogy.ontology import load_ontology
 from evalogy.ontology.built import load_built
-from evalogy.ontology.render import render_ontology
+from evalogy.ontology.render import render_ontology, render_prose
 from evalogy.orgs import get_blueprint, validate_derived_run
 from evalogy.sealing import sealed_ontology
 from evalogy.silos.registry import SiloType
@@ -281,14 +281,14 @@ def check_context_window(characters: int, context_window: int) -> None:
 
 def prepare_prompt(blueprint: Blueprint, scaffold: str, condition: Condition,
                    ontology: str | None, context_window: int | None) -> tuple[AgentPrompt | str, str, ConditionProtocol]:
-    if condition not in ("none", "scaffold", "ontology"):
+    if condition not in ("none", "scaffold", "ontology", "text"):
         raise ValueError(f"unknown condition {condition!r}")
     if condition != "none" and blueprint.derivation is None:
         raise ValueError(f"condition {condition!r} requires a derived suite")
-    if condition == "ontology" and not ontology:
-        raise ValueError("condition ontology requires --ontology DIR")
-    if ontology is not None and condition != "ontology":
-        raise ValueError("--ontology is available only with --condition ontology")
+    if condition in ("ontology", "text") and not ontology:
+        raise ValueError(f"condition {condition} requires --ontology DIR")
+    if ontology is not None and condition not in ("ontology", "text"):
+        raise ValueError("--ontology is available only with --condition ontology or text")
 
     block = _DERIVED_SCAFFOLD if condition == "scaffold" else ""
     protocol = ConditionProtocol()
@@ -296,7 +296,7 @@ def prepare_prompt(blueprint: Blueprint, scaffold: str, condition: Condition,
     if ontology is not None and blueprint.derivation is not None:
         path = Path(ontology)
         definitions = load_built(path).ontology if os.path.lexists(path / "lineage.json") else load_ontology(path)
-        block = render_ontology(definitions)
+        block = render_prose(definitions) if condition == "text" else render_ontology(definitions)
         protocol.rendered_ontology_sha256 = _sha256(block)
         protocol.ontology_sha256 = definitions.digest()
         protocol.reference_ontology = protocol.ontology_sha256 == blueprint.derivation.ontology_digest

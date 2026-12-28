@@ -5,7 +5,7 @@ Repository: <https://github.com/rinaldofesta/evalogy> · Protocol: [ADR-0006](ad
 
 > Evalogy was called Tessera when this report was written ([ADR-0016](adr/0016-the-project-is-renamed-evalogy.md)); commands are now `evalogy …`.
 >
-> This report covers the hand-written suites (`starter`, `meridian`) under scorer `det-4`. Suites derived from an organisation's ontology, such as `professional-services`, run under scorer `det-derived-6` with their own limits and run conditions; see [`ontology-formats.md`](ontology-formats.md#run-conditions). Their reports are not comparable with the numbers below.
+> This report covers the hand-written suites (`starter`, `meridian`) under scorer `det-4`. Suites derived from an organisation's ontology, such as `professional-services`, run under scorer `det-derived-7` with their own limits and run conditions; see [`ontology-formats.md`](ontology-formats.md#run-conditions). Their reports are not comparable with the numbers below.
 
 ## Abstract
 

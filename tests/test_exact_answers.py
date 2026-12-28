@@ -102,7 +102,7 @@ def check_grade(line, grade, cause, expected, kind, words, candidates):
     assert score.metadata["provenance_ok"] is True
     if cause == "answer_not_exact":
         assert score.metadata["refusal_ok"] is (expected is not None)
-    assert score.metadata["scorer_version"] == "det-derived-6"
+    assert score.metadata["scorer_version"] == "det-derived-7"
 
 
 @pytest.mark.parametrize(("completion", "expected", "grade", "cause"), [

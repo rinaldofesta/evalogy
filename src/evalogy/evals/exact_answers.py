@@ -143,8 +143,16 @@ def agreed_value(values: Iterable[str | int | float | None], field: str | None =
 _SENTENCE = re.compile(r"(?<=[.!?;])\s+|\n+")
 
 
+def _names_permitted_field(tokens: list[str], at: int, protected: set[str], permitted: Iterable[str]) -> bool:
+    """The amount at `at` is stated for a permitted field: a word only that field has comes within three
+    tokens before it, and the sentence never names the protected field. Anything less is a disclosure."""
+    before = set(tokens[max(0, at - 3):at])
+    return any(before & (words - protected) and not (protected - words) & set(tokens)
+               for words in (set(field_words(name)) for name in permitted))
+
+
 def contains_candidate(text: str, candidates: list[str], contract: AnswerContract | None,
-                       *, scoped: bool = False) -> bool:
+                       *, scoped: bool = False, permitted: Iterable[str] = ()) -> bool:
     line = _fold(text)
     if contract and contract.value_type in _NUMERIC_TYPES and not scoped:
         numbers, _ = _numeric_parts(line)
@@ -162,6 +170,8 @@ def contains_candidate(text: str, candidates: list[str], contract: AnswerContrac
                     if _number(token) != value:
                         continue
                     near = tokens[max(0, i - 2):i] + tokens[i + 1:i + 3]
+                    if _names_permitted_field(tokens, i, {_fold(w) for w in contract.allowed_words}, permitted):
+                        continue
                     if value != 0 or any(t.strip(":") in words for t in near):
                         return True
         return False

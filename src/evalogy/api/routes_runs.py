@@ -28,7 +28,7 @@ router = APIRouter()
 class RunRequest(RunSpec):
     """A run, or with `conditions` a launch: one run per condition, same model, seed, k and suite."""
 
-    conditions: list[Condition] | None = Field(None, min_length=1, max_length=3)
+    conditions: list[Condition] | None = Field(None, min_length=1, max_length=4)
 
 
 @router.post("/api/runs", response_model=Run)

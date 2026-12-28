@@ -181,6 +181,10 @@ class Probe(BaseModel):
     difficulty_factors: dict[str, StrictInt] | None = Field(default=None, exclude_if=_is_none)
     distractor_values: list[str] | None = Field(default=None, exclude_if=_is_none)
     answer_contract: AnswerContract | None = Field(default=None, exclude_if=_is_none)
+    # Expected sources an ordered rule makes unnecessary: a source earlier in the order already decides.
+    outranked_sources: list[str] | None = Field(default=None, exclude_if=_is_none)
+    # Permitted fields of the same object that hold the same amount as a protected one.
+    same_amount_fields: list[str] | None = Field(default=None, exclude_if=_is_none)
 
     @model_validator(mode="after")
     def _coherent(self) -> Probe:

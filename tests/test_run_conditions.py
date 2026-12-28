@@ -14,7 +14,7 @@ from tests.helpers.restricted import reduce_cli
 
 from evalogy.evals.task import evalogy_probes
 from evalogy.ontology import load_ontology
-from evalogy.ontology.render import render_ontology
+from evalogy.ontology.render import criterion_text, render_ontology, render_prose
 from evalogy.ontology.structure import OneOf
 from evalogy.report.compare import compare_reports
 from evalogy.report.leaderboard import leaderboard_rows
@@ -34,7 +34,7 @@ def test_borea_render_states_declared_status_and_precondition():
     text = render_ontology(load_ontology(DATED_BOREA / "ontology"))
     assert "- status (engagement_status) of engagement: one of in_progress, delivered, recorded by chat, crm" in text.splitlines()
     assert "- close engagement (close_engagement) on engagement: only when status (engagement_status) is delivered" in text.splitlines()
-    assert hashlib.sha256(text.encode()).hexdigest() == "992e9426d1d47d3824b6eaf3b0797caf0be909462375ada461d07f8a2e52a5a0"
+    assert hashlib.sha256(text.encode()).hexdigest() == "38f6491bf1a81e22a5dfac638bd9a6d118af080f2f462e4471c94131001c0423"
 
 
 def test_render_lists_each_allowed_precondition_value():
@@ -42,6 +42,28 @@ def test_render_lists_each_allowed_precondition_value():
     ontology.actions["close_engagement"].precondition.values.append("in_progress")
     assert ("- close engagement (close_engagement) on engagement: only when status (engagement_status) "
             "is delivered or in_progress") in render_ontology(ontology).splitlines()
+
+
+@pytest.mark.parametrize("directory", [DATED_BOREA / "ontology", Path(__file__).parents[1] / "ontologies/professional-services/ontology"])
+def test_the_prose_says_what_the_ontology_block_says_without_its_structure(directory):
+    ontology = load_ontology(directory)
+    block, prose = render_ontology(ontology), render_prose(ontology)
+    assert "\n" not in prose and "- " not in prose
+    structure, governance = ontology.structure, ontology.governance
+    identifiers = (structure.properties.keys() - structure.sources.keys()) | governance.precedence_rules.keys() | governance.permissions.keys()
+    assert not [name for name in identifiers if "_" in name and re.search(rf"(?<!\w){re.escape(name)}(?!\w)", prose)]
+    for name, prop in structure.properties.items():
+        said = f"The {structure.field_name(prop.owner, name)} of the {prop.owner} is ".replace("_", " ").lower()
+        sentence = prose.lower().partition(said)[2].partition(". ")[0]
+        assert sentence and all(source in sentence for source in prop.sources), name
+    for rule in governance.precedence_rules.values():
+        assert criterion_text(rule.criterion) in prose
+    for perm in governance.permissions.values():
+        sentence = prose.partition(f" {perm.role} may be told ")[2].partition(". ")[0]
+        assert all(action.replace("_", " ") in sentence for action in perm.actions)
+        assert sentence.count(" of the ") == len(perm.except_properties)
+    dates = re.compile(r"\d{4}-\d\d-\d\d (?:inclusive|exclusive)")
+    assert sorted(dates.findall(block)) == sorted(dates.findall(prose))
 
 
 def _json_tokens(value, *, include_keys=False):
@@ -100,11 +122,11 @@ def test_borea_render_has_no_instance_or_answer_tokens(dated_case):
 def test_actual_system_prompt_tools_and_protocol(condition_suite, tmp_path):
     suite = condition_suite
     ontology_dir = DATED_BOREA / "ontology"
-    rendered = render_ontology(load_ontology(ontology_dir))
+    rendered, prose = render_ontology(load_ontology(ontology_dir)), render_prose(load_ontology(ontology_dir))
     store = RunStore(tmp_path / "home")
     plain = ""
-    for condition, block in (("none", ""), ("scaffold", SCAFFOLD), ("ontology", rendered)):
-        args = {"ontology": str(ontology_dir)} if condition == "ontology" else {}
+    for condition, block in (("none", ""), ("scaffold", SCAFFOLD), ("ontology", rendered), ("text", prose)):
+        args = {"ontology": str(ontology_dir)} if condition in ("ontology", "text") else {}
         task = evalogy_probes(org="suite", k=1, condition=condition, **args)
         model = get_model("mockllm/model", custom_outputs=lambda *_: ModelOutput.for_tool_call(
             "mockllm", "submit", {"answer": "ANSWER: cannot determine"}))
@@ -130,8 +152,8 @@ def test_actual_system_prompt_tools_and_protocol(condition_suite, tmp_path):
             assert call.tools == tools and list(task.dataset) == dataset
         expected = {"condition": condition, "system_prompt_sha256": hashlib.sha256(prompt.encode()).hexdigest(),
                     "submit_description_sha256": hashlib.sha256(submit.encode()).hexdigest()}
-        if condition == "ontology":
-            expected.update(rendered_ontology_sha256=hashlib.sha256(rendered.encode()).hexdigest(),
+        if condition in ("ontology", "text"):
+            expected.update(rendered_ontology_sha256=hashlib.sha256(block.encode()).hexdigest(),
                             ontology_sha256=suite.derivation.ontology_digest, reference_ontology=True)
         assert log.eval.metadata["evalogy_condition"] == expected
         record = store.import_log(Path(log.location))
