@@ -1,8 +1,8 @@
 # Confirmatory study: does the ontology help on organisations never used before?
 
-> **Status: design approved by the owner on 2026-12-28, not registered yet.** It is registered when it is
-> published with the commitments of the organisations, after the pilot and before any run on a study
-> organisation. No study organisation has been generated.
+> **Status: registered.** The design was approved by the owner on 2026-12-28 and registered on 2026-12-29. The registration is this document
+> with `research/confirmatory-2027-01/registration.json`, as first merged into `main`: no model had then been run
+> on a study organisation. Later changes are listed at the end, with their date.
 
 ## Why
 
@@ -45,22 +45,25 @@ states each precedence rule in the handbook's words, so what is credited is what
 - The strict answer format stays. Format errors are reported apart.
 - Everything else as in December: 120 messages and 1,800 s per attempt, k = 3, at most eight questions at
   once, one retry after a provider error, a run void above 1% of attempts stopped by clock or length.
-- The registration names the commit, and the digests of the ontology and of each rendered block. A scorer
+- `registration.json` holds the digests of the ontology, of each rendered block and of each organisation's
+  questions. The runs use the code of the commit that registers it. A scorer
   defect found after the first run does not change the primary analysis.
 
 ## Organisations
 
-- **Number.** 12, about 1,800 questions.
+- **Number.** 12, with 1,797 questions.
 - **Generation.** Reference ontology `professional-services`, noise 0, no `--with-history`: with a history one
   source can hold two dated values and no rule says which holds.
 - **Seeds.** In order from 20270101. Seed 0, seeds used in calibration, tests, examples and documents, seeds
   701 and 702, and the trial seeds 990001 and 990100 to 990139 are excluded; none is in the range used.
 - **Acceptance, on aggregate counts only.** A seed is accepted if derivation succeeds, there are at least 120
   questions, and every family except `conflict_unresolved` is present. The first 12 accepted form the study.
-  Rejected seeds are listed with the reason. In 40 trial seeds 27 were accepted, with 151 questions on
+  Seeds 20270101 to 20270117 were tried and 5 rejected, listed in `registration.json` with the reason. In 40 trial seeds 27 were accepted, with 151 questions on
   average; derivation failed for 4.
 - **Sealing.** `ontology commit` for each seed; the 12 commitments are published with this document before any
-  run; then `ontology generate --sealed`. Protocol files stay private until the results are published.
+  run, next to the digests of what `ontology generate --sealed` made from them. The seeds follow from the rule
+  above, so they are public: the commitments prove that nothing was changed later, not that the seeds are
+  secret. Protocol files stay private until the results are published.
 - **Limit.** All organisations share one ontology. The result generalises to new organisations of this kind,
   not to other ontologies or sectors.
 
@@ -124,8 +127,10 @@ USD. `text` is assumed to cost as much as `ontology`. Trial organisations have f
 so an attempt may cost less; the pilot measures it. December recomputed this way is 102 USD, more than the
 64 USD noted at the time; the difference is not explained and is to be checked on the providers' invoices.
 
-**Cap:** 300 USD in total, pilot and relaunches included. Caps per model
-are set after the pilot. A model starts only if the spend so far plus its cap stays within the total.
+**Cap:** 300 USD in total, pilot and relaunches included. Per model: Haiku 50, GLM 170, Qwen4 30, Luna 30. A run
+starts only if the model's spend, plus the dearest run of that model so far, stays within its cap. OpenRouter
+spend is counted at 1.3 times the list price: during the pilot the key was charged 4.22 USD against 3.28
+computed. Other use of the same key may explain part of it.
 
 ## Pilot
 
@@ -134,12 +139,21 @@ condition; cap 10 USD. It measures cost, stops and answers not committed. Pass r
 looked at. The study starts only if every run is valid, with under 5% of attempts uncommitted and under 1%
 stopped by messages, clock or length.
 
+**Result, 2026-12-28** (`research/confirmatory-2027-01/pilot.json`): seed 20279001, 154 questions. All 12 valid runs
+pass the gate; the largest share of uncommitted attempts is 1.3%, with no attempt stopped. Spend at list prices is
+4.53 USD, which projects to 160 USD for the study, or about 195 with the OpenRouter factor. Seven earlier launches
+failed on their first call because two keys had expired; no attempt completed. No pass rate was read.
+
 ## Stopping rules
 
 - No stop for efficacy or futility, and no added organisations.
 - A void run is relaunched once. If void again, that organisation leaves that model's analysis; a model with
-  fewer than 10 organisations is not evaluated.
-- Reaching the cap stops new runs. Models already complete are analysed.
+  fewer than 10 organisations is not evaluated. A run that fails before its end counts as void.
+- If the provider refuses every call (key or credit), or the machine stops, the model pauses and resumes later;
+  that launch does not count. Nor does a run stopped because the provider's address could not be reached for ten
+  minutes in a row, or because it lasted over three hours: it is launched again, up to five times. Its spend counts.
+- Reaching a cap stops new runs of that model. It is analysed on its complete organisations if they are 10 or more.
+- `research/confirmatory-2027-01/run_study.py` applies these rules and shows no pass rate.
 - A scorer or harness defect found during the runs is reported to the owner, with no pass rate read.
 
 ## What will be concluded
@@ -156,3 +170,7 @@ stopped by messages, clock or length.
 
 Every model is reported, whatever its result. If no model shows a relevant benefit, the report says so in its
 first sentence. "Not above `text`" is never read as "equal to `text`".
+
+## Changes after registration
+
+None.

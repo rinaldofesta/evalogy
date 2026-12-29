@@ -23,7 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The report header names the run condition.
 
 - Run condition `text`: the statements of the rendered ontology as one paragraph of prose, without sections, lists or identifiers. It separates what the ontology says from how it is structured.
-- `scripts/confirmatory_analysis.py` and the draft `docs/confirmatory-preregistration.md`: the confirmatory study over several sealed organisations, tested by flipping the sign of whole organisations.
+- `scripts/confirmatory_analysis.py`, `research/confirmatory-2027-01/` and the preregistration `docs/confirmatory-preregistration.md`: the confirmatory study over several sealed organisations, tested by flipping the sign of whole organisations.
 - Scorer `det-derived-7` (deriver version 17), which replaces `det-derived-6`: a retired-property refusal needs only the retirement clause, a conflict decided by an ordered rule does not need the sources after the one that decides, and naming a permitted field is not a disclosure when a protected field holds the same amount. `scripts/rescore_panel.py` uses the current scorer, so the stored `det-derived-6` results are reproduced from commit `ea0fc1a`.
 
 ### Changed
