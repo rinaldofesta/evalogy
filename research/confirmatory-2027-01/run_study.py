@@ -35,7 +35,7 @@ OFFLINE_POLLS = 10
 INTERRUPTIONS = 5
 HOSTS = {"anthropic": "api.anthropic.com", "openai": "api.openai.com", "openrouter": "openrouter.ai"}
 # The provider refuses every call (key or credit): not a void run, so the model pauses.
-REFUSED = re.compile(r"\b(401|402|403)\b|credit balance|insufficient_quota", re.I)
+REFUSED = re.compile(r"\b(401|402|403)\b|credit balance|insufficient_quota|API usage limits", re.I)
 
 
 class Paused(Exception):

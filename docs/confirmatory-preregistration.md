@@ -173,4 +173,10 @@ first sentence. "Not above `text`" is never read as "equal to `text`".
 
 ## Changes after registration
 
-None.
+- **2026-12-29, launcher only.** The Anthropic key reached its account usage limit during the study. The provider
+  refused every call with an error the launcher did not recognise as a refusal, so 30 Haiku launches were counted as
+  void instead of pausing the model. Under the stopping rule above they do not count. The launcher now recognises the
+  message, the 30 launches are marked as refused after matching each run's own error, and Haiku resumes on the 15 cells
+  still missing. Their spend, 0.48 USD, counts. The other three models had completed every run. The analysis had been
+  computed once on the incomplete set and was set aside without being read; no pass rate or effect was read before this
+  change. Scorer, questions, conditions, analysis and caps are unchanged.
