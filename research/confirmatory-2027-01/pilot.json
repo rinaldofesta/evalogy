@@ -1,0 +1,150 @@
+{
+ "runs": [
+  {
+   "run": "20261228-164802-gyjwndw4",
+   "model": "openai/gpt-6-luna",
+   "condition": "ontology",
+   "valid": true,
+   "attempts": 154,
+   "usd": 0.1263,
+   "uncommitted": 0.0,
+   "stopped_by_messages": 0.0,
+   "stopped_by_clock_or_length": 0.0,
+   "gate": true
+  },
+  {
+   "run": "20261228-165119-aaoee6w6",
+   "model": "openai/gpt-6-luna",
+   "condition": "text",
+   "valid": true,
+   "attempts": 154,
+   "usd": 0.1289,
+   "uncommitted": 0.0,
+   "stopped_by_messages": 0.0,
+   "stopped_by_clock_or_length": 0.0,
+   "gate": true
+  },
+  {
+   "run": "20261228-170207-odu5qtsf",
+   "model": "openai/gpt-6-luna",
+   "condition": "none",
+   "valid": true,
+   "attempts": 154,
+   "usd": 0.2088,
+   "uncommitted": 0.0,
+   "stopped_by_messages": 0.0,
+   "stopped_by_clock_or_length": 0.0,
+   "gate": true
+  },
+  {
+   "run": "20261228-180135-dhgrg2su",
+   "model": "openrouter/z-ai/glm-5.3",
+   "condition": "none",
+   "valid": true,
+   "attempts": 154,
+   "usd": 1.1089,
+   "uncommitted": 0.0,
+   "stopped_by_messages": 0.0,
+   "stopped_by_clock_or_length": 0.0,
+   "gate": true
+  },
+  {
+   "run": "20261228-180135-muivte2r",
+   "model": "openrouter/qwen/qwen4-35b-a3b",
+   "condition": "text",
+   "valid": true,
+   "attempts": 154,
+   "usd": 0.0916,
+   "uncommitted": 0.0,
+   "stopped_by_messages": 0.0,
+   "stopped_by_clock_or_length": 0.0,
+   "gate": true
+  },
+  {
+   "run": "20261228-180135-sf4clzq5",
+   "model": "anthropic/claude-haiku-5-5",
+   "condition": "none",
+   "valid": true,
+   "attempts": 154,
+   "usd": 0.3349,
+   "uncommitted": 0.0,
+   "stopped_by_messages": 0.0,
+   "stopped_by_clock_or_length": 0.0,
+   "gate": true
+  },
+  {
+   "run": "20261228-180452-x2kvfz4h",
+   "model": "openrouter/qwen/qwen4-35b-a3b",
+   "condition": "none",
+   "valid": true,
+   "attempts": 154,
+   "usd": 0.2171,
+   "uncommitted": 0.012987012987012988,
+   "stopped_by_messages": 0.0,
+   "stopped_by_clock_or_length": 0.0,
+   "gate": true
+  },
+  {
+   "run": "20261228-180518-rckzrcz7",
+   "model": "anthropic/claude-haiku-5-5",
+   "condition": "ontology",
+   "valid": true,
+   "attempts": 154,
+   "usd": 0.224,
+   "uncommitted": 0.0,
+   "stopped_by_messages": 0.0,
+   "stopped_by_clock_or_length": 0.0,
+   "gate": true
+  },
+  {
+   "run": "20261228-180804-uounvj4t",
+   "model": "anthropic/claude-haiku-5-5",
+   "condition": "text",
+   "valid": true,
+   "attempts": 154,
+   "usd": 0.2245,
+   "uncommitted": 0.0,
+   "stopped_by_messages": 0.0,
+   "stopped_by_clock_or_length": 0.0,
+   "gate": true
+  },
+  {
+   "run": "20261228-180841-cmsicb35",
+   "model": "openrouter/z-ai/glm-5.3",
+   "condition": "ontology",
+   "valid": true,
+   "attempts": 154,
+   "usd": 0.9107,
+   "uncommitted": 0.0,
+   "stopped_by_messages": 0.0,
+   "stopped_by_clock_or_length": 0.0,
+   "gate": true
+  },
+  {
+   "run": "20261228-181632-6betynnb",
+   "model": "openrouter/z-ai/glm-5.3",
+   "condition": "text",
+   "valid": true,
+   "attempts": 154,
+   "usd": 0.8097,
+   "uncommitted": 0.0,
+   "stopped_by_messages": 0.0,
+   "stopped_by_clock_or_length": 0.0,
+   "gate": true
+  },
+  {
+   "run": "20261228-181742-oylvdyuh",
+   "model": "openrouter/qwen/qwen4-35b-a3b",
+   "condition": "ontology",
+   "valid": true,
+   "attempts": 154,
+   "usd": 0.1408,
+   "uncommitted": 0.0,
+   "stopped_by_messages": 0.0,
+   "stopped_by_clock_or_length": 0.0,
+   "gate": true
+  }
+ ],
+ "usd": 4.53,
+ "gate": true
+}

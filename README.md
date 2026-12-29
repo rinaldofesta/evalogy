@@ -129,7 +129,7 @@ In the app the same file is edited through five plain-language recipes ("a polic
 
 ## How scoring works
 
-- **Accuracy** on the committed `ANSWER:` line (deterministic engine: `det-4` on the hand-written suites, `det-derived-6` on suites derived from an ontology) or model-graded with an independent grader (`llm-2`). A grader equal to the model under test aborts the run.
+- **Accuracy** on the committed `ANSWER:` line (deterministic engine: `det-4` on the hand-written suites, `det-derived-7` on suites derived from an ontology) or model-graded with an independent grader (`llm-2`). A grader equal to the model under test aborts the run.
 - **Provenance** read from the agent's real MCP tool traffic, per field, credited only for data that came back, and checked against the compiled `manifest.json`. Never model-graded, in either engine.
 - **Refusal** on the two kinds that demand it, with false refusal exposed on the two that do not.
 - **pass^k**: a question passes only when every repeat passes. The report shows pass^k and mean side by side because a category at 0% / 67% is a different bug from one at 0% / 0%.

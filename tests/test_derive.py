@@ -41,7 +41,7 @@ def test_worked_example(derived, organisation, tmp_path):
     suite, path, result = derived
     org, digests = organisation
     encoded = json.dumps(json.loads(path.read_bytes())["probes"], sort_keys=True, separators=(",", ":")) + "\n"
-    assert hashlib.sha256(encoded.encode()).hexdigest() == "c08bc222febcda09264b408b55e1bbd7f03477e9356677455f5fc90df8853025"
+    assert hashlib.sha256(encoded.encode()).hexdigest() == "580af6c563dad1655a3addb33eb68dd458e8edf2698a52ca47ee4c4b6bcc2464"
     lookups = [p for p in suite.probes if p.family == FAMILY]
     assert {(p.question, p.expected_answer) for p in lookups} == {
         ('What is the account owner of the client named "Alder Foods"?', "M. Rossi"),
@@ -62,7 +62,7 @@ def test_worked_example(derived, organisation, tmp_path):
                and "difficulty_factors" not in p.model_dump() for p in lookups)
     assert suite.derivation.organisation_digest == digests["organisation"]
     assert suite.derivation.ontology_digest == success(invoke("validate", BOREA / "ontology"))["digest"]
-    assert suite.derivation.deriver_version == "16"
+    assert suite.derivation.deriver_version == "17"
     assert suite.derivation.today == "2026-09-01"
     assert result == {"ok": True, "digest": hashlib.sha256(path.read_bytes()).hexdigest(),
                       "counts": {FAMILY: 2, RESOLVED: 3, UNRESOLVED: 1, LINKED: 3, JOIN: 3, ABSENT: 4}, "skipped_objects": 0,

@@ -236,7 +236,7 @@ def plan(
         derived = blueprint.derivation is not None
         if derived and request.condition is None:
             request = request.model_copy(update={"condition": "none"})
-        if derived and request.condition == "ontology" and request.ontology is None:
+        if derived and request.condition in ("ontology", "text") and request.ontology is None:
             request = request.model_copy(update={"ontology": _reference_ontology_for(request.suite, blueprint)})
         if request.condition or request.ontology is not None or request.context_window is not None:
             try:

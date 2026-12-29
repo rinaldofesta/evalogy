@@ -139,7 +139,7 @@ def test_rule_follower_passes_every_draw(tmp_path):
         digest.update((json.dumps(probes, sort_keys=True, separators=(",", ":")) + "\n").encode())
         row = success("ontology", "baselines", path)["strategies"]["rule_follower"]
         assert row["passed"] == row["total"] > 0, seed
-    assert digest.hexdigest() == "7ec0f5da603291175a3815d5c01f57030acac05581f5499840224b2ee2435ed0"
+    assert digest.hexdigest() == "0c37b47b3e18648c2f036ae2168ecff016ca13e4fab9a644ef040caee522b0fe"
     assert totals == {FAMILY: 469, LINKED: 234, JOIN: 236, RESOLVED: 225, UNRESOLVED: 182, ABSENT: 133}
     assert 0.05 <= totals[ABSENT] / sum(totals.values()) <= 0.15
 

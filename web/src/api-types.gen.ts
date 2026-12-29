@@ -900,6 +900,8 @@ export interface components {
             expected_sources?: string[];
             /** Family */
             family?: string | null;
+            /** Outranked Sources */
+            outranked_sources?: string[] | null;
             /** Probe Id */
             probe_id: string;
             /** Question */
@@ -907,6 +909,8 @@ export interface components {
             /** References */
             references?: string[];
             resolution_rule?: components["schemas"]["ResolutionRule"] | null;
+            /** Same Amount Fields */
+            same_amount_fields?: string[] | null;
         };
         /** Provider */
         Provider: {
@@ -1004,7 +1008,7 @@ export interface components {
             /** Blueprint Sha256 */
             blueprint_sha256: string | null;
             /** Condition */
-            condition?: ("none" | "scaffold" | "ontology") | null;
+            condition?: ("none" | "scaffold" | "ontology" | "text") | null;
             derivation?: components["schemas"]["Derivation"] | null;
             /** Engine */
             engine: string;
@@ -1163,7 +1167,7 @@ export interface components {
             /** Blueprint Sha256 */
             blueprint_sha256?: string | null;
             /** Condition */
-            condition?: ("none" | "scaffold" | "ontology") | null;
+            condition?: ("none" | "scaffold" | "ontology" | "text") | null;
             /** Created */
             created: string;
             /** Engine */
@@ -1302,9 +1306,9 @@ export interface components {
          */
         RunRequest: {
             /** Condition */
-            condition?: ("none" | "scaffold" | "ontology") | null;
+            condition?: ("none" | "scaffold" | "ontology" | "text") | null;
             /** Conditions */
-            conditions?: ("none" | "scaffold" | "ontology")[] | null;
+            conditions?: ("none" | "scaffold" | "ontology" | "text")[] | null;
             /** Context Window */
             context_window?: number | null;
             /**
@@ -1349,7 +1353,7 @@ export interface components {
         /** RunRequestSpec */
         RunRequestSpec: {
             /** Condition */
-            condition?: ("none" | "scaffold" | "ontology") | null;
+            condition?: ("none" | "scaffold" | "ontology" | "text") | null;
             /** Context Window */
             context_window?: number | null;
             /**
@@ -1385,7 +1389,7 @@ export interface components {
          */
         RunSpec: {
             /** Condition */
-            condition?: ("none" | "scaffold" | "ontology") | null;
+            condition?: ("none" | "scaffold" | "ontology" | "text") | null;
             /** Context Window */
             context_window?: number | null;
             /**

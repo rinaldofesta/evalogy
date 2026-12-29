@@ -22,7 +22,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Run page lists the models each connected provider offers, read from the provider's own model-listing endpoint, and a How it works page explains the flow, the checks and the verdicts.
 - The report header names the run condition.
 
+- Run condition `text`: the statements of the rendered ontology as one paragraph of prose, without sections, lists or identifiers. It separates what the ontology says from how it is structured.
+- `scripts/confirmatory_analysis.py`, `research/confirmatory-2027-01/` and the preregistration `docs/confirmatory-preregistration.md`: the confirmatory study over several sealed organisations, tested by flipping the sign of whole organisations.
+- Scorer `det-derived-7` (deriver version 17), which replaces `det-derived-6`: a retired-property refusal needs only the retirement clause, a conflict decided by an ordered rule does not need the sources after the one that decides, and naming a permitted field is not a disclosure when a protected field holds the same amount. `scripts/rescore_panel.py` uses the current scorer, so the stored `det-derived-6` results are reproduced from commit `ea0fc1a`.
+
 ### Changed
+
+- The rendered ontology states each precedence rule in the handbook's words, including when no value holds: the scorer counts the handbook as read under the ontology, so the two must say the same.
 
 - Compare pairs two runs of the same model under different conditions as a comparison of the condition, and names each side by its condition.
 - Runs retry an attempt that ends in a provider error once, and run at most eight questions at once.

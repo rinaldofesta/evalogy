@@ -13,7 +13,7 @@ from pydantic import AliasChoices, BaseModel, Field
 from evalogy.models import Derivation
 from evalogy.report.models import FailureCause
 
-Condition = Literal["none", "scaffold", "ontology"]
+Condition = Literal["none", "scaffold", "ontology", "text"]
 OptionalText = Annotated[str | None, Field(exclude_if=lambda value: value is None)]
 OptionalCondition = Annotated[Condition | None, Field(exclude_if=lambda value: value is None)]
 ContextWindow = Annotated[int | None, Field(gt=0, exclude_if=lambda value: value is None)]
