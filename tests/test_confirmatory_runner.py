@@ -84,7 +84,8 @@ def test_a_command_is_stopped_when_the_network_goes_and_not_before(monkeypatch):
 
 
 @pytest.mark.parametrize(("message", "refused"), [("Error code: 401 - expired", True), ("402 insufficient credits", True),
-                                                  ("Your credit balance is too low", True), ("timed out after 1401 s", False), ("503", False)])
+                                                  ("Your credit balance is too low", True), 
+                                                  ("400 You have reached your specified API usage limits.", True), ("timed out after 1401 s", False), ("503", False)])
 def test_only_key_and_credit_errors_count_as_refusals(message, refused):
     assert bool(run_study.REFUSED.search(message)) is refused
 
